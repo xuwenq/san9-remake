@@ -320,6 +320,20 @@ public sealed class DeploymentDraftTests
     }
 
     [Fact]
+    public void RememberedPoliciesSeedTheNextDeploymentUntilThePlayerConfirmsTheirOwn()
+    {
+        var view = View(); var draft = new DeploymentDraft(view, 1); draft.SetMembers([1]);
+        var targets = new DeploymentTargets(draft);
+        var remembered = new UnitPolicies(true, true, false, true);
+        targets.SeedPolicies(remembered);
+        Assert.Equal(remembered, targets.Policies);
+        Assert.True(targets.Select(new(2, false))); Assert.True(targets.BeginPolicies());
+        targets.SeedPolicies(new UnitPolicies(false, false, false, false));
+        Assert.Equal(remembered, targets.Policies);
+        Assert.Equal(remembered, targets.CreateCommand(Guid.NewGuid(), view.World.Simulation.NextSequence).Policies);
+    }
+
+    [Fact]
     public void RouteWaypointTargetSwitchAndPoliciesRemainLocalAndReversible()
     {
         var view = View(world => world with { Units = [new(2, 2, MapCoordinates.Center(new(3, 3)), 100) { FormationId = 900 }] });

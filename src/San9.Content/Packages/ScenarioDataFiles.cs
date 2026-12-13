@@ -38,8 +38,18 @@ public sealed record SharedScenarioData(string DefinitionsPath, string OfficersP
         if (!ContentComparison.Equal(Geography, ScenarioGeography.From(scenario)))
             throw new InvalidDataException("Scenario geography differs from its explicitly referenced shared geography.");
         var document = ScenarioDocument.From(scenario, Definitions, Officers.Officers, texts);
-        if (!ContentComparison.Equal(scenario, document.Compile(Definitions, Officers.Officers, Geography) with { ContentSetId = Officers.ContentSetId }))
-            throw new InvalidDataException("Authored scenario composition changed the compiled initial state.");
+        var compiled = document.Compile(Definitions, Officers.Officers, Geography) with { ContentSetId = Officers.ContentSetId };
+        // Importers publish the compiled state directly instead of rebuilding it through Compile, so they never
+        // materialize what Compile injects implicitly (the official-library opening oath, next to authored oaths).
+        // Apply that same step to a copy before comparing: the check still rejects real authoring loss, including
+        // a relation order that differs from the authoring projection.
+        var authored = scenario with
+        {
+            Officers = OpeningBrotherhoods.Apply(document.Officers, (OfficerInitialState[])scenario.Officers.Clone())
+        };
+        if (ContentComparison.FirstDifference(authored, compiled) is { } difference)
+            throw new InvalidDataException(
+                $"Authored scenario composition changed the compiled initial state. First difference {difference}.");
         return document;
     }
 
@@ -197,7 +207,8 @@ public static class ScenarioDataFiles
         string officersPath = PackageFiles.Resolve(resourceRoot, manifest.OfficerDefaults);
         var officers = await PackageFiles.ReadAsync<OfficerDefaultsCatalog>(officersPath, token);
         officers = await PlayerOfficerFiles.LoadAsync(officers, player?.OfficersReadPath, token);
-        if (document.SchemaVersion != ScenarioDocument.CurrentSchemaVersion || definitions.SchemaVersion != ScenarioDefinitions.CurrentSchemaVersion ||
+        if (document.SchemaVersion != ScenarioDocument.CurrentSchemaVersion ||
+            definitions.SchemaVersion is not (LegacyScenarioContent.DefinitionsVersion or ScenarioDefinitions.CurrentSchemaVersion) ||
             officers.SchemaVersion != OfficerDefaultsCatalog.CurrentSchemaVersion)
             throw new InvalidDataException("Unsupported authored scenario data version; reconvert the package.");
         var catalog = document.DefinitionOverrides.Information is { } change ? change.Value.Apply(definitions.Information) : definitions.Information;

@@ -86,6 +86,26 @@ public sealed partial class SimulationEngine
         finally { _world.ExitExecution(); }
     }
 
+    /// <summary>Adds a person the scenario did not define, as one validated and deterministic world transaction.</summary>
+    public IReadOnlyList<DomainEvent> InsertOfficer(OfficerState officer)
+    {
+        ArgumentNullException.ThrowIfNull(officer);
+        if (_world.IsExecuting || _world.Simulation.Boundary != SimulationBoundary.Stable)
+            throw new InvalidOperationException("Inserting a person requires a stable strategy boundary.");
+        _world.EnterExecution();
+        try
+        {
+            var mutation = BeginMutation();
+            mutation.AddOfficer(officer);
+            List<DomainEvent> events = [];
+            mutation.MaintainDerivedState(events);
+            WorldInvariants.Validate(mutation);
+            _world.Commit(mutation);
+            return events;
+        }
+        finally { _world.ExitExecution(); }
+    }
+
     private static bool ChangedOutside(long value, long previous, long minimum, long maximum) =>
         value != previous && (value < minimum || value > maximum);
 }

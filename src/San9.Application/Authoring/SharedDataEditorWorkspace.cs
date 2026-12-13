@@ -20,7 +20,6 @@ public sealed partial class SharedDataEditorWorkspace
     private ImmutableHashSet<int> _changedOfficers = [];
     private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly HashSet<int> _baseOfficerIds;
-    private readonly long _baseOfficerIdentityFloor;
     private readonly Dictionary<int, OfficerDefaults> _officerBaselines;
     private OfficerDefaultsCatalog _savedOfficers;
     public OfficerDefaultsCatalog OfficerCatalog { get; private set; }
@@ -72,7 +71,6 @@ public sealed partial class SharedDataEditorWorkspace
         OfficerPath = officerPath; OfficerCatalog = _savedOfficers = officers;
         _baseOfficers = baseOfficers;
         _baseOfficerIds = baseOfficers.Officers.Select(p => p.Id).ToHashSet();
-        _baseOfficerIdentityFloor = Math.Max(baseOfficers.NextOfficerId, (long)_baseOfficerIds.DefaultIfEmpty(-1).Max() + 1);
         _officerBaselines = officers.Officers.ToDictionary(p => p.Id);
         _baseDefinitions = baseDefinitions;
         _officeBaselines = Offices.ToDictionary(o => o.Id);
@@ -185,6 +183,7 @@ public sealed partial class SharedDataEditorWorkspace
         foreach (var person in people.Where(p => snapshot.ChangedOfficers.Contains(p.Id)))
         {
             if (string.IsNullOrWhiteSpace(person.Name)) throw new InvalidDataException("武将姓名不能为空。");
+            if (string.IsNullOrWhiteSpace(person.Surname)) throw new InvalidDataException($"武将「{person.Name}」的姓不能为空。");
             if (!previousOfficers.TryGetValue(person.Id, out var previous) || !ContentComparison.Equal(previous,
                 person with { Name = previous.Name, Surname = previous.Surname, CourtesyName = previous.CourtesyName, Biography = previous.Biography }))
                 affectedOfficers.Add(person.Id);
@@ -375,9 +374,7 @@ public sealed partial class SharedDataEditorWorkspace
                 _entries.Add(path, entry);
             }
             if (entry.Values.TryGetValue(typeof(T), out var parsed)) return (T)parsed;
-            using var stream = new MemoryStream(entry.Bytes, writable: false);
-            var value = await JsonSerializer.DeserializeAsync<T>(stream, ScenarioContentFiles.DataJsonOptions, token)
-                ?? throw new InvalidDataException($"内容文件为空：{path}");
+            var value = PackageFiles.ReadContent<T>(entry.Bytes, ScenarioContentFiles.DataJsonOptions);
             ContentStructure.Validate(value);
             entry.Values.Add(typeof(T), value);
             return value;

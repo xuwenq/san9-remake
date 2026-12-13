@@ -39,6 +39,21 @@ public static class PortraitGeometry
         PortraitView.Full => (1, 1), PortraitView.Bust => (160d / 240, 180d / 240),
         PortraitView.Face => (96d / 240, 120d / 240), _ => throw new ArgumentOutOfRangeException(nameof(view))
     };
+
+    /// <summary>
+    /// Crop fractions for a concrete mother image. Width fraction is preserved from the
+    /// canonical 240x240 definition; height fraction is recomputed so the crop keeps the
+    /// same pixel aspect ratio on non-square (e.g. 320x480) images. Square images return
+    /// exactly the canonical values, so existing 240x240 portraits are unaffected.
+    /// </summary>
+    public static (double Width, double Height) Size(PortraitView view, int imageWidth, int imageHeight)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(imageWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(imageHeight);
+        var (canonicalWidth, canonicalHeight) = Size(view);
+        if (view == PortraitView.Full || imageWidth == imageHeight) return (canonicalWidth, canonicalHeight);
+        return (canonicalWidth, imageWidth * canonicalHeight / imageHeight);
+    }
     public static PortraitAnchor DefaultBust => new(1d / 6, 0);
     public static PortraitAnchor FaceFromBust(PortraitAnchor bust) => new(bust.X + 32d / 240, bust.Y + 30d / 240);
     public static PortraitAnchor BustFromFace(PortraitAnchor face) => new PortraitAnchor(face.X - 32d / 240, face.Y - 30d / 240).Clamp(PortraitView.Bust);
@@ -52,7 +67,7 @@ public sealed record PortraitDefinition(int Id, ImageAsset Image, PortraitAnchor
     public void Validate()
     {
         Image.Validate(); BustAnchor.Validate(PortraitView.Bust); FaceAnchor.Validate(PortraitView.Face);
-        if (Id < 0 || Image.Width != Image.Height) throw new InvalidDataException("Invalid portrait image.");
+        if (Id < 0 || Image.Width <= 0 || Image.Height <= 0) throw new InvalidDataException("Invalid portrait image.");
     }
     public PortraitAnchor Anchor(PortraitView view) => view switch
     {
@@ -76,8 +91,8 @@ public sealed record PortraitDefinition(int Id, ImageAsset Image, PortraitAnchor
         };
         double bx = Math.Round(bust.X * Image.Width), by = Math.Round(bust.Y * Image.Height);
         double fx = Math.Round(face.X * Image.Width), fy = Math.Round(face.Y * Image.Height);
-        var (bw, bh) = PortraitGeometry.Size(PortraitView.Bust);
-        var (fw, fh) = PortraitGeometry.Size(PortraitView.Face);
+        var (bw, bh) = PortraitGeometry.Size(PortraitView.Bust, Image.Width, Image.Height);
+        var (fw, fh) = PortraitGeometry.Size(PortraitView.Face, Image.Width, Image.Height);
         double dx = Math.Clamp(Math.Round(target.X * Image.Width) - Math.Round(origin.X * Image.Width),
             -Math.Min(bx, fx), Math.Min(Math.Floor((1 - bw) * Image.Width + 1e-9) - bx,
                 Math.Floor((1 - fw) * Image.Width + 1e-9) - fx));
@@ -91,7 +106,7 @@ public sealed record PortraitDefinition(int Id, ImageAsset Image, PortraitAnchor
     public ImageAsset GetView(PortraitView view)
     {
         if (view == PortraitView.Full) return Image;
-        var anchor = Anchor(view); var (width, height) = PortraitGeometry.Size(view);
+        var anchor = Anchor(view); var (width, height) = PortraitGeometry.Size(view, Image.Width, Image.Height);
         int left = (int)Math.Round(anchor.X * Image.Width), top = (int)Math.Round(anchor.Y * Image.Height);
         int right = (int)Math.Round((anchor.X + width) * Image.Width), bottom = (int)Math.Round((anchor.Y + height) * Image.Height);
         return new($"{Image.Id}/{view.ToString().ToLowerInvariant()}", Image.File,

@@ -15,6 +15,7 @@ public sealed class ClientDataPaths
     public PlayerContentPaths ForContent(string contentRoot) => new(contentRoot, Root);
     public string QuickSave => Path.Combine(Root, "saves", "quick.save.json");
     public string SaveSlots => Path.Combine(Root, "saves", "slots");
+    public string Chronicle => Path.Combine(Root, "chronicle");
 
     public ClientDataPaths(string root)
     {

@@ -88,9 +88,7 @@ public sealed class MapEditorWorkspace
 
     private static T Parse<T>(byte[] bytes)
     {
-        using var stream = new MemoryStream(bytes, writable: false);
-        var value = JsonSerializer.Deserialize<T>(stream, ScenarioContentFiles.DataJsonOptions)
-            ?? throw new InvalidDataException("内容文件为空。");
+        var value = PackageFiles.ReadContent<T>(bytes, ScenarioContentFiles.DataJsonOptions);
         ContentStructure.Validate(value); return value;
     }
 

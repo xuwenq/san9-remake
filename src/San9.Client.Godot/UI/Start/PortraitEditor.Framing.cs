@@ -25,7 +25,7 @@ public partial class PortraitEditor
     {
         _refreshing = true;
         var anchor = portrait.Anchor(_canvas.EditingView);
-        var (width, height) = PortraitGeometry.Size(_canvas.EditingView);
+        var (width, height) = PortraitGeometry.Size(_canvas.EditingView, portrait.Image.Width, portrait.Image.Height);
         // Existing fractional metadata is displayed at its actual rounded crop origin without rewriting it.
         _x.MaxValue = Math.Ceiling(portrait.Image.Width * (1 - width));
         _y.MaxValue = Math.Ceiling(portrait.Image.Height * (1 - height));

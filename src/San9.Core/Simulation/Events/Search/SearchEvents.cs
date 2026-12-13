@@ -12,15 +12,34 @@ public sealed record BeastSearchResolvedEvent(GameClock Clock, string EventId, i
 
 internal static class SearchEvents
 {
+    // 2026-12-06 用户裁决：抑制开关只屏蔽「烦人」的选择事件；下列有收益或历史向的事件不受开关影响、始终弹框。
+    private static readonly ImmutableHashSet<string> NeverSuppressedEventIds = ImmutableHashSet.Create(
+        "volunteers", "homecoming-sacrifice", "monument", "zuo-ci.book-offer", "zuo-ci.book-return",
+        "longevity", "tongque-tower", "cai-yan", "shenshou");
+
+    internal static bool SuppressChoices(WorldMutation world, int forceId) =>
+        world.Companion.SuppressSearchChoiceEvents == true &&
+        world.Simulation.Controls.Any(seat => seat.ForceId == forceId && seat.Kind == ControllerKind.Player);
+
+    /// <summary>抑制开关是否会整类跳过这个探索事件（发现武将与山阳公不在此列，它们始终弹框）。</summary>
+    internal static bool RequiresChoice(SearchEventDefinition definition) =>
+        !NeverSuppressedEventIds.Contains(definition.Id) &&
+        definition is CommunitySearchEventDefinition or ConflictSearchEventDefinition or MysticBookOfferSearchEventDefinition
+            or MysticBookReturnSearchEventDefinition or ScholarInsultSearchEventDefinition or LongevitySearchEventDefinition
+            or TreasureMonumentSearchEventDefinition or ScholarReturnSearchEventDefinition or MerchantInvestmentDefinition
+            or TigerSearchEventDefinition or BeastSearchEventDefinition;
+
     internal static bool Prepare(WorldMutation world, PersistentTask task, SimulationRules simulationRules, List<DomainEvent> events,
         out SearchEncounter? encounter)
     {
         encounter = null;
         var rules = simulationRules.Personnel;
+        bool suppress = SuppressChoices(world, task.ForceId);
         // Eligibility owns the position of its probability gate relative to site/consumption checks.
         foreach (var candidate in EventSelection.Order(rules.SearchEvents.Values.Select(e => new EventCandidate(e.Id, EventTrigger.Search, e.Priority)),
             EventTrigger.Search))
         {
+            if (suppress && RequiresChoice(rules.SearchEvents[candidate.Id])) continue;
             if (rules.SearchEvents[candidate.Id] is CommunitySearchEventDefinition community && CommunitySearch.Prepare(world, task, rules, community))
             {
                 encounter = new CommunitySearchEncounter(community.Id);

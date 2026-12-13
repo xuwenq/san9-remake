@@ -74,6 +74,40 @@ public sealed partial class SharedDataEditorWorkspaceTests
         Assert.Equal(6000, Assert.Single(copy.Officers).State.LearnedTactics.Single());
     }
 
+    [Fact]
+    public async Task LegacyBaseAndScenarioOverridesCanBeReadWithoutRewritingContent()
+    {
+        await CreatePeopleAndTactics();
+        string sharedPath = Path.Combine(_root, "shared/definitions.json");
+        string manifestPath = Path.Combine(_root, "private/content.json");
+        string worldPath = Path.Combine(_root, "private/scenario.json");
+        var shared = JsonNode.Parse(await File.ReadAllBytesAsync(sharedPath))!;
+        var manifest = JsonNode.Parse(await File.ReadAllBytesAsync(manifestPath))!;
+        var world = JsonNode.Parse(await File.ReadAllBytesAsync(worldPath))!;
+        shared["schemaVersion"] = 12;
+        manifest["schemaVersion"] = 264;
+        var baseTactic = shared["military"]!["tactics"]![0]!.AsObject();
+        baseTactic.Remove("targetTerrain");
+        baseTactic["requiresWaterTarget"] = false;
+        var overrideTactic = world["definitionOverrides"]!["military"]!["value"]!["tactics"]![0]!.AsObject();
+        overrideTactic.Remove("targetTerrain");
+        overrideTactic["requiresWaterTarget"] = true;
+        var originals = new Dictionary<string, byte[]>
+        {
+            [sharedPath] = JsonSerializer.SerializeToUtf8Bytes(shared),
+            [manifestPath] = JsonSerializer.SerializeToUtf8Bytes(manifest),
+            [worldPath] = [.. System.Text.Encoding.UTF8.GetPreamble(), .. JsonSerializer.SerializeToUtf8Bytes(world)]
+        };
+        foreach (var (path, bytes) in originals) await File.WriteAllBytesAsync(path, bytes);
+
+        Assert.Equal(0, await PlayerContentUpgrade.ApplyAsync(Player));
+        var sharedScenario = await ScenarioContentFiles.LoadScenarioAsync(Path.Combine(_root, "a"), player: Player);
+        var privateScenario = await ScenarioContentFiles.LoadScenarioAsync(Path.GetDirectoryName(manifestPath)!, player: Player);
+        Assert.Equal(TacticTargetTerrain.Any, Assert.Single(sharedScenario.Military!.Tactics).TargetTerrain);
+        Assert.Equal(TacticTargetTerrain.Water, Assert.Single(privateScenario.Military!.Tactics).TargetTerrain);
+        foreach (var (path, bytes) in originals) Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+    }
+
     private static void UseLegacyTactic(JsonNode military, bool water)
     {
         var tactic = military["tactics"]![0]!.AsObject();

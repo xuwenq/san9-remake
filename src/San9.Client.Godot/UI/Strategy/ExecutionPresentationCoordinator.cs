@@ -69,7 +69,8 @@ internal sealed class ExecutionPresentationCoordinator
         bool show = _turn.Screen is TurnScreen.Preparing or TurnScreen.Playing or TurnScreen.AwaitingDecision or TurnScreen.Presenting ||
             _turn.Screen == TurnScreen.Failed && _panels.Expanded;
         bool allowed = _turn.Phase == San9.Core.Simulation.ResolutionPhase.Daily || _turn.IsStrategy;
-        _panels.Advance(allowed && (show || _feedback.RecordsRequested), delta, _presentation.HasDecision);
+        _panels.Advance(allowed && (show || _feedback.RecordsRequested), delta, _presentation.HasDecision,
+            showCommands: !_turn.IsStrategy);
         _panels.Bind(_turn.Display ?? _world.Session.View);
     }
 }

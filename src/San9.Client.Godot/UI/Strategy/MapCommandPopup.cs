@@ -24,11 +24,14 @@ public partial class MapCommandPopup : ModalView
     private MapCommandEntry? _hovered, _illustrated;
     private double _hoverTime;
     private bool _conditionVisible;
-    private Vector2 _anchor;
+    private Vector2 _anchor, _pointer;
     private InformationMenuButton? _expandedButton;
     private string? _expandedGroupId;
     public (Vector2 Anchor, string? GroupId) Navigation => (_anchor, _expandedGroupId);
-    public string Hint => _hovered is {} entry ? Texts.Resolve(entry.UnavailableReasonKey ?? CommandMenuSkin.HintKey(entry.Id)) : "";
+    public string Hint => _hovered is { } entry
+        ? entry.UnavailableReasonKey is { } reason ? Texts.Resolve(reason)
+            : entry.Hint ?? Texts.Resolve(CommandMenuSkin.HintKey(entry.Id))
+        : "";
 
     public bool HintEnabled => _hovered?.Enabled ?? true;
 
@@ -74,7 +77,7 @@ public partial class MapCommandPopup : ModalView
         Close();
         if (entries.Count == 0) return;
         _summary = summary;
-        _anchor = point;
+        _anchor = _pointer = point;
         _primaryMenu = new MapCommandList { Textures = Textures, Texts = Texts, Activated = (entry, button) =>
         {
             if (entry.Children.Count > 0) Expand(entry, button);
@@ -89,7 +92,7 @@ public partial class MapCommandPopup : ModalView
     private InformationMenuButton AddSecondaryButton(MapCommandEntry entry, Vector2 point)
     {
         var button = new InformationMenuButton {
-            Title = CommandText.Resolve(Texts, "title." + entry.Id), Disabled = !entry.Enabled, Textures = Textures, Position = point, Size = new(68, 28),
+            Title = entry.Label ?? CommandText.Resolve(Texts, "title." + entry.Id), Disabled = !entry.Enabled, Textures = Textures, Position = point, Size = new(68, 28),
             SkinPrefix = $"command-secondary-{entry.Tone.ToString().ToLowerInvariant()}"
         };
         button.Pressed += () =>
@@ -129,7 +132,7 @@ public partial class MapCommandPopup : ModalView
     {
         if (!Visible) return;
         if (!_lastObstacles.SequenceEqual(Obstacles())) Relayout();
-        var hovered = _secondary.Concat(_primary).FirstOrDefault(item => item.Button.GetGlobalRect().HasPoint(GetGlobalMousePosition())).Entry;
+        var hovered = _secondary.Concat(_primary).FirstOrDefault(item => item.Button.GetGlobalRect().HasPoint(_pointer)).Entry;
         if (_hovered != hovered)
         {
             _hovered = hovered; _hoverTime = 0; _conditionVisible = false;
@@ -146,6 +149,7 @@ public partial class MapCommandPopup : ModalView
     public override void _Input(InputEvent input)
     {
         if (!Visible) return;
+        if (input is InputEventMouseMotion motion) _pointer = motion.Position;
         if (input is InputEventKey { Pressed: true, Keycode: Key.Escape })
         { Close(); GetViewport().SetInputAsHandled(); }
         if (input is InputEventMouseButton { ButtonIndex: MouseButton.Right } mouse)
@@ -188,12 +192,27 @@ public partial class MapCommandPopup : ModalView
         if (_illustrated is {} entry)
         {
             DrawTexture(Textures.Get("command-illustration-frame", this), _art);
-            DrawTexture(Textures.Get("command-illustration-" + entry.Id, this), _art + new Vector2(14, 18));
+            var artPosition = _art + new Vector2(14, 18);
+            if (entry.IllustrationRole is { } role && Textures.Assets.ContainsKey(role))
+            {
+                if (Textures.TryGetReady(role, this, out var art))
+                {
+                    var size = new Vector2(160, 128);
+                    var source = art.GetSize();
+                    var crop = size * Math.Min(source.X / size.X, source.Y / size.Y);
+                    DrawTextureRectRegion(art, new Rect2(artPosition, size), new Rect2((source - crop) / 2, crop));
+                }
+            }
+            else
+            {
+                var fallback = entry.IllustrationRole is null ? entry.Id : "employ";
+                DrawTexture(Textures.Get("command-illustration-" + fallback, this), artPosition);
+            }
             if (_conditionVisible && _hovered == entry)
             {
                 var card = _art + new Vector2(8, 162);
                 DrawTexture(Textures.Get("command-condition", this), card);
-                string[] lines = Texts.Resolve(CommandMenuSkin.DescriptionKey(entry.Id)).Split('\n');
+                string[] lines = (entry.Hint ?? Texts.Resolve(CommandMenuSkin.DescriptionKey(entry.Id))).Split('\n');
                 for (int i = 0; i < lines.Length; i++) Text(lines[i], card + new Vector2(2, 6 + i * 16), 168, alignment: HorizontalAlignment.Left);
             }
         }

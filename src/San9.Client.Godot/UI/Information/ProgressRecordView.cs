@@ -32,12 +32,15 @@ public partial class ProgressRecordView : JournalPage
             _rows.Add((row, label, border, color));
         }
         RefreshData();
+        ScrollToLatest();
     }
 
     private void SelectMode(ProgressReportMode mode)
     {
         ChangeReportMode(mode);
         _history.SelectMode(RecordsLog, mode);
+        // Switching between 要约 and 详细 keeps the reader at the newest lines, like the initial open.
+        _history.Scroll(int.MaxValue);
         DrawHistory();
     }
 

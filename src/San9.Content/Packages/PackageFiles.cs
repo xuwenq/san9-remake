@@ -15,6 +15,21 @@ public static class PackageFiles
         RespectNullableAnnotations = true,
     };
 
+    [return: System.Diagnostics.CodeAnalysis.NotNull]
+    public static T ReadContent<T>(ReadOnlySpan<byte> bytes, JsonSerializerOptions options)
+    {
+        if (bytes.StartsWith(System.Text.Encoding.UTF8.Preamble))
+            bytes = bytes[System.Text.Encoding.UTF8.Preamble.Length..];
+        if (!LegacyScenarioContent.Supports<T>())
+            return JsonSerializer.Deserialize<T>(bytes, options) ?? throw new InvalidDataException("Empty content file.");
+        var document = JsonSerializer.Deserialize<JsonElement>(bytes, options);
+        return ReadContent<T>(document, options);
+    }
+
+    [return: System.Diagnostics.CodeAnalysis.NotNull]
+    public static T ReadContent<T>(JsonElement data, JsonSerializerOptions options) =>
+        LegacyScenarioContent.Read<T>(data, options) ?? throw new InvalidDataException("Empty content file.");
+
     public static string Resolve(string root, string relative)
     {
         if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative) || relative[0] == '\\' ||
@@ -31,7 +46,17 @@ public static class PackageFiles
     public static async Task<T> ReadAsync<T>(string path, CancellationToken token = default)
     {
         await using var stream = File.OpenRead(path);
-        var value = await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, token) ?? throw new InvalidDataException("Empty content file.");
+        T value;
+        if (LegacyScenarioContent.Supports<T>())
+        {
+            var document = await JsonSerializer.DeserializeAsync<JsonElement>(stream, JsonOptions, token);
+            value = ReadContent<T>(document, JsonOptions);
+        }
+        else
+        {
+            value = await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, token)
+                ?? throw new InvalidDataException("Empty content file.");
+        }
         ContentStructure.Validate(value);
         return value;
     }

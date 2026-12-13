@@ -5,7 +5,10 @@ using San9.Core.Domain;
 
 namespace San9.Application.Authoring;
 
-public sealed record NewGameComposition(ScenarioInitialState Scenario, SessionDefinitions Definitions);
+public sealed record NewGameComposition(ScenarioInitialState Scenario, SessionDefinitions Definitions)
+{
+    public ImmutableArray<string> Notices { get; init; } = [];
+}
 
 /// <summary>Composes authored startup choices without mutating the source scenario or person library.</summary>
 public static class NewGameComposer
@@ -77,11 +80,19 @@ public static class NewGameComposer
         if (setup.Placements.Any(p => p.JoinForce && cities[p.CityId].OwnerId is null))
             throw new InvalidDataException("空白都市不能仕官，请选择在野部署。");
         var officers = source.Officers.ToList();
+        var definedTactics = source.Military?.Tactics.Select(rule => rule.Id).ToHashSet() ?? [];
+        var deployed = new Dictionary<int, OfficerDefaults>();
+        var notices = ImmutableArray.CreateBuilder<string>();
         foreach (int personId in included.Order())
         {
             var p = people[personId];
-            if (p.LearnedTactics.Any(t => source.Military?.Tactics.Any(rule => rule.Id == t) != true))
-                throw new InvalidDataException($"人物“{p.Name}”包含当前剧本未定义的兵法。");
+            int[] undefined = p.LearnedTactics.Where(t => !definedTactics.Contains(t)).ToArray();
+            if (undefined.Length > 0)
+            {
+                notices.Add($"人物“{p.Name}”掌握的兵法 {string.Join("、", undefined)} 未在当前剧本定义，已自动移除。");
+                p = p with { LearnedTactics = p.LearnedTactics.Except(undefined) };
+            }
+            deployed.Add(personId, p);
             int? cityId = founders.TryGetValue(p.Id, out var founded) ? founded.CityId : placements.GetValueOrDefault(p.Id)?.CityId;
             bool ruler = rulerForces.TryGetValue(p.Id, out int ownForce);
             int? owner = ruler ? ownForce : placements.TryGetValue(p.Id, out var placement) && placement.JoinForce ? cities[placement.CityId].OwnerId : null;
@@ -105,7 +116,8 @@ public static class NewGameComposer
         return new(result, new SessionDefinitions
         {
             OfficerIds = included.Order().ToImmutableArray(),
+            OpeningOfficers = included.Order().Select(id => deployed[id]).ToImmutableArray(),
             Forces = setup.Forces.OrderBy(f => f.RulerId).Select(f => new SessionForceDefinition(rulerForces[f.RulerId], f.RulerId)).ToImmutableArray()
-        }.Resolve(source));
+        }.Resolve(source)) { Notices = notices.ToImmutable() };
     }
 }

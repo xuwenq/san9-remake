@@ -41,11 +41,13 @@ public sealed record SettlementView(int Id,string NameKey,int? OwnerId,int X,int
     public bool HasMapContextMenu { get; init; } = true;
 }
 
-internal sealed record OfficerDisplayDefinition(string NameKey, string? CourtesyNameKey, string? BiographyKey, int FlagGlyph);
+internal sealed record OfficerDisplayDefinition(string NameKey, string? CourtesyNameKey, string? BiographyKey, int FlagGlyph,
+    string? Surname = null);
 
 internal sealed class StrategySnapshotSource
 {
     private readonly IReadOnlyDictionary<int, OfficerDisplayDefinition> _officers;
+    private readonly IReadOnlyDictionary<string, int> _surnameGlyphs;
     private readonly IReadOnlyDictionary<int, ForceInitialState> _forces;
     private readonly IReadOnlyDictionary<int, SessionForceDefinition> _sessionForces;
     private readonly IReadOnlyDictionary<int, SettlementInitialState> _settlements;
@@ -70,11 +72,24 @@ internal sealed class StrategySnapshotSource
             new Dictionary<int, string>(definition.RegionNameKeys));
         RegionCityIds = new System.Collections.ObjectModel.ReadOnlyDictionary<int, int>(
             new Dictionary<int, int>(definition.RegionCityIds));
-        var people = definition.Officers.ToDictionary(o => o.State.Id, o => new OfficerDisplayDefinition(o.NameKey, o.CourtesyNameKey, o.BiographyKey, o.FlagGlyph));
+        var people = definition.Officers.ToDictionary(o => o.State.Id, o => new OfficerDisplayDefinition(o.NameKey, o.CourtesyNameKey,
+            o.BiographyKey, o.FlagGlyph, definition.OfficerCatalog.TryGetValue(o.State.Id, out var defaults) ? defaults.Surname : null));
         foreach (var person in (additions ?? SessionDefinitions.Empty).Officers)
-            people[person.Id] = new(person.NameKey, person.CourtesyName is null ? null : person.CourtesyNameKey ?? $"officer-courtesy.{person.Id}",
-                person.Biography is null ? null : person.BiographyKey ?? $"officer-biography.{person.Id}", person.FlagGlyph);
+            people[person.Id] = new(person.NameKey, string.IsNullOrWhiteSpace(person.CourtesyName) ? null : person.CourtesyNameKey ?? $"officer-courtesy.{person.Id}",
+                string.IsNullOrWhiteSpace(person.Biography) ? null : person.BiographyKey ?? $"officer-biography.{person.Id}", person.FlagGlyph,
+                person.Surname);
         _officers = people;
+        // 会话自建武将（兵士拔擢、子嗣成年）在建人时不带旗号，这里按「同姓人物最常用的旗字」补一个：
+        // 旗字图集是固定 0..185 的贴图，只能从既有人物反推，不能凭姓氏现算。
+        var surnameGlyphs = new Dictionary<string, Dictionary<int, int>>(StringComparer.Ordinal);
+        foreach (var person in definition.OfficerCatalog.Values.Concat((additions ?? SessionDefinitions.Empty).Officers))
+        {
+            if (person.FlagGlyph < 0 || SurnameKey(person.Surname) is not { Length: > 0 } surname) continue;
+            var counts = surnameGlyphs.TryGetValue(surname, out var known) ? known : surnameGlyphs[surname] = [];
+            counts[person.FlagGlyph] = counts.GetValueOrDefault(person.FlagGlyph) + 1;
+        }
+        _surnameGlyphs = surnameGlyphs.ToDictionary(pair => pair.Key,
+            pair => pair.Value.OrderByDescending(count => count.Value).ThenBy(count => count.Key).First().Key, StringComparer.Ordinal);
         _sessionForces = (additions ?? SessionDefinitions.Empty).Forces.ToDictionary(f => f.Id);
         _forces = definition.Forces.ToDictionary(force => force.Id);
         _settlements = definition.Settlements.ToDictionary(settlement => settlement.Id);
@@ -99,6 +114,13 @@ internal sealed class StrategySnapshotSource
     public IReadOnlyDictionary<int, int> RegionCityIds { get; }
 
     public OfficerDisplayDefinition Officer(int id) => _officers[id];
+    /// <summary>会话自建人物（如尚未出仕的小兵人才）只有显示定义，没有世界状态。</summary>
+    public bool HasOfficer(int id) => _officers.ContainsKey(id);
+    private static string SurnameKey(string? surname) =>
+        surname is { Length: > 0 } && System.Text.Rune.TryGetRuneAt(surname, 0, out var initial) ? initial.ToString() : "";
+    internal int Glyph(OfficerDisplayDefinition definition) => definition.FlagGlyph >= 0
+        ? definition.FlagGlyph
+        : SurnameKey(definition.Surname) is { Length: > 0 } surname && _surnameGlyphs.TryGetValue(surname, out int glyph) ? glyph : -1;
     public (string NameKey, int ColorCode, int FlagGlyph) Force(ForceState force)
     {
         string? rulerName = !force.IsBarbarian && force.LeaderId is int ruler && _officers.TryGetValue(ruler, out var person)
@@ -107,11 +129,11 @@ internal sealed class StrategySnapshotSource
         int? founderId = force.Origin?.FounderId ?? _sessionForces.GetValueOrDefault(force.Id)?.FounderId;
         if (founderId is int founder)
         {
-            int glyph = force.LeaderId is int leader ? _officers[leader].FlagGlyph : -1;
+            int glyph = force.LeaderId is int leader ? Glyph(_officers[leader]) : -1;
             return (rulerName ?? _officers[founder].NameKey, force.ColorCode, titleGlyph ?? glyph);
         }
         var initial = _forces[force.Id];
-        int rulerGlyph = force.LeaderId is int current ? _officers[current].FlagGlyph : initial.FlagGlyph;
+        int rulerGlyph = force.LeaderId is int current ? Glyph(_officers[current]) : initial.FlagGlyph;
         return (initial.DisplayNameKey(rulerName), force.ColorCode, titleGlyph ?? rulerGlyph);
     }
     public SettlementInitialState? Settlement(int id) => _settlements.GetValueOrDefault(id);
@@ -218,7 +240,7 @@ public sealed class StrategySnapshot
             return new OfficerView(o.Id, definition.NameKey, o.OwnerId, o.IsServing ? corpsId : null,
                 o.SettlementId, location?.Kind == San9.Core.Domain.SettlementKind.City, o.IsServing && o.UnitId is null && !o.Acted && !occupied.Contains(o.Id), abilities[o.Id])
             {
-                FlagGlyph = definition.FlagGlyph,
+                FlagGlyph = source.Glyph(definition),
                 UnitId = o.UnitId,
                 ServicePlaceId = unit is not null ? unit.ServicePlaceId : o.SettlementId ?? o.RegionId,
                 Status = o.Status,

@@ -17,8 +17,17 @@ public sealed record ClientOptions(string? PackageRoot, int? CenterX, int? Cente
     public bool PatrolSmoke { get; init; }
     public bool RuntimeSmoke { get; init; }
     public bool InformationSmoke { get; init; }
+    public bool TraineeSmoke { get; init; }
+    public bool KinshipSmoke { get; init; }
+    public bool KinshipShowcase { get; init; }
+    public bool KinshipL4 { get; init; }
+    public bool KinshipBattle { get; init; }
+    public string KinshipBattlePair { get; init; } = "sworn";
+    public bool PresentationOrderSmoke { get; init; }
+    public int? PersonnelCheckSlot { get; init; }
     public bool TextSmoke { get; init; }
-    public bool RequiresWorldVerification => PatrolSmoke || MapSmoke || UiSmoke || RuntimeSmoke || InformationSmoke || Screenshot is not null;
+    public bool RequiresWorldVerification => PatrolSmoke || MapSmoke || UiSmoke || RuntimeSmoke || InformationSmoke ||
+        TraineeSmoke || KinshipSmoke || KinshipShowcase || KinshipL4 || KinshipBattle || PresentationOrderSmoke || PersonnelCheckSlot is not null || Screenshot is not null;
     public San9.Core.Domain.MapCell ResolveMapCenter(int width, int height, San9.Core.Domain.MapCell? preferred = null)
     {
         var cell = new San9.Core.Domain.MapCell(CenterX ?? preferred?.X ?? width / 2, CenterY ?? preferred?.Y ?? height / 2);
@@ -66,6 +75,14 @@ public sealed record ClientOptions(string? PackageRoot, int? CenterX, int? Cente
             PatrolSmoke = args.Contains("--patrol-smoke"),
             RuntimeSmoke = args.Contains("--runtime-smoke"),
             InformationSmoke = args.Contains("--information-smoke"),
+            TraineeSmoke = args.Contains("--trainee-smoke"),
+            KinshipSmoke = args.Contains("--kinship-smoke"),
+            KinshipShowcase = args.Contains("--kinship-showcase"),
+            KinshipL4 = args.Contains("--kinship-l4"),
+            KinshipBattle = args.Contains("--kinship-battle"),
+            KinshipBattlePair = Argument("--kinship-battle-pair") ?? "sworn",
+            PresentationOrderSmoke = args.Contains("--presentation-order-smoke"),
+            PersonnelCheckSlot = Argument("--personnel-check-slot") is { } slot ? int.Parse(slot, CultureInfo.InvariantCulture) : null,
             TextSmoke = args.Contains("--text-smoke")
         };
         if (options.OfficerEditor && (options.PackageRoot is not null || options.ScenarioId is not null || options.RequiresWorldVerification || options.TextSmoke))

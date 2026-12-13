@@ -30,6 +30,9 @@ public sealed record OriginalAiState
     [JsonRequired] public ImmutableArray<int> DiplomaticOrder { get; init; } = [];
     [JsonRequired] public ImmutableArray<OriginalAiCorpsState> Corps { get; init; } = [];
     [JsonRequired] public long NextSchedulingKey { get; init; }
+    /// <summary>Optional persisted memory for the opt-in Enhanced stack; old saves read as empty.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EnhancedAiMemory? Enhanced { get; init; } = EnhancedAiMemory.Empty;
 
     internal static OriginalAiState Create(ScenarioInitialState content)
     {
@@ -73,6 +76,7 @@ public sealed record OriginalAiState
             Corps.Any(c => c.CorpsId < 0 || !Enum.IsDefined(c.Mode) ||
                 (c.Mode == OriginalAiMode.TargetForce) != (c.TargetForceId is not null) ||
                 (c.Mode == OriginalAiMode.TargetSettlement) != (c.TargetSettlementId is not null)) ||
+            Enhanced is null ||
             DiplomaticOrder.Distinct().Count() != DiplomaticOrder.Length || DiplomaticOrder.Any(id => !world.Forces.Any(f => f.Id == id)) ||
             PreparedClock is { } p && (!p.IsXunBoundary || p.DayNumber > world.Clock.DayNumber) ||
             RankedClock is { } r && (!r.IsXunBoundary || r.DayNumber > world.Clock.DayNumber) ||

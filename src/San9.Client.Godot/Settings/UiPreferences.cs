@@ -1,4 +1,5 @@
 using San9.Application.Presentation;
+using San9.Core.Domain;
 
 namespace San9.Client.Godot.Settings;
 
@@ -38,6 +39,9 @@ public sealed record UiPreferences(int SaveLoadPage, RosterPage RosterPage, Edge
     public WindowPlacement? Window { get; init; }
     public string FontFamily { get; init; } = "";
     [System.Text.Json.Serialization.JsonRequired] public bool AutoAssignOfficerFlag { get; init; } = true;
+    /// <summary>Last confirmed deployment policy set; older files lack the key, and until the first deployment
+    /// there is nothing to reuse. World state never depends on it.</summary>
+    public UnitPolicies? LastSortiePolicies { get; init; }
     public static UiPreferences Default { get; } = new(0, RosterPage.Facilities, EdgeScrollMode.Hover,
         true, true, true, true, SelectionViewPreferences.Default);
 

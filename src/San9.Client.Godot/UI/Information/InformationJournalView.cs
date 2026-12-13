@@ -1,5 +1,6 @@
 using Godot;
 using San9.Application.Presentation;
+using San9.Client.Godot.Persistence;
 
 namespace San9.Client.Godot;
 
@@ -8,6 +9,8 @@ public partial class InformationJournalView : JournalPage
 {
     private const int VisibleRows = ProgressRecordHistory.VisibleRows;
     public Func<ChroniclePresentation> Read { get; init; } = null!;
+    // Null in authoring/diagnostic hosts that own no user data; the export action then stays disabled.
+    public ClientDataPaths? DataPaths { get; init; }
     protected override string Topic => "chronicle";
     protected override int Offset => _offset;
     protected override int RowCount => _data.Lines.Length;
@@ -20,7 +23,7 @@ public partial class InformationJournalView : JournalPage
     {
         InitializeJournal(845);
         _title = LabelAt("", new(112, 52), new(720, 28), 24);
-        AddAction("输入年表", "chronicle-input", new(888, 629), new(120, 40), null, "input");
+        AddAction("输出年表", "chronicle-input", new(888, 629), new(120, 40), DataPaths is null ? null : Export, "input");
         for (int slot = 0; slot < VisibleRows; slot++)
         {
             var row = new Control { Position = new(117, 133 + slot * 24), Size = new(720, 16), MouseFilter = MouseFilterEnum.Ignore }; AddChild(row);
@@ -33,6 +36,7 @@ public partial class InformationJournalView : JournalPage
             row.AddChild(border); row.AddChild(color); _rows.Add((row, year, month, xun, text, border, color));
         }
         RefreshData();
+        ScrollToLatest();
     }
 
     public override void RefreshData()
@@ -41,6 +45,19 @@ public partial class InformationJournalView : JournalPage
         _title.Text = _data.RulerName + "军年表";
         RefreshScroll();
         Scroll(_offset); QueueRedraw();
+    }
+    private void Export()
+    {
+        if (DataPaths is null) return;
+        try
+        {
+            string path = ChronicleExport.Save(_data, DataPaths.Chronicle, DateTimeOffset.Now);
+            Say("已将年表输出到 " + Path.GetFileName(path));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Say("年表输出失败：" + error.Message);
+        }
     }
     protected override void Scroll(int offset)
     {

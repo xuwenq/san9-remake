@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace San9.Core.Domain;
 
@@ -6,7 +7,9 @@ public enum EndingPolicy { ContinentalExpansion, DomesticProsperity }
 public enum EndingOutcome { GreatEmpire, CommercialPower, CulturalPower, CityState, OrdinaryState, SouthernDynasty, DividedState, FallenState }
 
 public sealed record EndingOfficer(int Id, OfficerAbilities Abilities, int Affinity, int? BloodlineId,
-    int NavalProficiency, int KnowledgeProficiency, int LearnedTacticCount);
+    int NavalProficiency, int KnowledgeProficiency, int LearnedTacticCount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ImmutableArray<OfficerRelation>? Relations = null);
 public sealed record EndingOfficeholders(
     [property: System.Text.Json.Serialization.JsonRequired] int ChancellorId,
     [property: System.Text.Json.Serialization.JsonRequired] int MarshalId,
@@ -46,10 +49,13 @@ public static class EndingResolution
         var protector = people[officeholders.ProtectorId];
         var successor = people[officeholders.SuccessorId];
         EndingOfficer[] ministers = [chancellor, marshal, protector];
+        // 具名关系与血缘等价：师徒 / 义兄弟 / 配偶和同族一样放宽继承 stability 的相性要求。
+        bool kin = successor.BloodlineId is int family && family == ruler.BloodlineId ||
+            OfficerRelations.HasRelation(successor.Relations, ruler.Id) ||
+            OfficerRelations.HasRelation(ruler.Relations, successor.Id);
         bool stable = chancellor.Abilities.Politics >= 80 &&
             (successor.Abilities.Politics > 70 && EconomyMath.AffinityDistance(successor.Affinity, chancellor.Affinity) <= 15 ||
-             successor.BloodlineId is int family && family == ruler.BloodlineId &&
-             EconomyMath.AffinityDistance(successor.Affinity, chancellor.Affinity) <= 5);
+             kin && EconomyMath.AffinityDistance(successor.Affinity, chancellor.Affinity) <= 5);
         EndingResult Failure(int stage, EndingOutcome success, EndingOutcome failure) => new(stable ? success : failure, stage, stable);
 
         if (policy == EndingPolicy.ContinentalExpansion)

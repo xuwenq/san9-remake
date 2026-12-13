@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using San9.Application.Presentation;
 using San9.Client.Godot.Persistence;
 using San9.Client.Godot.Settings;
+using San9.Core.Domain;
 
 namespace San9.Client.Godot.Tests;
 
@@ -43,6 +44,23 @@ public sealed class UiPreferencesTests : IDisposable
             Assert.Equal(group == SelectionViewGroup.Cities, restarted.IsMap(group)));
         Assert.False(restarted.Current.AutoAssignOfficerFlag);
         Assert.Equal(oldDraft, settingsStore.Load());
+    }
+
+    [Fact]
+    public void RememberedSortiePoliciesPersistAndOlderFilesStartWithoutThem()
+    {
+        var store = new UiPreferencesStore(FilePath);
+        store.Save(UiPreferences.Default);
+        var json = JsonNode.Parse(File.ReadAllText(FilePath, Encoding.UTF8))!;
+        json["preferences"]!.AsObject().Remove("lastSortiePolicies");
+        File.WriteAllText(FilePath, json.ToJsonString(), Encoding.UTF8);
+        Assert.Null(store.Load().LastSortiePolicies);
+
+        var remembered = new UnitPolicies(true, false, true, false);
+        var preferences = new UiPreferencesSession(store.Load(), store.Save);
+        preferences.Update(p => p with { LastSortiePolicies = remembered });
+        preferences.Save();
+        Assert.Equal(remembered, new UiPreferencesStore(FilePath).Load().LastSortiePolicies);
     }
 
     [Fact]

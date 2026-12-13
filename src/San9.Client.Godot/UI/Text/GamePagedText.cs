@@ -3,7 +3,7 @@ using Godot;
 
 namespace San9.Client.Godot;
 
-/// <summary>Measure the complete rich-text document, then display only the current three-line page.</summary>
+/// <summary>Measure the complete rich-text document, then display only the current page.</summary>
 public partial class GamePagedText : Control
 {
     public TextureScope Textures { get; init; } = null!;
@@ -11,6 +11,8 @@ public partial class GamePagedText : Control
     public float MaximumPageHeight { get; private set; }
     public float MaximumPageLayoutHeight { get; private set; }
     public int PageCount => _pages.Count;
+    /// <summary>Extra pixels between lines on top of the style's own separation.</summary>
+    public int LineSeparationExtra { get; set; }
     public int PageIndex { get; private set; }
     public int CurrentPageCharacterCells => _label.GetParsedText().EnumerateRunes().Sum(r => r.IsAscii ? 1 : 2);
     private GameRichTextLabel _label = null!;
@@ -40,9 +42,10 @@ public partial class GamePagedText : Control
         UnwrappedWidth = _label.GetContentWidth();
     }
 
-    public void Paginate(float width)
+    public void Paginate(float width, int maximumLines = 3)
     {
         _label.Present(_document, _style);
+        ApplyLineSeparation();
         _label.Size = new(width, 24);
         _label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         int lines = _label.GetLineCount();
@@ -51,9 +54,9 @@ public partial class GamePagedText : Control
         // spacing, but must not remove the last line's descent from the clipping bounds.
         int finalLineOverflow = Math.Max(0, -_label.GetThemeConstant("line_separation"));
         _pages.Clear();
-        for (int first = 0; first < lines; first += 3)
+        for (int first = 0; first < lines; first += maximumLines)
         {
-            int last = Math.Min(first + 2, lines - 1);
+            int last = Math.Min(first + maximumLines - 1, lines - 1);
             float offset = _label.GetLineOffset(first);
             string markup = San9.Rendering.RichTextPageMarkup.Slice(_document, _label.GetLineRange(first).X,
                 Math.Min(_label.GetLineRange(last).Y, _label.GetTotalCharacterCount()));
@@ -80,6 +83,15 @@ public partial class GamePagedText : Control
     {
         var page = _pages[PageIndex];
         _label.Present(page.Markup, _style);
+        ApplyLineSeparation();
         _label.Size = Size;
+    }
+
+    // The label resets line_separation on every Present; widen it here for the dialogue body.
+    private void ApplyLineSeparation()
+    {
+        if (LineSeparationExtra == 0) return;
+        _label.AddThemeConstantOverride("line_separation",
+            _label.GetThemeConstant("line_separation") + LineSeparationExtra);
     }
 }

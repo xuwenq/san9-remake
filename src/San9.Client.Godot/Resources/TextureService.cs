@@ -12,6 +12,7 @@ public partial class TextureService : Node
     private IReadOnlyDictionary<string, string> _imageSources = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, ImageAsset> ImageAssets { get; private set; } = null!;
     public IReadOnlyDictionary<string, PortraitDefinition> Portraits => _portraits;
+    internal DialogPortraitFraming DialogueFraming { get; private set; } = DialogPortraitFraming.Default;
     private TextureCache<ImageTexture> _cache = null!;
     private readonly Dictionary<ImageAsset, AlphaMask> _masks = [];
     private readonly Dictionary<ImageFile, ImageAsset[]> _maskSources = [];
@@ -36,6 +37,7 @@ public partial class TextureService : Node
     public ImageTexture MinimapTerrain { get; private set; } = null!;
     public void Initialize(ClientContentPackage package, string root)
     {
+        DialogueFraming = DialogPortraitFraming.Load(root);
         _imageSources = package.ImageSources;
         Initialize(package, (file, token) => ClientImageFiles.LoadFile(root, file, token, _imageSources));
         var map = package.Map;
@@ -58,6 +60,24 @@ public partial class TextureService : Node
         var roles = Roles.Where(p => !p.Key.StartsWith("user/", StringComparison.Ordinal)).ToDictionary();
         foreach (var portrait in catalog.Portraits) roles[portrait.Image.Id] = portrait.Image;
         Roles = roles;
+    }
+
+    /// <summary>
+    /// Rebuilds the person roles after a session adds an officer that the content package never knew. The session
+    /// supplies a full role map (base roles plus the generated ids); values are asset ids that must already live in
+    /// <see cref="Roles"/> or the portrait table, otherwise the role is left out rather than bound to a wrong face.
+    /// </summary>
+    public void UpdateRoles(IReadOnlyDictionary<string, string> roles)
+    {
+        var next = Roles.Where(p => !p.Key.StartsWith("information-person-", StringComparison.Ordinal) &&
+            !p.Key.StartsWith("catalog-person-", StringComparison.Ordinal)).ToDictionary();
+        foreach (var (role, assetId) in roles)
+        {
+            // 基础角色的值仍是资源 id；Roles 的键是角色名，不是资源 id，所以先按角色名找，再按画像 id 找。
+            if (Roles.TryGetValue(role, out var current) && current.Id == assetId) next[role] = current;
+            else if (Roles.TryGetValue(KinshipPortraits.Resolve(assetId) ?? assetId, out var asset)) next[role] = asset;
+        }
+        Roles = next;
     }
 
     internal void Initialize(ClientContentPackage package, Func<ImageFile, CancellationToken, PngImage> load)

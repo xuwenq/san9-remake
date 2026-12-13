@@ -72,6 +72,7 @@ internal sealed partial class OriginalAiMilitary
     {
         public int Days => days;
         public int CellCount => cells.Length;
+        public ImmutableArray<MapCell> Cells => cells;
         public bool Slow => slow;
         public bool Obstacle => obstacle;
         private bool? hostileBuilding, hostileRegion;

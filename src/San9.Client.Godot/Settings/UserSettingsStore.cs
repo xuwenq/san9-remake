@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using San9.Application.Persistence;
 
@@ -18,7 +19,9 @@ public sealed class UserSettingsStore
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter<MessageSpeed>(allowIntegerValues: false),
             new JsonStringEnumConverter<ProgressReportMode>(allowIntegerValues: false),
-            new JsonStringEnumConverter<PlaybackSpeed>(allowIntegerValues: false) },
+            new JsonStringEnumConverter<PlaybackSpeed>(allowIntegerValues: false),
+            new JsonStringEnumConverter<MapDragButton>(allowIntegerValues: false),
+            new JsonStringEnumConverter<DialogueStyle>(allowIntegerValues: false) },
     };
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly string _path;
@@ -37,7 +40,7 @@ public sealed class UserSettingsStore
         catch (FileNotFoundException) { return UserSettings.Default; }
         catch (DirectoryNotFoundException) { return UserSettings.Default; }
 
-        var document = JsonSerializer.Deserialize<SettingsDocument>(json, JsonOptions)
+        var document = JsonSerializer.Deserialize<SettingsDocument>(DropRetiredSettings(json), JsonOptions)
             ?? throw new InvalidDataException("User settings document is null.");
         if (document.Version != FormatVersion)
             throw new InvalidDataException($"Unsupported user settings version: {document.Version}.");
@@ -54,6 +57,15 @@ public sealed class UserSettingsStore
         };
         byte[] bytes = Utf8.GetBytes(JsonSerializer.Serialize(document, JsonOptions) + "\n");
         AtomicFile.Write(_path, bytes);
+    }
+
+    /// <summary>Settings files written before a retired option was removed still carry its member. Drop it so the
+    /// strict unmapped-member contract keeps rejecting genuinely unknown keys instead of failing on our own history.</summary>
+    private static string DropRetiredSettings(string json)
+    {
+        var root = JsonNode.Parse(json);
+        if (root?["settings"] is JsonObject settings && settings.Remove("dialogueDebug")) return root.ToJsonString();
+        return json;
     }
 
     private sealed class SettingsDocument

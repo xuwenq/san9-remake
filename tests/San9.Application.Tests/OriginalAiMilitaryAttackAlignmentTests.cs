@@ -9,6 +9,354 @@ namespace San9.Application.Tests;
 public sealed partial class OriginalAiMilitaryTests
 {
     [Theory]
+    [InlineData(1, false, 2, 0)]
+    [InlineData(10, false, 2, 1)]
+    [InlineData(1, true, 2, 1)]
+    [InlineData(1, false, 3, 1)]
+    public void EnhancedSortieKeepsTheRallyArmyOffLongSideTrips(int speed, bool onFront, int objective, int expected)
+    {
+        var basis = Fixture();
+        var military = basis.Military!;
+        var content = basis with
+        {
+            Settlements = [basis.Settlements[0], basis.Settlements[1] with { X = 85, Kind = SettlementKind.Facility },
+                basis.Settlements[1] with { Id = 3, X = 95, Soldiers = 50000 }],
+            RegionCityIds = new() { [1] = 1, [2] = onFront ? 3 : 1, [3] = 3 },
+            RegionNameKeys = new(basis.RegionNameKeys) { [3] = "primary" },
+            CityConnections = [new(1, 3), new(3, 1)], MilitaryCityConnections = [new(1, 3), new(3, 1)],
+            Military = military with
+            {
+                Width = 100, TerrainIds = Enumerable.Repeat(0, 300).ToImmutableArray(),
+                RegionIds = Enumerable.Range(0, 300).Select(i => (int?)(i % 100 < 80 ? 1 : i % 100 < 90 ? 2 : 3)).ToImmutableArray(),
+                Formations = military.Formations.Select(f => f with { MovementBudget = speed }).ToImmutableArray(),
+                Places = [military.Places[0], new(2, new(427, 7), new(1, 1)) { Combat = military.Places[1].Combat },
+                    new(3, new(477, 7), new(1, 1)) { Combat = military.Places[1].Combat }]
+            }
+        };
+        var h = new Harness(content, enhanced: true);
+        h.Military.WithCampaignPlan(new(3, 1, 20000, new Dictionary<int, long>(), objective == 3 ? new HashSet<int>() : new HashSet<int> { 3 }));
+        var report = h.Military.Run(OriginalAiWork.Attack, 1, h.State, new(1, OriginalAiMode.TargetSettlement, null, objective));
+        Assert.Equal(expected, report.Submitted);
+        if (expected > 0) Assert.Equal(2, Assert.IsType<DeployUnitCommand>(Assert.Single(h.Commands)).Order.SettlementId);
+    }
+
+    [Fact]
+    public void EnhancedSortieUsesGarrisonTacticsWithoutExposingSiegeEnginesToASortie()
+    {
+        var basis = Fixture();
+        var military = basis.Military!;
+        var policy = basis.OriginalAi.Military;
+        var content = basis with
+        {
+            Settlements = basis.Settlements.Select(s => s.Id == 2 ? s with { Soldiers = 15000 } : s).ToArray(),
+            OriginalAi = basis.OriginalAi with { Military = policy with
+                { Formations = policy.Formations.SetItem(OriginalAiFormationRole.SiegeTower, 401) } },
+            Officers = basis.Officers.Select(p => p.State.OwnerId == 1
+                ? p with { State = p.State with { LearnedTactics = ImmutableSortedSet.Create(7000, 7001) } } : p).ToArray(),
+            Military = military with
+            {
+                Formations = military.Formations
+                    .Add(military.Formations[0] with { Id = 401, Combat = new(10, 400, 400, 20, 10) })
+                    .Add(military.Formations[0] with { Id = 402, Combat = new(12, 350, 20, 20, 10) }),
+                Tactics = [new(7000, 0, TacticEffect.Martial, 4, 1, 0, true, false, [400, 401, 402]),
+                    new(7001, 3, TacticEffect.Martial, 2, 1, 0, true, true, [400, 401, 402])]
+            }
+        };
+        var h = new Harness(content, enhanced: true);
+        Assert.True(h.Run(OriginalAiWork.Attack).Submitted > 0);
+        Assert.All(h.Commands.Cast<DeployUnitCommand>(), unit =>
+        {
+            Assert.Equal(402, unit.FormationId);
+            Assert.All(unit.OfficerIds, id => Assert.Equal(7001, unit.Tactics[id]));
+        });
+    }
+
+    [Theory]
+    [InlineData(5000u, 0)]
+    [InlineData(4000u, 1)]
+    public void EnhancedSortieAvoidsDuplicatingADistantColumnOnlyWhenItMeetsDemand(uint marching, int expected)
+    {
+        var basis = Fixture();
+        var content = basis with { Military = basis.Military! with
+            { Formations = basis.Military.Formations.Select(f => f with { MovementBudget = 1 }).ToImmutableArray() } };
+        var h = new Harness(content, w => w with
+        {
+            Officers = w.Officers.Select(p => p.Id == 12 ? p with { SettlementId = null, UnitId = 900 } : p).ToArray(),
+            Units = [new(900, 1, new(37, 7), marching)
+            {
+                FormationId = 400, CorpsId = 1, CommanderId = 12, ServicePlaceId = 1, Morale = 100,
+                HasEnteredDailyCycle = true, Order = new(MilitaryOrderKind.AttackSettlement, null, 2),
+                MemberPositions = San9.Tests.FormationTestData.Members(ImmutableDictionary<int, BattleRank>.Empty.Add(12, BattleRank.Middle))
+            }],
+            Simulation = w.Simulation with { NextUnitId = 901 }
+        }, enhanced: true);
+        Assert.Equal(expected, h.Run(OriginalAiWork.Attack).Submitted);
+        Assert.Equal(expected, h.Commands.Count);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(5, 3)]
+    public void EnhancedSortieRequiresAnExecutableWave(int limit, int expected)
+    {
+        var basis = Fixture();
+        var content = basis with
+        {
+            Settlements = basis.Settlements.Select(s => s.Id == 2 ? s with { Soldiers = 25000 } : s).ToArray(),
+            Officers = basis.Officers.Select(p => p.State.OwnerId == 1
+                ? p with { State = p.State with { LearnedTactics = ImmutableSortedSet.Create(7000, 7001) } } : p).ToArray(),
+            Military = basis.Military! with { Tactics = [
+                new(7000, 7, TacticEffect.Heal, 1, 1, 0, true, false, [400]),
+                new(7001, 7, TacticEffect.Illusion, 2, 1, 0, true, false, [400])] }
+        };
+        var h = new Harness(content, draw: _ => throw new InvalidOperationException("Unexpected sortie draw"), enhanced: true);
+        var report = h.Run(OriginalAiWork.Attack, limit);
+        Assert.Equal(expected, report.Submitted);
+        var units = h.Commands.Cast<DeployUnitCommand>().ToArray();
+        Assert.Equal(expected, units.Length);
+        Assert.All(units, u =>
+        {
+            Assert.Equal(2, u.Order.SettlementId);
+            Assert.All(u.OfficerIds, id => Assert.Equal(7001, u.Tactics[id]));
+        });
+        Assert.Equal(units.SelectMany(u => u.OfficerIds).Distinct().Count(), units.Sum(u => u.OfficerIds.Length));
+        Assert.Equal(90000L - units.Sum(u => (long)u.Soldiers), h.Engine.Snapshot.Settlements.Single(s => s.Id == 1).Soldiers);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(9, 1)]
+    public void EnhancedSortieOnlyCountsSupportNearItsArrival(int delay, int expected)
+    {
+        var h = new Harness(Fixture(), w => w with
+        {
+            Officers = w.Officers.Select(p => p.Id == 12 ? p with { SettlementId = null, UnitId = 900 } : p).ToArray(),
+            Units = [new(900, 1, new(17, 7), 10000)
+            {
+                FormationId = 400, CorpsId = 1, CommanderId = 12, ServicePlaceId = 1, Morale = 100,
+                HasEnteredDailyCycle = false, DepartureDaysRemaining = delay,
+                Order = new(MilitaryOrderKind.AttackSettlement, null, 2),
+                MemberPositions = San9.Tests.FormationTestData.Members(ImmutableDictionary<int, BattleRank>.Empty.Add(12, BattleRank.Middle))
+            }],
+            Simulation = w.Simulation with { NextUnitId = 901 }
+        }, enhanced: true);
+        Assert.Equal(expected, h.Run(OriginalAiWork.Attack).Submitted);
+        Assert.Equal(expected, h.Commands.Count);
+    }
+
+    [Theory]
+    [InlineData(false, 401, 7001)]
+    [InlineData(true, 400, 7000)]
+    public void EnhancedSortieMatchesFormationAndTacticToFieldRisk(bool intercepted, int formation, int tactic)
+    {
+        var basis = Fixture();
+        var military = basis.Military!;
+        var content = basis with
+        {
+            Officers = basis.Officers.Select(p => p.State.OwnerId == 1
+                ? p with { State = p.State with { LearnedTactics = ImmutableSortedSet.Create(7000, 7001) } } : p).ToArray(),
+            Military = military with
+            {
+                Formations = military.Formations.Add(military.Formations[0] with
+                    { Id = 401, Combat = new(10, 400, 400, 20, 10) }),
+                Tactics = [new(7000, 0, TacticEffect.Martial, 2, 1, 0, true, false, [400]),
+                    new(7001, 0, TacticEffect.Martial, 3, 1, 0, true, true, [401])]
+            }
+        };
+        var h = new Harness(content, w => intercepted ? EnemyArmy(w) : w, enhanced: true);
+        Assert.Equal(1, h.Run(OriginalAiWork.Attack).Submitted);
+        var unit = Assert.IsType<DeployUnitCommand>(Assert.Single(h.Commands));
+        Assert.Equal(formation, unit.FormationId);
+        Assert.All(unit.OfficerIds, id => Assert.Equal(tactic, unit.Tactics[id]));
+    }
+
+    [Fact]
+    public void EnhancedSortieReservesSharedFundsBeforeSendingTheFirstUnit()
+    {
+        var basis = Fixture();
+        var content = basis with
+        {
+            Settlements = basis.Settlements.Select(s => s.Id == 2 ? s with { Soldiers = 25000 } : s).ToArray(),
+            Information = basis.Information with { Corps = basis.Information.Corps.Select(c => c.Id == 1
+                ? c with { Treasury = c.Treasury with { Money = 700 } } : c).ToArray() },
+            Military = basis.Military! with { Formations = basis.Military.Formations.Select(f => f.Id == 400
+                ? f with { DeploymentCost = 400 } : f).ToImmutableArray() }
+        };
+        var h = new Harness(content, enhanced: true);
+        Assert.Equal(0, h.Run(OriginalAiWork.Attack).Submitted);
+        Assert.Empty(h.Commands);
+        Assert.Equal(90000u, h.Engine.Snapshot.Settlements.Single(s => s.Id == 1).Soldiers);
+        Assert.Equal(700u, h.Engine.Snapshot.Corps.Single(c => c.Id == 1).Treasury.Money);
+    }
+
+    [Theory]
+    [InlineData(19999u, 0)]
+    [InlineData(20000u, 2)]
+    public void EnhancedSortiePoolsOnlyDeployableTroopsAcrossCities(uint secondGarrison, int expected)
+    {
+        var basis = AttackAlignmentReserveContent(false, 25000);
+        var content = basis with
+        {
+            Settlements = basis.Settlements.Select(s => s.Id == 3
+                ? s with { Soldiers = secondGarrison, Morale = 100 } : s).ToArray(),
+            Officers = basis.Officers.Select(p => p.State.Id is 11 or 12
+                ? p with { State = p.State with { SettlementId = 3 } } : p).ToArray()
+        };
+        var h = new Harness(content, enhanced: true);
+        Assert.Equal(expected, h.Run(OriginalAiWork.Attack).Submitted);
+        var units = h.Commands.Cast<DeployUnitCommand>().ToArray();
+        Assert.Equal(expected, units.Length);
+        if (expected == 0) return;
+        Assert.Equal(new[] { 1, 3 }, units.Select(u => u.SettlementId).Order());
+        Assert.All(units, u => Assert.Equal(2, u.Order.SettlementId));
+        Assert.All(h.Engine.Snapshot.Settlements.Where(s => s.OwnerId == 1), s => Assert.Equal(10000u, s.Soldiers));
+    }
+
+    [Theory]
+    [InlineData(10000u, false, 0)]
+    [InlineData(10002u, false, 1)]
+    [InlineData(10002u, true, 0)]
+    public void EnhancedSortieOccupiesVacantGroundOnlyWithSafeSpareTroops(uint garrison, bool threatened, int expected)
+    {
+        var basis = Fixture();
+        var content = basis with
+        {
+            Settlements = [basis.Settlements[0] with { Soldiers = garrison }, basis.Settlements[1],
+                basis.Settlements[1] with { Id = 3, OwnerId = null, CorpsId = null, X = 6, Soldiers = 0, Morale = 0 }],
+            CityConnections = [new(1, 3), new(3, 1)], MilitaryCityConnections = [new(1, 3), new(3, 1)],
+            RegionCityIds = new(basis.RegionCityIds) { [3] = 3 },
+            RegionNameKeys = new(basis.RegionNameKeys) { [3] = "empty" },
+            Military = basis.Military! with
+            {
+                Places = basis.Military.Places.Add(new(3, new(32, 7), new(1, 1)) { Combat = new(1, 1, 1, 1, 10) }),
+                RegionIds = basis.Military.RegionIds.Select((id, i) => i % 20 is >= 4 and < 10 ? (int?)3 : id).ToImmutableArray()
+            }
+        };
+        var h = new Harness(content, w => threatened ? EnemyArmy(w) : w, enhanced: true);
+        Assert.Equal(expected, h.Run(OriginalAiWork.Attack).Submitted);
+        if (expected == 0) return;
+        var unit = Assert.IsType<DeployUnitCommand>(Assert.Single(h.Commands));
+        Assert.Equal(3, unit.Order.SettlementId);
+        Assert.Equal(1u, unit.Soldiers);
+        Assert.NotEqual(1, Assert.Single(unit.OfficerIds));
+        Assert.Equal(10001u, h.Engine.Snapshot.Settlements.Single(s => s.Id == 1).Soldiers);
+        Assert.Equal(0, h.Run(OriginalAiWork.Attack).Submitted);
+    }
+
+    [Theory]
+    [InlineData(5, 0)]
+    [InlineData(6, 6)]
+    public void EnhancedSortieCanMassBeyondFiveTeamsWhenActualCapacityAllows(int attempts, int expected)
+    {
+        var basis = Fixture(32);
+        var content = basis with
+        {
+            Settlements = basis.Settlements.Select(s => s.Id == 2 ? s with { Soldiers = 56000 } : s).ToArray()
+        };
+        var h = new Harness(content, enhanced: true);
+        Assert.Equal(expected, h.Run(OriginalAiWork.Attack, attempts).Submitted);
+        if (expected == 0) return;
+        var units = h.Commands.Cast<DeployUnitCommand>().ToArray();
+        Assert.Equal(70000L, units.Sum(u => (long)u.Soldiers));
+        Assert.Equal(30, units.SelectMany(u => u.OfficerIds).Distinct().Count());
+        Assert.Equal(20000u, h.Engine.Snapshot.Settlements.Single(s => s.Id == 1).Soldiers);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void EnhancedSortieReinforcesAnActiveAttackWithOnlyTheMissingWave(bool attacking, int expected)
+    {
+        var basis = Fixture();
+        var content = basis with
+        {
+            Settlements = basis.Settlements.Select(s => s.Id == 2 ? s with { Soldiers = 25000 } : s).ToArray()
+        };
+        var h = new Harness(content, w => w with
+        {
+            Officers = w.Officers.Select(p => p.Id == 12 ? p with { SettlementId = null, UnitId = 900 } : p).ToArray(),
+            Units = [new(900, 1, new(17, 7), 10000)
+            {
+                FormationId = 400, CorpsId = 1, CommanderId = 12, ServicePlaceId = 1, Morale = 100,
+                Order = attacking ? new(MilitaryOrderKind.AttackSettlement, null, 2) : new(MilitaryOrderKind.Return, null, 1),
+                MemberPositions = San9.Tests.FormationTestData.Members(ImmutableDictionary<int, BattleRank>.Empty.Add(12, BattleRank.Middle))
+            }],
+            Simulation = w.Simulation with { NextUnitId = 901 }
+        }, enhanced: true);
+        Assert.Equal(expected, h.Run(OriginalAiWork.Attack, 1).Submitted);
+        if (expected == 1) Assert.Equal(20000u, Assert.IsType<DeployUnitCommand>(Assert.Single(h.Commands)).Soldiers);
+    }
+
+    [Theory]
+    [InlineData(false, 401, 7001)]
+    [InlineData(true, 400, 7000)]
+    public void EnhancedSortiePicksSpecialistsForTheRouteEvenOutsideTheTargetRegion(bool intercepted, int formation, int tactic)
+    {
+        var basis = Fixture();
+        var military = basis.Military!;
+        var content = basis with
+        {
+            Officers = basis.Officers.Select(p => p.State.Id == 12 ? p with
+            {
+                State = p.State with
+                {
+                    BaseAbilities = new(50, 50, 50, 50),
+                    LearnedTactics = ImmutableSortedSet.Create(7000, 7001)
+                }
+            } : p).ToArray(),
+            Military = military with
+            {
+                Formations = military.Formations.Add(military.Formations[0] with
+                    { Id = 401, Combat = new(10, 400, 400, 20, 10) }),
+                Tactics = [new(7000, 0, TacticEffect.Martial, 2, 1, 0, true, false, [400]),
+                    new(7001, 0, TacticEffect.Martial, 3, 1, 0, true, true, [401])]
+            }
+        };
+        var h = new Harness(content, w =>
+        {
+            if (!intercepted) return w;
+            var enemy = EnemyArmy(w);
+            return enemy with { Units = [enemy.Units.Single() with
+                { Position = new(37, 7), Order = new(MilitaryOrderKind.Move, new(37, 2), null) }] };
+        }, enhanced: true);
+        Assert.Equal(1, h.Run(OriginalAiWork.Attack).Submitted);
+        var unit = Assert.IsType<DeployUnitCommand>(Assert.Single(h.Commands));
+        Assert.Equal(formation, unit.FormationId);
+        Assert.Contains(12, unit.OfficerIds);
+        Assert.Equal(tactic, unit.Tactics[12]);
+    }
+
+    [Fact]
+    public void EnhancedSortieAccountsForFormationCapacityWhenReservingCommanders()
+    {
+        var basis = Fixture();
+        var content = basis with
+        {
+            Settlements = basis.Settlements.Select(s => s.Id == 2 ? s with { Soldiers = 20000 } : s).ToArray(),
+            Military = basis.Military! with
+            {
+                Formations = basis.Military.Formations.Select(f => f.Id == 400
+                    ? f with { SoldierCapacity = 10000 } : f).ToImmutableArray()
+            }
+        };
+        var h = new Harness(content, enhanced: true);
+        Assert.Equal(3, h.Run(OriginalAiWork.Attack).Submitted);
+        Assert.All(h.Commands.Cast<DeployUnitCommand>(), u => Assert.Equal(10000u, u.Soldiers));
+    }
+
+    [Fact]
+    public void EnhancedSortieCountsAnEnemyWaitingToDepartOnlyOnce()
+    {
+        var h = new Harness(Fixture(), w =>
+        {
+            var enemy = EnemyArmy(w);
+            return enemy with { Units = [enemy.Units.Single() with { HasEnteredDailyCycle = false, DepartureDaysRemaining = 2 }] };
+        }, enhanced: true);
+        // 1,000 garrison and 20,000 waiting at home. Two commands can field 30,000.
+        Assert.Equal(2, h.Run(OriginalAiWork.Attack, 2).Submitted);
+    }
+
+    [Theory]
     [InlineData(2)]
     [InlineData(3)]
     public void ExplicitAttackBuildingPrecedesFallbackCities(int target)

@@ -8,6 +8,171 @@ namespace San9.Application.Tests;
 public sealed class OriginalDomesticWorkTests
 {
     [Fact]
+    public void EnhancedRecruitmentUsesOnlyWorkingCashAndKeepsTheBestTrainerAvailable()
+    {
+        var site = Site(1, [1, 2, 3], 9000);
+        var input = Input(site) with { Money = 115, SalaryDemand = 100, RationDays = 90,
+            Abilities = Abilities((1, new(100, 50, 50, 100)), (2, new(80, 70, 60, 90)), (3, new(50, 50, 50, 70))) };
+        var commands = new List<DevelopmentCommand>();
+        EnhancedMobilization.Develop(DomesticActivity.Recruit, 1, () => input, command => { commands.Add(command); return true; });
+        var recruit = Assert.Single(commands);
+        Assert.Equal(150u, recruit.RecruitAmount);
+        Assert.Equal(new[] { 2 }, recruit.OfficerIds);
+
+        input = input with { Food = 300, RationDemand = 500 };
+        EnhancedMobilization.Develop(DomesticActivity.Recruit, 1, () => input,
+            _ => throw new InvalidOperationException("An army already short of rations cannot add another garrison."));
+    }
+
+    [Fact]
+    public void EnhancedTradeSellsOnlyTheFundingGapAndKeepsTheFrontlineCommander()
+    {
+        var site = Site(1, [1, 2, 3], 9000) with { HasFrontierInCity = true };
+        var input = Input(site) with { Money = 1000, SalaryDemand = 500, Food = 600000, RationDemand = 100000,
+            Abilities = Abilities((1, new(95, 80, 90, 99)), (2, new(60, 70, 90, 60)), (3, new(40, 50, 70, 40))) };
+        var trade = EnhancedMobilization.Trade(input, 5, 12000, 30000);
+        Assert.Equal(new OriginalFoodTradePlan(FoodTradeDirection.Sell, 3250), trade);
+        Assert.Equal(new[] { 2, 3 }, EnhancedMobilization.Traders(site, input));
+        Assert.Null(EnhancedMobilization.Trade(input with { Food = 110000 }, 5, 12000, 30000));
+        Assert.Null(EnhancedMobilization.Trade(input with { Money = 1650 }, 5, 12000, 30000));
+    }
+
+    [Fact]
+    public void EnhancedRecruitmentOmitsAnExtraOfficerWhoWouldLowerTheRecruitCount()
+    {
+        var site = Site(1, [1, 2, 3, 4], 9000);
+        var input = Input(site) with { RationDays = 90,
+            Abilities = Abilities((1, new(100, 50, 50, 100)), (2, new(80, 70, 60, 90)),
+                (3, new(50, 50, 50, 70)), (4, new(40, 40, 40, 10))) };
+        var commands = new List<DevelopmentCommand>();
+        EnhancedMobilization.Develop(DomesticActivity.Recruit, 1, () => input, command => { commands.Add(command); return true; });
+        var recruit = Assert.Single(commands);
+        Assert.Equal(new[] { 2, 3 }, recruit.OfficerIds);
+        Assert.Equal(3999u, recruit.RecruitAmount);
+    }
+
+    [Fact]
+    public void EnhancedTradeKeepsTheOnlyFrontierOfficerUnlessRationsRunShort()
+    {
+        var site = Site(1, [1]) with { HasFrontierInCity = true };
+        var input = Input(site) with { RationDemand = 500, Food = 500 };
+        Assert.Empty(EnhancedMobilization.Traders(site, input));
+        Assert.Equal(new[] { 1 }, EnhancedMobilization.Traders(site, input with { Food = 499 }));
+    }
+
+    [Theory]
+    [InlineData(9000, 1)]
+    [InlineData(0, 2)]
+    public void EnhancedTradeUsesTheSmallestCrewThatCanBuyTheRequestedGrain(int initialFood, int expectedCrew)
+    {
+        var content = G01ScenarioTests.Fixture();
+        content = content with
+        {
+            Settlements = [content.Settlements[0] with { MerchantPresenceChance = 100 }, content.Settlements[1]],
+            Information = content.Information with { Corps = content.Information.Corps.Select(c =>
+                c.Id == 1 ? c with { Treasury = new(30000, (uint)initialFood) } : c).ToArray() }
+        };
+        var engine = GameSession.EngineFactory(content)(WorldState.Restore(GameSession.Start(content, 190).Snapshot));
+        var projection = new OriginalAiProjection(engine, content, 1, new OriginalAiGeography(content, null, engine.Snapshot), true);
+        var input = projection.Domestic();
+        var site = Assert.Single(input.Sites) with { HasFrontierInCity = true };
+        input = input with { RationDemand = 500, Sites = [site] };
+        var report = OriginalAiEconomy.Trade(1, 1, () => input, () => engine.Snapshot,
+            (place, people, direction) => engine.GetFoodTradeQuote(1, place, people, direction),
+            (place, people, plan) =>
+            {
+                long sequence = engine.Snapshot.Simulation.NextSequence;
+                return engine.Execute(new("player"), new FoodTradeCommand(SimulationIdentity.Command(sequence, 1),
+                    1, sequence, place, people, plan.Direction, plan.FoodAmount)).Submission.Accepted;
+            }, mobilize: true);
+        Assert.Equal(1, report.Submitted);
+        Assert.Equal(10500u, projection.Domestic().Food);
+        Assert.Equal(expectedCrew, engine.Snapshot.Officers.Count(p => p.OwnerId == 1 && p.Acted));
+        Assert.False(engine.Snapshot.Officers.Single(p => p.Id == 1).Acted);
+    }
+
+    [Fact]
+    public void EnhancedRecruitmentCanRebuildAnEmptyCityAndLeaveATrainerForTheNewGarrison()
+    {
+        var old = Site(1, [1, 2], 50000);
+        var captured = Site(2, [3, 4], 3000);
+        captured = captured with { Settlement = captured.Settlement with
+            { Soldiers = 0, UnavailableActivities = [DomesticActivity.Train] } };
+        var input = Input(old, captured) with { Abilities = Abilities(
+            (1, new(100, 60, 60, 60)), (2, new(40, 60, 60, 10)),
+            (3, new(100, 60, 60, 80)), (4, new(40, 60, 60, 100))) };
+        var orders = new List<DevelopmentCommand>();
+        EnhancedMobilization.Develop(DomesticActivity.Recruit, 1, () => input, order => { orders.Add(order); return true; });
+        var order = Assert.Single(orders);
+        Assert.Equal(2, order.SettlementId);
+        Assert.Equal(3000u, order.RecruitAmount);
+        Assert.Equal(new[] { 4 }, order.OfficerIds);
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(21, 1)]
+    public void EnhancedPatrolFavorsExtraDraftOnlyBeforeAnActiveQuarterlyUpdate(int startDay, int expectedCity)
+    {
+        var world = new WorldSnapshot(new(190, 3, 21), new(new(190, 3, startDay), 17))
+        {
+            Settlements = [
+                new(1, 1, 10000, 100, 100, 90, 200, 0, 0, 0, 0) { Population = 500000 },
+                new(2, 1, 10000, 100, 100, 90, 500, 0, 0, 0, 0) { Population = 500000 }]
+        };
+        var first = Site(1, [1]);
+        var input = Input(first with { Settlement = first.Settlement with { PublicOrder = 200 } },
+            Site(2, [2, 3, 4, 5, 6]));
+        input = input with { Abilities = input.Abilities.SetItem(1, new(60, 0, 60, 60)) };
+        var orders = new List<DevelopmentCommand>();
+        EnhancedMobilization.Develop(DomesticActivity.Patrol, 1, () => input, order => { orders.Add(order); return true; }, world);
+        Assert.Equal(expectedCity, Assert.Single(orders).SettlementId);
+    }
+
+    [Fact]
+    public void EnhancedTrainingLeavesPatrolStaffBeforeQuarterEndWhenCombatReady()
+    {
+        var world = new WorldSnapshot(new(190, 3, 21), new(new(190, 1, 1), 17));
+        var site = Site(1, [1, 2]);
+        var input = Input(site with { Settlement = site.Settlement with { Morale = 90 } }) with
+            { Abilities = Abilities((1, new(100, 100, 70, 70)), (2, new(85, 50, 70, 70))) };
+        var orders = new List<DevelopmentCommand>();
+        EnhancedMobilization.Develop(DomesticActivity.Train, 1, () => input, order => { orders.Add(order); return true; }, world);
+        Assert.Equal(new[] { 2 }, Assert.Single(orders).OfficerIds);
+    }
+
+    [Fact]
+    public void EnhancedTradeFundsPendingRewardsOnlyFromTheRootAccount()
+    {
+        var world = new WorldSnapshot(new(190, 3, 21), new(new(190, 1, 1), 17))
+        {
+            Forces = [new(1, 50) { LeaderId = 1 }],
+            Settlements = [new(1, 1, 10000, 100, 100, 90, 200, 0, 0, 0, 0)],
+            Corps = [new(1, 1, 1, new(2000, 600000)) { IsRoot = true }],
+            Officers = [new OfficerState(1, 1, 1, default, false).WithLoyalty(1, 80),
+                new OfficerState(2, 1, 1, default, false).WithLoyalty(1, 80),
+                new OfficerState(3, 1, 1, default, false) { RewardedThisXun = true }.WithLoyalty(1, 80)]
+        };
+        var site = Site(1, [1, 2, 3]);
+        var input = Input(site) with { Money = 2000, Food = 600000, RationDemand = 100000 };
+        Assert.Equal(new OriginalFoodTradePlan(FoodTradeDirection.Sell, 500),
+            EnhancedMobilization.Trade(input, 5, 12000, 30000, world));
+        var child = input with { Sites = [site with { Settlement = site.Settlement with { AccountId = 2 } }] };
+        Assert.Null(EnhancedMobilization.Trade(child, 5, 12000, 30000, world));
+    }
+
+    [Fact]
+    public void EnhancedRecruitmentAndTradeCoverTheSkippedOpeningHarvest()
+    {
+        var world = new WorldSnapshot(new(190, 6, 21), new(new(190, 6, 21), 17));
+        var input = Input(Site(1, [1, 2])) with { Food = 900, RationDays = 10, RationDemand = 200 };
+        var report = EnhancedMobilization.Develop(DomesticActivity.Recruit, 1, () => input, _ => true, world);
+        Assert.Empty(report.Steps);
+        Assert.Equal(new OriginalFoodTradePlan(FoodTradeDirection.Buy, 16500),
+            EnhancedMobilization.Trade(input, 5, 30000, 30000, world));
+    }
+
+    [Fact]
     public void PatrolFiltersIntelligenceButRollsPoliticsAndStopsAfterHalfOfOriginalPool()
     {
         var input = Input(Site(1, [8, 3, 9, 2])) with

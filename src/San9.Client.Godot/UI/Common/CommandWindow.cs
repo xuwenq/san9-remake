@@ -14,7 +14,11 @@ public partial class CommandWindow : Control
     public Action? Cancelled { get; init; }
     public Action Accepted { get; init; } = null!;
     public bool CanAccept { get; init; } = true;
+    public InformationMenuButton? AcceptButton { get; private set; }
     public bool CanClose { get; init; } = true;
+    public bool ShowActions { get; init; } = true;
+    public bool ShowCancel { get; init; } = true;
+    public bool ShowClose { get; init; } = true;
     public string? AcceptTitle { get; init; }
     public string? CancelTitle { get; init; }
     public int ActionRightInset { get; init; } = 42;
@@ -40,12 +44,14 @@ public partial class CommandWindow : Control
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(title);
         _text.Apply(title, new(24, new Color("f8f850"), GameTextEffect.Outline, new Color("5828c8")));
-        BindHint(Icon("help", new(Size.X - 40, -56), Help), HelpHint);
-        BindHint(Icon("close", new(Size.X - 8, -36), Closed, !CanClose), CloseHint);
-        var accept = ActionButton(AcceptTitle ?? CommandText.Resolve(Texts, "action.execute"), "accept", new(Size.X - (SmallFrame ? 26 : ActionRightInset) - 168, Size.Y + (SmallFrame ? 21 : 20), 80, 48), Accepted);
+        if (Help is { } help) BindHint(Icon("help", new(Size.X - 40, -56), help), HelpHint);
+        if (ShowClose) BindHint(Icon("close", new(Size.X - 8, -36), Closed, !CanClose), CloseHint);
+        if (!ShowActions) return;
+        var accept = ActionButton(AcceptTitle ?? CommandText.Resolve(Texts, "action.execute"), "accept", new(Size.X - (SmallFrame ? 26 : ActionRightInset) - (ShowCancel ? 168 : 124), Size.Y + (SmallFrame ? 21 : 20), 80, 48), Accepted);
+        AcceptButton = accept;
         accept.Disabled = !CanAccept;
         BindHint(accept, AcceptHint);
-        BindHint(ActionButton(CancelTitle ?? CommandText.Resolve(Texts, "action.cancel"), "cancel", new(Size.X - (SmallFrame ? 26 : ActionRightInset) - 80, Size.Y + (SmallFrame ? 21 : 20), 80, 48), Cancelled ?? Closed), CancelHint);
+        if (ShowCancel) BindHint(ActionButton(CancelTitle ?? CommandText.Resolve(Texts, "action.cancel"), "cancel", new(Size.X - (SmallFrame ? 26 : ActionRightInset) - 80, Size.Y + (SmallFrame ? 21 : 20), 80, 48), Cancelled ?? Closed), CancelHint);
     }
 
     public void BindHint(Control control, string? hint)
@@ -62,13 +68,13 @@ public partial class CommandWindow : Control
     }
 
     /// <summary>Creates an unparented button so page content can own its drawing and input layer.</summary>
-    public static InformationMenuButton CreateActionButton(TextureScope textures, string title, string skin, Rect2 bounds, Action action)
+    public static InformationMenuButton CreateActionButton(TextureScope textures, string title, string skin, Rect2 bounds, Action action, int? fontSize = null)
     {
         var button = new InformationMenuButton { Title = title, SkinPrefix = "deployment-" + skin, Textures = textures,
             Position = bounds.Position, Size = bounds.Size,
             // The edit skin reserves transparent space beyond its visible button plate.
             TextInsets = skin == "edit" ? new(0, 0, 8, 6) : Vector4.Zero,
-            TextStyle = (hovered, pressed, disabled) => new(skin == "edit" ? 16 : 24,
+            TextStyle = (hovered, pressed, disabled) => new(fontSize ?? (skin == "edit" ? 16 : 24),
                 new Color(disabled ? hovered ? "000000" : "a4a4a4" : hovered || pressed ? "f0f0f0" : "d8d8d8"),
                 GameTextEffect.Outline, new Color(disabled ? hovered ? "f0f0f0" : "000000" : hovered || pressed
                     ? skin == "edit" ? "800090" : skin == "cancel" ? "983810" : "005028" : "000000")) };

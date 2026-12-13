@@ -35,7 +35,7 @@ public partial class MapWorld
             _selectionRightCancel = input is InputEventMouseButton;
             _selectionGesture.Cancel(); GetViewport().SetInputAsHandled(); return true;
         }
-        if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Middle })
+        if (input is InputEventMouseButton { Pressed: true } press && press.ButtonIndex == DragBindings.Pan)
         { _selectionGesture.Cancel(); return false; }
         if (input is InputEventMouseMotion motion)
         {
@@ -43,7 +43,7 @@ public partial class MapWorld
             if (_selectionGesture.IsDragging) GetViewport().SetInputAsHandled();
             return true;
         }
-        if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } release) return false;
+        if (input is not InputEventMouseButton { Pressed: false } release || release.ButtonIndex != DragBindings.Select) return false;
         _selectionGesture.Move(new(release.Position.X, release.Position.Y));
         bool append = _selectionGesture.Append;
         var rectangle = SelectionRectangle;
@@ -56,14 +56,53 @@ public partial class MapWorld
             var units = UnitsInSelectionBox(box);
             UnitsBoxSelected?.Invoke(units, append, release.Position);
         }
-        else if (append) UnitGroupPickRequested?.Invoke(ObjectsAtViewport(release.Position), release.Position);
+        else if (DragBindings.Select == MouseButton.Left) PickMapClick(release.Position, append);
+        return true;
+    }
+
+    private void PickMapClick(Vector2 point, bool append)
+    {
+        if (append) UnitGroupPickRequested?.Invoke(ObjectsAtViewport(point), point);
         else
         {
-            var point = release.Position;
-            UnitsBoxSelected?.Invoke([], false, release.Position);
+            UnitsBoxSelected?.Invoke([], false, point);
             PickObject(point, ObjectsAtViewport(point), CommandSourceAllowed,
                 () => TargetPicked is null, target => CommandMenuRequested?.Invoke(target, point));
         }
+    }
+
+    private bool HandleMapDrag(InputEvent input)
+    {
+        if (!_mapDrag.IsHeld) return false;
+        if (input is InputEventMouseMotion move)
+        {
+            PanDrag(move.Position);
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+        if (input is not InputEventMouseButton { Pressed: false } release || release.ButtonIndex != DragBindings.Pan)
+            return false;
+        if (CanPickAt(release.Position) && IsInputBlocked?.Invoke(release.Position) != true)
+        {
+            PanDrag(release.Position);
+            bool click = _mapDrag.IsHeld && DragBindings.Pan == MouseButton.Left && !_mapDrag.IsDragging;
+            _mapDrag.Cancel();
+            if (click && TargetPicked is { } pick) PickCommandTarget(release.Position, pick);
+            else if (click && CanIssueOrders?.Invoke() != false) PickMapClick(release.Position, _dragAppend);
+        }
+        else _mapDrag.Cancel();
+        GetViewport().SetInputAsHandled();
         return true;
+    }
+
+    private void PanDrag(Vector2 position)
+    {
+        if (!NavigationAvailable || IsInputBlocked?.Invoke(position) == true)
+        {
+            _mapDrag.Cancel();
+            return;
+        }
+        var movement = _mapDrag.Move(new(position.X, position.Y));
+        if (movement != default) MoveWorld(-movement.X / RequestedZoom, -movement.Y / RequestedZoom);
     }
 }

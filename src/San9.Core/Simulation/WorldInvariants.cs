@@ -146,12 +146,74 @@ internal static class WorldInvariants
             San9.Core.Domain.CaptureSettlementDelegation target => state.AllSettlements.ContainsKey(target.SettlementId),
             _ => false
         };
+    private static void ValidateKinship(WorldMutation state)
+    {
+        var sim = state.Simulation;
+        if (sim.Pregnancies.IsDefault || sim.VirtualChildren.IsDefault || sim.KinshipForces.IsDefault ||
+            sim.KinshipBans.IsDefault || sim.NextKinshipRecordId < 1 || sim.NextKinshipOfficerId < 0 || sim.NextTraineeOfficerId is < 0)
+            throw new ArgumentException("Invalid kinship state.");
+        if (sim.Pregnancies.Select(p => p.Id).Distinct().Count() != sim.Pregnancies.Length ||
+            sim.VirtualChildren.Select(c => c.Id).Distinct().Count() != sim.VirtualChildren.Length ||
+            sim.VirtualChildren.Select(c => c.Id).Intersect(sim.Trainees.Select(t => t.OfficerId)).Any() ||
+            sim.KinshipForces.Select(f => f.ForceId).Distinct().Count() != sim.KinshipForces.Length)
+            throw new ArgumentException("Duplicate kinship identity.");
+        foreach (var pregnancy in sim.Pregnancies)
+        {
+            if (pregnancy.Id < 0 || pregnancy.ProgressXun is < 0 or > PregnancyRecord.BirthXun ||
+                pregnancy.CareChoice is < PregnancyRecord.CareUndecided or > PregnancyRecord.CareNormal ||
+                !state.AllForces.ContainsKey(pregnancy.ForceId) ||
+                !state.AllOfficers.ContainsKey(pregnancy.FatherId) ||
+                !state.AllOfficers.ContainsKey(pregnancy.MotherId))
+                throw new ArgumentException("Invalid pregnancy record.");
+        }
+        foreach (var child in sim.VirtualChildren)
+        {
+            if (child.Id < 0 || !child.IsAdult && state.AllOfficers.ContainsKey(child.Id) ||
+                !state.AllForces.ContainsKey(child.ForceId) ||
+                !state.AllOfficers.ContainsKey(child.FatherId) || !state.AllOfficers.ContainsKey(child.MotherId) ||
+                !Enum.IsDefined(child.Talent) || !Enum.IsDefined(child.Category) || child.PortraitSlot is < 0 or > 1 ||
+                child.GrowthSteps is < 0 or > VirtualChildRecord.MaximumGrowthSteps ||
+                !Enum.IsDefined(child.Preset) || child.MentorId is int mentor && !state.AllOfficers.ContainsKey(mentor) ||
+                child.CandidateTactics.IsDefault || child.LearnedTactics.IsDefault || child.EventLog.IsDefault ||
+                child.Evaluation is < 0 or > TraineeRecord.MaximumEvaluation ||
+                child.Proficiencies.Length != TraineeRecord.ProficiencyCategories ||
+                child.Proficiencies.Any(value => value is < 0 or > TraineeRecord.MaximumProficiency) ||
+                child.TrainingHistory.Length != TraineeRecord.HistorySlots ||
+                child.TrainingHistory.Any(value => value is < 0 or > TraineeRecord.MaximumEventId) ||
+                child.PendingTeaching is { } prompt && (child.IsAdult || !child.Named ||
+                    !child.PendingTacticChoices.IsDefaultOrEmpty || prompt.Step != child.GrowthSteps ||
+                    prompt.Projects.IsDefaultOrEmpty || prompt.Projects.Length > TraineeTeaching.MenuSlots ||
+                    prompt.Projects.Any(project => project is < 0 or > TraineeTeaching.ActingProject) ||
+                    prompt.Projects.Distinct().Count() != prompt.Projects.Length) ||
+                child.Initial.War is < 0 or > 100 || child.Initial.Intelligence is < 0 or > 100 ||
+                child.Initial.Politics is < 0 or > 100 || child.Initial.Leadership is < 0 or > 100 ||
+                child.Current.War is < 0 or > 100 || child.Current.Intelligence is < 0 or > 100 ||
+                child.Current.Politics is < 0 or > 100 || child.Current.Leadership is < 0 or > 100 ||
+                child.Named && (child.GivenName.Length is < 1 or > 2 || string.IsNullOrWhiteSpace(child.Surname)))
+                throw new ArgumentException("Invalid virtual child record.");
+        }
+        foreach (var force in sim.KinshipForces)
+        {
+            if (force.FamilyKey < 0 || force.GenericMartialMale is < 0 or > 3 ||
+                force.GenericMartialFemale is < 0 or > 3 || force.GenericCivilMale is < 0 or > 3 ||
+                force.GenericCivilFemale is < 0 or > 3)
+                throw new ArgumentException("Invalid kinship force state.");
+        }
+        if (sim.KinshipBans.Select(b => (b.ForceId, b.OfficerId)).Distinct().Count() != sim.KinshipBans.Length)
+            throw new ArgumentException("Duplicate kinship ban.");
+        foreach (var ban in sim.KinshipBans)
+            if (!state.AllForces.ContainsKey(ban.ForceId) || !state.AllOfficers.ContainsKey(ban.OfficerId))
+                throw new ArgumentException("Invalid kinship ban.");
+    }
+
     private static void ValidateSimulation(WorldMutation state)
     {
         var sim = state.Simulation;
         if (sim.NewGame is null) throw new ArgumentException("Missing new-game settings.");
         sim.NewGame.Validate();
         if (state.DefaultLoyalty is < 0 or > 255) throw new ArgumentException("Invalid default loyalty.");
+        TraineeRecords.Validate(sim.Trainees, state.AllForces.Keys);
+        ValidateKinship(state);
         if (sim.FoodExchangeRate <= 0) throw new ArgumentException("Invalid food exchange rate.");
         sim.Alliance?.Validate(state.Forces.Values.Where(f => !f.IsEliminated && (!f.IsBarbarian ||
             sim.Controls.Any(c => c.ForceId == f.Id && c.Kind == ControllerKind.Player))).Select(f => f.Id).ToHashSet());

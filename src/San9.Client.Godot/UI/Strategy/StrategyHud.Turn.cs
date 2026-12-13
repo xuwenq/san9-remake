@@ -73,7 +73,9 @@ public partial class StrategyHud
 
     private void RequestAdvance(bool requireConfirmation)
     {
+        if (GetNodeOrNull<TraineeHudEntry>("TraineeEntry")?.HasSpeechPresentation == true) return;
         if (!Interaction.CanAdvance) return;
+        if (GetNodeOrNull<KinshipHudEntry>("KinshipEntry")?.OpenPendingDecision() == true) return;
         if (!Turn.Request(requireConfirmation)) return;
         if (requireConfirmation)
         {
@@ -112,9 +114,11 @@ public partial class StrategyHud
     private void UpdateTurnControls()
     {
         if (World.Display is { } display) display.CommandMarkForceId = Turn.CommandMarkForceId;
+        bool traineeSpeech = GetNodeOrNull<TraineeHudEntry>("TraineeEntry")?.HasSpeechPresentation == true;
         foreach (var control in _strategicHeader) control.Visible = Turn.IsStrategy && Session.View.PlayerForceId is not null && !SelectingTargets;
         _year.Visible = _date.Visible = _season.Visible = !SelectingTargets;
-        _advanceButton.Disabled = !Interaction.CanAdvance;
+        _advanceButton.Disabled = !Interaction.CanAdvance || traineeSpeech;
+
         _informationButton.Disabled = !Interaction.CanSave;
         _functionsButton.Disabled = !Interaction.CanSave;
         _minimap!.MouseFilter = Turn.CanBrowseMap ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
@@ -130,8 +134,9 @@ public partial class StrategyHud
             TurnScreen.Terminal => "本局结束",
             _ => "",
         };
-        _turnStatus.Visible = _turnStatus.Text.Length != 0 && _presentation?.HasDecision != true && _presentation?.HasEnding != true;
-        _turnBanner.Visible = Turn.Screen is TurnScreen.Entering or TurnScreen.Returning;
+        _turnStatus.Visible = _turnStatus.Text.Length != 0 && _presentation?.HasDecision != true &&
+            _presentation?.HasEnding != true && !traineeSpeech;
+        _turnBanner.Visible = Turn.Screen is TurnScreen.Entering or TurnScreen.Returning && !traineeSpeech;
         if (_turnBanner.Visible)
         {
             int frame = Turn.TitleFrame;
@@ -141,7 +146,8 @@ public partial class StrategyHud
             _turnBanner.Material = frame < 3 ? _titleFlashMaterial : null;
             _turnBanner.SelfModulate = new Color(1, 1, 1, frame < 3 ? 128f / 256 : 1);
         }
-        _turnProgress.Visible = _pauseTurn.Visible = Turn.IsExecutionPresentation && !OverlayHost.HasModal && !_notice.Visible;
+        _turnProgress.Visible = _pauseTurn.Visible = Turn.IsExecutionPresentation && !OverlayHost.HasModal &&
+            !_notice.Visible && !traineeSpeech;
         _turnProgress.Value = Math.Floor(304 * Turn.Progress);
         _pauseTurn.SetPressedNoSignal(Turn.Paused);
         var clock = _seasonChange?.ShowsNewBadge == true ? Turn.Display!.World.Clock : Turn.CalendarDate;

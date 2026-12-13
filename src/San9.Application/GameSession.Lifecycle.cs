@@ -13,6 +13,7 @@ public sealed partial class GameSession
     {
         _definition = definition;
         _simulation = simulation;
+        simulation.ConfigureReservedOfficerIds(definition.Content.OfficerCatalog.Keys.Concat(definition.Definitions.OfficerIds));
         _lastXunStartDay = simulation.Snapshot.Clock.DayNumber;
         _originalAi = OriginalAiState.Create(definition.Content);
         _initialEvents = simulation.InitialEvents;
@@ -32,18 +33,18 @@ public sealed partial class GameSession
         new ScenarioRules(definition).CreateEngine;
 
     public static GameSession Start(ScenarioInitialState definition, ulong seed, int computerDamageBonusPercent = 0,
-        bool battleDeathsEnabled = false, ControllerKind playerForceController = ControllerKind.Player, bool enableXunStartCheckpoints = false, NewGameSettings? settings = null, IReadOnlyCollection<int>? playerForceIds = null, CompanionSettings? companionSettings = null, San9.Content.Authoring.NewGameSetup? setup = null)
+        bool battleDeathsEnabled = false, ControllerKind playerForceController = ControllerKind.Player, bool enableXunStartCheckpoints = false, NewGameSettings? settings = null, IReadOnlyCollection<int>? playerForceIds = null, CompanionSettings? companionSettings = null, San9.Content.Authoring.NewGameSetup? setup = null, Func<int, AiKind>? aiKindSelector = null)
     {
         if (!Enum.IsDefined(playerForceController)) throw new ArgumentOutOfRangeException(nameof(playerForceController));
-        return Start(definition, seed, null, computerDamageBonusPercent, battleDeathsEnabled, playerForceController, enableXunStartCheckpoints, settings, playerForceIds, companionSettings, setup);
+        return Start(definition, seed, null, computerDamageBonusPercent, battleDeathsEnabled, playerForceController, enableXunStartCheckpoints, settings, playerForceIds, companionSettings, setup, aiKindSelector);
     }
 
-    internal static GameSession Start(ScenarioInitialState definition, ulong seed, Func<WorldState, SimulationEngine>? factory, int computerDamageBonusPercent = 0, bool battleDeathsEnabled = false, ControllerKind playerForceController = ControllerKind.Player, bool enableXunStartCheckpoints = false, NewGameSettings? settings = null, IReadOnlyCollection<int>? playerForceIds = null, CompanionSettings? companionSettings = null, San9.Content.Authoring.NewGameSetup? setup = null)
+    internal static GameSession Start(ScenarioInitialState definition, ulong seed, Func<WorldState, SimulationEngine>? factory, int computerDamageBonusPercent = 0, bool battleDeathsEnabled = false, ControllerKind playerForceController = ControllerKind.Player, bool enableXunStartCheckpoints = false, NewGameSettings? settings = null, IReadOnlyCollection<int>? playerForceIds = null, CompanionSettings? companionSettings = null, San9.Content.Authoring.NewGameSetup? setup = null, Func<int, AiKind>? aiKindSelector = null)
     {
         var input = setup ?? San9.Content.Authoring.NewGameSetup.Empty;
         var composition = Authoring.NewGameComposer.Compose(definition, input, playerForceIds);
         var owned = new ScenarioSessionDefinition(composition.Scenario, playerForceIds, composition.Definitions);
-        var simulation = (factory ?? owned.Rules.CreateEngine)(owned.CreateWorld(seed, computerDamageBonusPercent, battleDeathsEnabled, playerForceController, settings));
+        var simulation = (factory ?? owned.Rules.CreateEngine)(owned.CreateWorld(seed, computerDamageBonusPercent, battleDeathsEnabled, playerForceController, settings, aiKindSelector));
         if (companionSettings is not null) simulation.ConfigureCompanion(companionSettings);
         var session = new GameSession(owned, simulation)
             { PlayerForceController = playerForceController, InitialPlayerForceIds = owned.InitialPlayerForceIds };
@@ -103,6 +104,10 @@ public sealed partial class GameSession
         session.PlayerForceController = snapshot.PlayerForceController;
         session.InitialPlayerForceIds = snapshot.InitialPlayerForceIds;
         session.HasUnsavedChanges = false;
+        // A save taken in the frame between "marked completed" and "converted" is valid, but would otherwise reopen as
+        // a candidate stuck at 0 旬. Finish that migration on restore through the same rule path, then replay only the
+        // promotion's own graduation line to the freshly created UI.
+        session.CompletePendingGraduationsOnRestore();
         return session;
     }
 }

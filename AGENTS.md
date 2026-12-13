@@ -37,3 +37,15 @@
 - 研究提供证据，不自动成为产品要求。区分原作事实、推断／待验证与重制选择，并链接来源、实验或 RE；无关疑点不阻塞实现，探索性原型可先验证。证据要求见[研究规范](docs/development/research-method.md)。
 - 可使用 IDA Pro 与本地 MCP 调查和标注；查证后写入对应样本的项目主库，常规解释性标注无需逐项询问。RE 记录实际变更与回读验证，细节见[逆向规范](docs/development/reverse-engineering.md)。
 - 研究记录合并或改号须保留独有证据，同步索引、规格、脚本和 IDA 引用。
+
+## 本地分叉维护（Fork）
+
+本目录是上游 `san9-remake-main` 的本地分叉。覆盖更新后的完整流程、保留/失效边界、改源码约定、发版步骤，全部维护在 [`AGENTS-FORK.md`](AGENTS-FORK.md)（上游无同名文件，覆盖不会丢）。版本与发版记录见 [版本更新记录.md](版本更新记录.md)，具体操作细节与历史坑位见 [开发细节备忘.md](开发细节备忘.md)。
+
+四条最要紧的：
+
+- 覆盖源码后必须 `python local/patches/patchtool.py apply` 重放补丁，否则界面改动全部丢失；`启动游戏.cmd` 会自检并拦截。
+- 改源码一律写进 `local/patches/sets/<编号>-<名称>/patch.json`，不要直接改 `src/`。
+- **不要跑 `import-content`**（含 `--rebuild worlds`）：它按原版 S9 重写每个 `scenario.json` 与 `shared/` 定义，会覆盖 mod 剧本里的自建武将；本项目现在和将来都不需要它，数据用脚本直接改内容根。
+- 发版两步：`python local/generated/export_windows.py` 出 `San9R.exe`（导出前 `patchtool.py status` 必须干净，实验中间态不要导出发版），再用 `python local/generated/package_release.py --release <版本> --changelog <更新日志> --zip --apply` 打整合包，**不要手工拼目录或压 zip**；包内必须带 `userdata` 三个预设文件（`player-officers.json`、`companion-settings.json`、`user-settings.json`），**发人前不要删 `builds/userdata`**。
+

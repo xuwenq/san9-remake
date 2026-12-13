@@ -1,6 +1,7 @@
 using Godot;
 using San9.Application;
 using San9.Application.Presentation;
+using San9.Client.Godot.Persistence;
 using San9.Content.Text;
 
 namespace San9.Client.Godot;
@@ -21,6 +22,8 @@ public partial class InformationPanel : ModalView
     public San9.Content.Interface.ChroniclePresentationDefinition Chronicle { get; init; } = null!;
     public MapMessageLog RecordsLog { get; init; } = null!;
     public Action<Settings.ProgressReportMode> ChangeReportMode { get; init; } = null!;
+    // Optional: diagnostic hosts browse information without a user data root, so journal export stays disabled there.
+    public ClientDataPaths? DataPaths { get; init; }
     private InformationQuery _query = null!;
     private TextureScope? _textures;
     private Control? _page;
@@ -104,7 +107,7 @@ public partial class InformationPanel : ModalView
             ? new InformationMenuView { AnchorControl = MenuAnchor, Query = _query, Texts = Texts, Textures = _textures,
                 Open = Open, Back = Back }
             : new InformationPageFactory { State = State, Navigate = Navigate, ChangeMapMode = ChangeMapMode, Session = Session, Texts = Texts,
-                Service = Service, Textures = _textures, World = World, Skin = Skin, Query = _query,
+                Service = Service, Textures = _textures, World = World, Skin = Skin, Query = _query, DataPaths = DataPaths,
                 RecordsLog = RecordsLog, ChangeReportMode = ChangeReportMode, Rebuild = Rebuild, Back = Back }.Create();
         AddChild(_page);
     }

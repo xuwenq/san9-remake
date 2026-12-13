@@ -2,7 +2,9 @@
 
 2026-10-16退出自主增强策略后，OAI-01～05已接入原版调度、经营、人事组织、军事、计略外交及公共响应。普通电脑、玩家委任和异民族分别按工作权限运行；0～5／61／63、12～17／22～24／55／56、57／58／51／9／59及25～36均有生产执行者，生产没有旧策略回退或切换开关。
 
-- `AutomaticTurnRunner`校验身份／稳定边界后调用`OriginalAiTurnRunner`，后者按直属军团准备策略、有序选择工作、处理公共提交反馈，再结束控制。
+- `AutomaticTurnRunner`校验身份／稳定边界后按席位`AiKind`分派：`Original`调用`OriginalAiTurnRunner`，`Enhanced`调用`EnhancedAiTurnRunner`；两者共用同一结束控制、事务与命令水位边界。玩家席位一律`Original`，玩家委任与异民族的工作权限不变。`OriginalAiTurnRunner`按直属军团准备策略、有序选择工作、处理公共提交反馈，再结束控制。
+- `ControlSeat.AiKind`为必填字段（`Original`／`Enhanced`，缺省`Original`），随存档与命令日志保存。控制权交出／接管只改控制身份、`AiKind`随席位继承；搜索激活与新立势力显式回落`Original`。开局由`CreateWorld`的分组选择器指定，运行中可经`ForceAiKindOperation`／`AllForcesAiKindOperation`改写席位（下一旬结束控制时生效、不需重启、不改控制身份与席位顺序）；读档沿用存档中的席位取值。`EnhancedAiTurnRunner`当前为骨架：全部工作项回落原版执行者，与`Original`逐旬等价；它不是旧策略的回退开关，而是与原版并行的第二实现，后续每项实际策略差异都要另补采用理由与验收（见[行为规格](../../../specs/original-ai/behavior.md#b33)）。
+- `AiKind`不进入任何随机派生键（`StableRandom.DeriveSeed`）。目的不是追求两组逐旬一致——长局分叉是混沌系统的正常现象——而是保证单局差异可归因。
 - `GameSession`继续负责事务、记录、命令水位、玩家暂停及连续／分步推进。旧缺粮目标、战役承诺、机会冷却、共同分配预算与诊断已删除，不为空缺的原版策略预建状态。
 - `AutomaticResponseRunner`继续处理Core产生的电脑待决，并经公共命令提交；玩家仍等待输入。选择沿研究采用规则：求官相性概率、合格联盟参加、公共国号偏好、被俘君主处置及继任；外交报价与接受调用Core，玩家专属探索／修习不生成电脑答案。
 - `AiPlanning`保留独立确定性分析随机和脚本预算。`DomesticObservation`、`DomesticPlanner`、`DomesticCommandSelection`仍有玩家脚本／Headless消费者，不由自动结束控制调用；训练选人辅助已收归该脚本。

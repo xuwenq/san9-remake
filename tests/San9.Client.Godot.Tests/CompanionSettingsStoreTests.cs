@@ -79,6 +79,17 @@ public sealed class CompanionSettingsStoreTests : IDisposable
         Assert.Throws<JsonException>(() => store.Load());
     }
 
+    [Fact]
+    public void OlderFilesWithoutTheSortieMemoryKeyReadAsEnabled()
+    {
+        var store = new CompanionSettingsStore(FilePath);
+        store.Save(CompanionConfiguration.Default);
+        var document = JsonNode.Parse(File.ReadAllText(FilePath, Encoding.UTF8))!;
+        document["settings"]!.AsObject().Remove("rememberSortiePolicies");
+        File.WriteAllText(FilePath, document.ToJsonString(), Encoding.UTF8);
+        Assert.True(store.Load().Rules.RememberSortiePolicies);
+    }
+
     [Theory]
     [InlineData("computerDiplomacyPermissions", null)]
     [InlineData("playerDelegatedDiplomacyPermissions", null)]

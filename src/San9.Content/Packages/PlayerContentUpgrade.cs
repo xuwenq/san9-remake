@@ -199,14 +199,16 @@ public static class PlayerContentUpgrade
 
     private static InvalidDataException Unsupported(string path, int version) => new($"无法升级玩家资料版本 {version}：{path}");
 
-    private static void ConvertTactics(JsonNode? military, string path, IReadOnlySet<int>? landTactics = null)
+    internal static bool ConvertTactics(JsonNode? military, string path, IReadOnlySet<int>? landTactics = null,
+        bool requireLegacy = false)
     {
-        if (military is null) return;
+        if (military is null) return false;
         if (military["tactics"] is not JsonArray tactics) throw new InvalidDataException($"缺少兵法目录：{path}");
+        bool converted = false;
         foreach (var node in tactics)
         {
             var tactic = node?.AsObject() ?? throw new InvalidDataException($"兵法记录为空：{path}");
-            if (landTactics is null && !tactic.ContainsKey("requiresWaterTarget") && tactic.ContainsKey("targetTerrain")) continue;
+            if (!requireLegacy && landTactics is null && !tactic.ContainsKey("requiresWaterTarget") && tactic.ContainsKey("targetTerrain")) continue;
             if (tactic["requiresWaterTarget"] is not JsonValue value || !value.TryGetValue<bool>(out bool water) || tactic.ContainsKey("targetTerrain"))
                 throw new InvalidDataException($"兵法目标地形字段无效：{path}");
             tactic.Remove("requiresWaterTarget");
@@ -214,6 +216,8 @@ public static class PlayerContentUpgrade
             if (water) terrain = TacticTargetTerrain.Water;
             else if (landTactics?.Contains(tactic["id"]!.GetValue<int>()) == true) terrain = TacticTargetTerrain.Land;
             tactic["targetTerrain"] = (int)terrain;
+            converted = true;
         }
+        return converted;
     }
 }

@@ -7,7 +7,10 @@ namespace San9.Application.AI;
 /// <summary>Direct-corps inputs, with current abilities and already authorized relation priority.</summary>
 internal sealed record OriginalDomesticInputs(int ForceId, uint Money, uint Food,
     long SalaryDemand, long RationDemand, bool RecruitmentAllowed,
-    ImmutableArray<OriginalDomesticSite> Sites, ImmutableDictionary<int, OfficerAbilities> Abilities);
+    ImmutableArray<OriginalDomesticSite> Sites, ImmutableDictionary<int, OfficerAbilities> Abilities)
+{
+    internal int RationDays { get; init; }
+}
 
 internal sealed record OriginalDomesticSite(DomesticSettlementObservation Settlement, bool IsCity,
     bool HasFrontierInCity, bool HasExpandedFrontier);

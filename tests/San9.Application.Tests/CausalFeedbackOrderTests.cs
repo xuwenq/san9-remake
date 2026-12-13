@@ -131,6 +131,149 @@ public sealed class CausalFeedbackOrderTests
         Assert.Equal(effect.Start, state.Time);
     }
 
+    [Fact]
+    public void APlayerArmyLandingWithTwoCaptivesReportsEachOnce()
+    {
+        var session = GameSession.Start(Military(), 14);
+        var view = session.View;
+        var unit = view.World.Units.First(item => item.OwnerId == 1 && item.CommanderId is not null);
+        var place = view.World.Settlements.First(item => item.OwnerId == 1);
+        var enemies = view.World.Officers.Where(person => person.OwnerId == 2).Take(2).Select(person => person.Id).ToArray();
+        Assert.Equal(2, enemies.Length);
+        var arrival = new UnitAbsorbedEvent(view.World.Clock, unit.Id, place.Id)
+        {
+            Source = BattleObjectContext.Capture(unit), Result = place, DetainedOfficerIds = [.. enemies]
+        };
+        var (texts, content) = Presentation(view);
+        var context = session.Messages(texts, view.World);
+        var output = ExecutionPublication.Read(view, view, context, texts, content, [arrival]);
+        Assert.Equal(enemies.Select(id => $"prisoner-detained.{id}"), output.Messages.Select(report => report.Message.Key));
+        Assert.All(output.Messages, message =>
+        {
+            Assert.Equal(unit.CommanderId, message.SpeakerId);
+            Assert.Contains("关押", message.Message.BbCode);
+        });
+        Assert.Empty(ExecutionPublication.Read(view, view, context, texts, content, [arrival],
+            presentedFeedback: output.FeedbackIds).Messages);
+    }
+
+    [Fact]
+    public void OwnCapturesWaitForStrategyEntranceAndSurviveAResume()
+    {
+        var basis = MissionScenario.Create();
+        var definition = basis with
+        {
+            Forces = basis.Forces.Select(force => force.Id == 1 ? force with { AdviserId = 2 } : force).ToArray(),
+            Officers = [.. basis.Officers.Select(officer => officer.State.Id == 2
+                ? officer with { State = officer.State with { Status = OfficerStatus.Strategist } }
+                : officer),
+                new("guard", new OfficerState(9, 1, 1, new(50, 50, 50, 50), false))]
+        };
+        var session = GameSession.Start(definition, 14);
+        var saved = session.Capture();
+        var clock = session.Snapshot.Clock;
+        DomainEvent[] events = [new OfficerCapturedEvent(clock, 3, 2, null, 20),
+            new OfficerCapturedEvent(clock, 9, 2, 2, null), new OfficerCapturedEvent(clock, 22, 1, 1, null)];
+        var pending = StrategicContext.TrackOfficerReports(saved.StrategicContexts, session.Snapshot, session.Snapshot, events);
+        Assert.Equal(new[] { 3, 9 }, pending[1].Captures!.Value.Select(report => report.OfficerId));
+        Assert.False(pending.ContainsKey(2));
+        Assert.Same(pending, StrategicContext.TrackOfficerReports(pending, session.Snapshot, session.Snapshot,
+            [new ControlEndedEvent("ai", 2)]));
+
+        // Round-trip storage and enter the active player's real strategy publication twice.
+        var bytes = San9.Application.Persistence.SaveService.EncodeSnapshot(saved with { StrategicContexts = pending });
+        var restored = San9.Application.Persistence.SaveService.Decode(bytes, definition);
+        var texts = MissionScenario.Texts(restored.View);
+        var entrance = new StrategyEntrancePublication(restored);
+        var reports = entrance.Read(1, texts, CommandPresentation.Empty, introduceNewGame: false)!.Messages;
+        Assert.Equal(new[] { "own-officer-captured.3.2", "own-officer-captured.9.2" },
+            reports.Select(message => message.Message.Key));
+        Assert.All(reports, message =>
+        {
+            Assert.Equal(2, message.SpeakerId);
+            Assert.Contains($"已被{texts.Resolve(restored.View.Forces.Single(force => force.Id == 2).NameKey)}俘获",
+                message.Message.BbCode);
+        });
+        Assert.Null(entrance.Read(1, texts, CommandPresentation.Empty, introduceNewGame: false));
+
+        restored.EndControl(new("player"));
+        Assert.Null(restored.Capture().StrategicContexts[1].Captures);
+    }
+
+    [Fact]
+    public void OwnDefectionsGroupByRecipientAndSurviveAResume()
+    {
+        var basis = MissionScenario.Create();
+        var definition = basis with
+        {
+            Forces = basis.Forces.Select(force => force.Id == 1 ? force with { AdviserId = 2 } : force).ToArray(),
+            Officers = [.. basis.Officers.Select(officer => officer.State.Id == 2
+                ? officer with { State = officer.State with { Status = OfficerStatus.Strategist } }
+                : officer),
+                new("guard", new OfficerState(9, 1, 1, new(50, 50, 50, 50), false))]
+        };
+        var session = GameSession.Start(definition, 14);
+        var saved = session.Capture();
+        var clock = session.Snapshot.Clock;
+        var first = new PersonAffiliationChangedEvent(clock, 3, 1, 2, 2) { IsDefection = true };
+        DomainEvent[] events = [first, first, new PersonAffiliationChangedEvent(clock, 9, 1, 2, 2) { IsDefection = true },
+            new PersonAffiliationChangedEvent(clock, 1, 1, 2, 2),
+            new PersonAffiliationChangedEvent(clock, 22, 2, 1, 1) { IsDefection = true }];
+        var pending = StrategicContext.TrackOfficerReports(saved.StrategicContexts, session.Snapshot, session.Snapshot, events);
+        Assert.Equal(new[] { 3, 9 }, pending[1].Defections!.Value.Select(report => report.OfficerId));
+        Assert.False(pending.ContainsKey(2));
+
+        var bytes = San9.Application.Persistence.SaveService.EncodeSnapshot(saved with { StrategicContexts = pending });
+        var restored = San9.Application.Persistence.SaveService.Decode(bytes, definition);
+        var texts = MissionScenario.Texts(restored.View);
+        var entrance = new StrategyEntrancePublication(restored);
+        var report = Assert.Single(entrance.Read(1, texts, CommandPresentation.Empty, introduceNewGame: false)!.Messages);
+        string Name(int id) => texts.Resolve(restored.View.Officers.Single(person => person.Id == id).NameKey);
+        string recipient = texts.Resolve(restored.View.Forces.Single(force => force.Id == 2).NameKey);
+        Assert.Equal(2, report.SpeakerId);
+        Assert.Equal($"主公，{Name(3)}、{Name(9)}倒戈向{recipient}了！实在可恨！", report.Message.BbCode);
+        Assert.Null(entrance.Read(1, texts, CommandPresentation.Empty, introduceNewGame: false));
+        restored.EndControl(new("player"));
+        Assert.Null(restored.Capture().StrategicContexts[1].Defections);
+    }
+
+    [Fact]
+    public void OwnDeparturesAreAnnouncedLikeDefectionsAndSkipExiles()
+    {
+        var basis = MissionScenario.Create();
+        var definition = basis with
+        {
+            Forces = basis.Forces.Select(force => force.Id == 1 ? force with { AdviserId = 2 } : force).ToArray(),
+            Officers = [.. basis.Officers.Select(officer => officer.State.Id == 2
+                ? officer with { State = officer.State with { Status = OfficerStatus.Strategist } }
+                : officer),
+                new("guard", new OfficerState(9, 1, 1, new(50, 50, 50, 50), false))]
+        };
+        var session = GameSession.Start(definition, 14);
+        var saved = session.Capture();
+        var clock = session.Snapshot.Clock;
+        var leave = new PersonAffiliationChangedEvent(clock, 3, 1, null, 1);
+        DomainEvent[] events = [leave, leave,
+            // 流放同批发同一条脱籍事件，但已有自己的结果提示，不再算下野。
+            new OfficerExiledEvent(clock, 1, 9, 1),
+            new PersonAffiliationChangedEvent(clock, 9, 1, null, 1),
+            new PersonAffiliationChangedEvent(clock, 22, 2, null, 1)];
+        var pending = StrategicContext.TrackOfficerReports(saved.StrategicContexts, session.Snapshot, session.Snapshot, events);
+        Assert.Equal(new[] { 3 }, pending[1].Departures!.Value.Select(report => report.OfficerId));
+        Assert.False(pending.ContainsKey(2));
+
+        var bytes = San9.Application.Persistence.SaveService.EncodeSnapshot(saved with { StrategicContexts = pending });
+        var restored = San9.Application.Persistence.SaveService.Decode(bytes, definition);
+        var texts = MissionScenario.Texts(restored.View);
+        var entrance = new StrategyEntrancePublication(restored);
+        var report = Assert.Single(entrance.Read(1, texts, CommandPresentation.Empty, introduceNewGame: false)!.Messages);
+        string name = texts.Resolve(restored.View.Officers.Single(person => person.Id == 3).NameKey);
+        Assert.Equal(2, report.SpeakerId);
+        Assert.Equal($"主公，{name}下野离去了。", report.Message.BbCode);
+        Assert.Null(entrance.Read(1, texts, CommandPresentation.Empty, introduceNewGame: false));
+        restored.EndControl(new("player"));
+        Assert.Null(restored.Capture().StrategicContexts[1].Departures);
+    }
     private static void AssertNarration(GameSession session, StrategySnapshot before, IReadOnlyList<DomainEvent> events, string[] expected)
     {
         var (texts, content) = Presentation(before);

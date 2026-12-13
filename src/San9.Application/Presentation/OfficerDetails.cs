@@ -1,7 +1,14 @@
+using San9.Application.Personnel;
 using San9.Content.Text;
 using San9.Core.Domain;
 
 namespace San9.Application.Presentation;
+
+/// <summary>武将详情中的一个关系分组。</summary>
+public sealed record OfficerRelationView(string Label, string Name)
+{
+    public string Text => Name.Length == 0 ? Label : $"{Label}：{Name}";
+}
 
 public enum OfficerDetailPage { Status, Tactics }
 public sealed class OfficerDetailState
@@ -50,7 +57,8 @@ public sealed class OfficerDetailState
 }
 
 public sealed record OfficerDetailData(string Name, string Biography, string PortraitRole, OfficerAbilities RadarAbilities,
-    string[] AbilityValues, InformationField[][] Fields, OfficerTacticGroup[] Tactics, int[] Treasures)
+    string[] AbilityValues, InformationField[][] Fields, OfficerTacticGroup[] Tactics, int[] Treasures,
+    OfficerRelationView[] Relations)
 { public bool IsDeceased { get; init; } }
 public sealed record OfficerTacticGroup(string Name, int Proficiency, OfficerTactic[] Tactics);
 public sealed record OfficerTactic(string Name, bool Available);
@@ -61,7 +69,7 @@ public static class OfficerDetails
     [
         ["force", "corps", "home", "location", "service", "status"],
         ["office", "capacity", "salary", "loyalty"],
-        ["gender", "personality", "affinity", "parent", "age", "health"],
+        ["gender", "personality", "affinity", "age", "health"],
         ["order", "target-person", "target-place", "arrival", "formation", "equipped-tactic"]
     ];
     public static OfficerDetailData Read(StrategySnapshot view, TextCatalog texts, int id)
@@ -91,8 +99,37 @@ public static class OfficerDetails
         int[] Base(OfficerAbilities a) => [a.Leadership, a.War, a.Intelligence, a.Politics];
         var current = Base(officer.Abilities);
         var abilityValues = Base(person.BaseAbilities).Select((value, i) => current[i] == value ? $"{value}" : $"{value}{current[i] - value:+0;-0}").ToArray();
-        return new(name, officer.BiographyKey is string bio ? texts.ResolveRich(bio) : "", $"information-person-{id}",
+        var visibleNames = view.Officers.ToDictionary(o => o.Id);
+        string? VisibleName(int officerId) => visibleNames.TryGetValue(officerId, out var related)
+            ? texts.Resolve(related.NameKey) : null;
+        var child = view.World.Simulation.VirtualChildren.FirstOrDefault(item => item.Id == id && item.IsAdult);
+        var parent = view.World.Officers.FirstOrDefault(item => item.Id == person.ParentId);
+        var relations = new List<OfficerRelationView>();
+        AddRelation("父亲", parent is { IsFemale: false } ? [parent.Id] : []);
+        AddRelation("母亲", child is not null ? [child.MotherId] : parent is { IsFemale: true } ? [parent.Id] : []);
+        var namedRelations = person.Relations ?? [];
+        AddRelation("义兄弟", namedRelations.Where(relation => relation.Kind == OfficerRelationKind.SwornBrother)
+            .Select(relation => relation.OtherId));
+        AddRelation("配偶", namedRelations.Where(relation => relation.Kind == OfficerRelationKind.Spouse)
+            .Select(relation => relation.OtherId));
+
+        void AddRelation(string label, IEnumerable<int> officerIds)
+        {
+            string names = string.Join("、", officerIds.Distinct().Select(VisibleName)
+                .Where(name => !string.IsNullOrWhiteSpace(name)));
+            if (names.Length > 0) relations.Add(new(label, names));
+        }
+        string biography = officer.BiographyKey is string bio ? texts.ResolveRich(bio) : "";
+        if ((string.IsNullOrWhiteSpace(biography) || biography.Trim() == OfficerBiographyText.LegacyChildBiography) &&
+            child is not null)
+        {
+            string? ParentName(int parentId) => visibleNames.TryGetValue(parentId, out var related) &&
+                texts.Entries.TryGetValue(related.NameKey, out string? parentName) ? parentName : null;
+            biography = MessageMarkup.Escape(OfficerBiographyText.Child(child, ParentName, view.TacticCategory));
+        }
+        return new(name, biography, $"information-person-{id}",
             officer.Abilities, abilityValues, FieldIds.Select(column => column.Select(key => values[key]).ToArray()).ToArray(),
-            tactics.ToArray(), view.World.Treasures.Where(t => t.HolderId == id).Select(t => t.Id).ToArray()) { IsDeceased = person.Status == OfficerStatus.Dead };
+            tactics.ToArray(), view.World.Treasures.Where(t => t.HolderId == id).Select(t => t.Id).ToArray(), relations.ToArray())
+        { IsDeceased = person.Status == OfficerStatus.Dead };
     }
 }

@@ -43,6 +43,12 @@ public sealed record OfficerState(int Id, int? OwnerId, int? SettlementId, Offic
     [JsonRequired] public int AppearanceYear { get; init; }
     // A family identity, not a reference to a required living officer.
     [JsonRequired] public int? BloodlineId { get; init; }
+    /// <summary>
+    /// 具名关系（师徒 / 义兄弟 / 配偶），双方各存一条互指记录。类型仅供前端显示，规则一律按血缘处理。
+    /// 可选字段：旧存档没有这一项，读成 null 而不是拒绝整份存档。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<OfficerRelation>? Relations { get; init; }
     [JsonRequired] public string Surname { get; init; } = "";
     public int? OfficeId { get; init; }
     [JsonRequired] public bool IsCommander { get; init; }
@@ -91,6 +97,9 @@ public sealed record OfficerState(int Id, int? OwnerId, int? SettlementId, Offic
             UnitId is not null && (SettlementId is not null || RegionId is not null || !IsServing && Status != OfficerStatus.Captive || IsCommander) ||
             SettlementId < 0 || OwnerId < 0 || RegionId < 0 || RegionId is not null && SettlementId is not null || !Enum.IsDefined(Status) || Injury is < 0 or > 14 ||
             !BaseAbilities.IsNonnegative) return false;
+        if (Relations is { } relations &&
+            (relations.IsDefault || relations.Any(r => !r.IsValid(Id)) ||
+             relations.Distinct().Count() != relations.Length)) return false;
         return true;
     }
 }

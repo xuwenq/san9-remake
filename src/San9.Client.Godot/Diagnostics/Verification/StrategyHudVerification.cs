@@ -56,9 +56,9 @@ public partial class StrategyHud
             "Footer text effects mismatch.");
         Check(messageLabel.GetThemeFont("normal_font") == messageLabel.GetThemeFont("font") &&
             territoryButton.TextSettings.Font == GetThemeFont("font"), "Shared text settings changed the project font.");
-        var headers = GetChildren().OfType<Label>().Where(l => l.LabelSettings?.FontSize == 24).ToArray();
-        Check(headers.Length == 3 && headers.All(l => l.LabelSettings.OutlineSize == 0 && l.LabelSettings.ShadowColor.A == 0 &&
-            l.LabelSettings.Font == GetThemeFont("font")),
+        var headers = new[] { _year, _date, _rulerName };
+        Check(headers.All(l => l.LabelSettings.FontSize == 24 && l.LabelSettings.OutlineSize == 0 &&
+            l.LabelSettings.ShadowColor.A == 0 && l.LabelSettings.Font == GetThemeFont("font")),
             "Header must not inherit an extra outline or shadow.");
         int first = _rosterList.Roster.Current.Pinned!.Key.Id;
         var ruler = _rosterList.Rows[0];
@@ -164,10 +164,13 @@ public partial class StrategyHud
         ruler.GrabFocus();
         GetViewport().PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = true }, true);
         GetViewport().PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = false }, true);
-        await Frame(); Check(ordinary.HasFocus(), "Tab did not traverse the next visible control.");
-        GetViewport().PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = true, ShiftPressed = true }, true);
-        GetViewport().PushInput(new InputEventKey { Keycode = Key.Tab, Pressed = false, ShiftPressed = true }, true);
-        await Frame(); Check(ruler.HasFocus(), "Shift+Tab did not restore previous focus.");
+        await Frame();
+        Check(SystemMenu.GetChildren().OfType<CompanionSettingsView>().Any(view => view.IsVisibleInTree()),
+            "Tab did not open companion settings.");
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true }, true);
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = false }, true);
+        await Frame();
+        Check(!SystemMenu.Visible, "Escape did not close companion settings.");
         FocusFacility(first); await View();
         var old = Selection.BuildingId;
         await Click(new(970, 590));
@@ -216,8 +219,13 @@ public partial class StrategyHud
         Check(World.CameraPosition.DistanceTo(new(expected.X, expected.Y)) < .1f, "GUI minimap navigation failed.");
         var camera = World.CameraPosition;
         Check(!_minimap.Navigate(Vector2.Zero) && World.CameraPosition == camera, "Minimap decoration navigated.");
+        var revisionBeforeAdvance = Session.Snapshot.Revision;
         await Click(new(974, 698));
-        Check(Scenario.Day == 1 && Selection.BuildingId == old, "Disabled advance changed initial state.");
+        Check(Turn.Screen == TurnScreen.Confirmation && Session.Snapshot.Revision == revisionBeforeAdvance,
+            "Turn confirmation advanced the game without confirmation.");
+        Turn.Cancel();
+        await View();
+        Check(Turn.Screen == TurnScreen.Strategy, "Cancelling turn confirmation did not restore strategy.");
         FocusFacility(first); await View();
         foreach (int buildingId in new[] { 15, 99, 100 })
         {
@@ -227,11 +235,13 @@ public partial class StrategyHud
             await View();
             var point = World.WorldToViewport(new(ground.X, ground.Y));
             GetViewport().PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
+            OnWindowMouseEntered();
             UpdateHover(point);
             var expectedRegion = San9.Application.Presentation.RegionHoverInfo.Resolve(
                 World.Package, new(facility.X, facility.Y), Scenario, Texts);
             Check(_hoverFeedback.RegionVisible && _footer.Text == expectedRegion.Region && _footerCity.Text == expectedRegion.City,
-                "Mouse region and parent city mismatch.");
+                $"Mouse region and parent city mismatch at facility {buildingId}: visible={_hoverFeedback.RegionVisible}, " +
+                $"expected={expectedRegion.Region}/{expectedRegion.City}, actual={_footer.Text}/{_footerCity.Text}, point={point}.");
             Selection.SelectBuilding(first);
             Check(_footer.Text == expectedRegion.Region, "Selection overwrote hovered region.");
         }
@@ -243,9 +253,10 @@ public partial class StrategyHud
         World.SetZoom(1); FocusFacility(first); await View();
         await Click(new(512, 384));
         Check(Selection.BuildingId == first, "Map click did not select facility.");
+        ClearCommandSelection();
         Check(IsBlockedPoint(new(500, 25)) && !IsBlockedPoint(new(500, 400)), "UI hit regions are incorrect.");
         World.SetZoom(1); FocusFacility(first); Selection.Clear();
-        GD.Print("UI_SMOKE_OK viewport-dispatched facility focus, press, drag cancel/reentry, ruler, Enter, context menu, discrete scrolling and thumb drag, Tab traversal, map selection isolation, minimap, overview layers and navigation");
+        GD.Print("UI_SMOKE_OK viewport-dispatched facility focus, press, drag cancel/reentry, ruler, Enter, context menu, discrete scrolling and thumb drag, companion shortcut, map selection isolation, minimap, overview layers and navigation");
     }
     public async Task CaptureFacilityStatesAsync(Func<string, Task> capture)
     {

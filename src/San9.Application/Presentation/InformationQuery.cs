@@ -1,4 +1,4 @@
-using San9.Content.Text;
+﻿using San9.Content.Text;
 using San9.Core.Domain;
 
 namespace San9.Application.Presentation;
@@ -15,7 +15,8 @@ public sealed class InformationQuery(GameSession session, TextCatalog texts, San
         InformationCategory.Cities => "全都市", InformationCategory.Regions => "全地域", InformationCategory.Units => "全部队",
         InformationCategory.Officers => "全武将", InformationCategory.Treasures => "全宝物", InformationCategory.Records => "进行记录",
         InformationCategory.Chronicle => "年表", InformationCategory.Offices => "全爵位",
-        InformationCategory.Tactics => "全兵法", InformationCategory.Formations => "全阵形", InformationCategory.Ships => "全船", _ => throw new ArgumentOutOfRangeException(nameof(category))
+        InformationCategory.Tactics => "全兵法", InformationCategory.Formations => "全阵形", InformationCategory.Ships => "全船",
+        InformationCategory.Merit => "功勋榜", _ => throw new ArgumentOutOfRangeException(nameof(category))
     };
     public bool Available(InformationCategory category) => category switch
     {
@@ -23,7 +24,9 @@ public sealed class InformationQuery(GameSession session, TextCatalog texts, San
         InformationCategory.Treasures => TreasureCatalog.Read(View, texts).Rows.Length > 0,
         _ => true
     };
-    public string MenuHintKey(InformationCategory category) => StrategyHintText.Key("information-" + category.ToString().ToLowerInvariant() +
+    // The merit board is not a world catalog: it reuses the general information hint instead of adding a library key.
+    public string MenuHintKey(InformationCategory category) => StrategyHintText.Key(
+        category == InformationCategory.Merit ? "information" : "information-" + category.ToString().ToLowerInvariant() +
         (!Available(category) ? "-empty" : ""));
     public InformationTable Read(InformationBrowser browser) => browser.Category == InformationCategory.Treasures
         ? TreasureCatalog.Read(View, texts, browser.HolderFilter, browser.ForceFilter, browser.SettlementFilter)
@@ -41,6 +44,8 @@ public sealed class InformationQuery(GameSession session, TextCatalog texts, San
                 return OfficerCatalog.Read(v, texts, page, force, settlement, officer, corps, region, unit);
             case InformationCategory.Treasures:
                 return TreasureCatalog.Read(v, texts, force: force, settlement: settlement);
+            case InformationCategory.Merit:
+                return MeritCatalog.Read(session, texts);
             default: throw new ArgumentOutOfRangeException(nameof(category));
         }
     }

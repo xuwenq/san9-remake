@@ -40,6 +40,8 @@ public partial class SessionPresentationFlow : Node
     public long Publication => _executionPublication;
     private StrategyEntrancePublication _strategyEntrance = null!;
     public Action FocusIncomingPlayer { get; init; } = null!;
+    public Action? CollectPersonnel { get; init; }
+    public Func<bool> PresentPersonnel { get; init; } = () => false;
     public override void _Ready() => _strategyEntrance = new(Session, resumedEntrance: ResumeStrategy ? Turn.StrategyEntrance : null);
     private GameDialog? _failure;
     public void Update()
@@ -47,11 +49,25 @@ public partial class SessionPresentationFlow : Node
         if (_failure is not null) return;
         try
         {
+            CollectPersonnel?.Invoke();
+            // The visible workflow owns its continuation, including during a movie or a result scene.
+            if (_decision is not null) UpdateDecision();
+            if (_endingView is { Pending: true } ending && Turn.CommittedPublication > _endingPublication)
+            { _endingPublication = Turn.CommittedPublication; ending.Complete(); }
+            if (_failure is not null) return;
+
+            if (_decision is not null || _narration is not null || _endingView is not null) return;
+            if (ContinueCommandAdvice() || OverlayHost.HasModal) return;
+
+            // A required prompt can release a suspended turn. Its queued personnel news waits until
+            // the world permits training and family operations again.
+            if (PresentPersonnel()) return;
             UpdateExecutionMessages();
-            if (_failure is not null) return;
+            if (ContinueNarrations()) return;
             UpdateDecision();
-            if (_failure is not null) return;
-            UpdateEnding(); UpdateStrategyEntrance();
+            if (_decision is not null || _failure is not null) return;
+            UpdateEnding();
+            UpdateStrategyEntrance();
         }
         catch (Exception error)
         {
@@ -66,7 +82,7 @@ public partial class SessionPresentationFlow : Node
         var failure = new GameDialog { Textures = Scope };
         _failure = failure;
         failure.SetMessage($"无法显示事件：{error.Message}", "重试", "结束");
-        failure.Confirmed += () => { RemoveWindow(failure); retry?.Invoke(); ContinueNarrations(); };
+        failure.Confirmed += () => { RemoveWindow(failure); retry?.Invoke(); };
         failure.Dismissed += () => GetTree().Quit();
         ShowWindow(failure, () => _failure = null, InteractionBlock.Orders | InteractionBlock.Continuation | InteractionBlock.Playback);
         failure.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -86,6 +102,7 @@ public partial class SessionPresentationFlow : Node
     private void RemoveWindow(Control view) => _windows!.Close(view);
     public override void _ExitTree()
     {
+        _pendingCommandAdvice = null;
         _pendingNarrations.Clear();
         _windows?.Dispose();
         _diplomacyNarrated.Clear();
@@ -114,8 +131,6 @@ public partial class SessionPresentationFlow : Node
 
     private void UpdateEnding()
     {
-        if (_endingView is { Pending: true } ending && Turn.CommittedPublication > _endingPublication)
-        { _endingPublication = Turn.CommittedPublication; ending.Complete(); }
         if (Turn.Screen != TurnScreen.Terminal || _terminalPresented || _narration is not null) return;
         _terminalPresented = true;
         if (Session.GetEndingPrompt() is null) { ShowSessionEnd(); return; }
@@ -130,7 +145,7 @@ public partial class SessionPresentationFlow : Node
             Presentation = CommandPresentation,
             ContentRoot = ContentRoot,
             SoundEnabled = SoundEnabled,
-            ReadMessageSpeed = () => ReadSettings().MessageSpeed,
+            ReadMessageSpeed = () => ReadSettings().MessageSpeed, DialogueStyle = ReadSettings().DialogueStyle,
             Media = SceneMedia,
             BeginMusic = Music.Begin,
             Chronicle = closed => new InformationJournalView
@@ -181,7 +196,7 @@ public partial class SessionPresentationFlow : Node
                 Presentation = CommandPresentation,
                 ContentRoot = ContentRoot,
                 SoundEnabled = SoundEnabled,
-                ReadMessageSpeed = () => ReadSettings().MessageSpeed,
+                ReadMessageSpeed = () => ReadSettings().MessageSpeed, DialogueStyle = ReadSettings().DialogueStyle,
                 DiplomacyScenesEnabled = ReadSettings().DiplomacyScenesEnabled,
                 Submit = Turn.Respond,
                 Finished = CloseDecision,
@@ -202,7 +217,6 @@ public partial class SessionPresentationFlow : Node
     {
         if (_decision is not { } view) return;
         _decision = null; RemoveWindow(view);
-        ContinueNarrations();
     }
 
     private CommandNarration? _narration;
@@ -216,15 +230,37 @@ public partial class SessionPresentationFlow : Node
     public void OpenNarration(IReadOnlyList<CommandMessage> messages, StrategySnapshot view, Action? completed = null, string? initialSound = null)
     {
         messages = DiplomacyNarration.Filter(messages, ReadSettings().DiplomacyScenesEnabled);
-        if (messages.Count == 0) { completed?.Invoke(); ContinueNarrations(); return; }
+        if (messages.Count == 0) { completed?.Invoke(); return; }
         _pendingNarrations.Enqueue((messages, view, completed, initialSound));
-        ContinueNarrations();
     }
-    private void BeginNarration(IReadOnlyList<CommandMessage> messages, StrategySnapshot view, string? initialSound)
+    private (Control Owner, StrategySnapshot View, IReadOnlyList<CommandMessage> Messages)? _pendingCommandAdvice;
+
+    internal void OpenCommandAdvice(Control owner, StrategySnapshot view, IReadOnlyList<CommandMessage> messages)
+    {
+        messages = DiplomacyNarration.Filter(messages, ReadSettings().DiplomacyScenesEnabled);
+        _pendingCommandAdvice = messages.Count > 0 ? (owner, view, messages) : null;
+    }
+
+    private bool ContinueCommandAdvice()
+    {
+        if (_pendingCommandAdvice is not { } next) return false;
+        if (!IsInstanceValid(next.Owner) || !next.Owner.IsInsideTree() || next.Owner.IsQueuedForDeletion() ||
+            next.View.World.Revision != Session.Snapshot.Revision)
+        {
+            _pendingCommandAdvice = null;
+            return false;
+        }
+        // A target picker can still own the input while its command is rebuilding.
+        if (!OverlayHost.IsTopModal(next.Owner)) return false;
+        _pendingCommandAdvice = null;
+        return TryBeginNarration(next.Messages, next.View);
+    }
+
+    private void BeginNarration(IReadOnlyList<CommandMessage> messages, StrategySnapshot view, string? initialSound, Action? completed)
     {
         Scope.RequestPrefixes("narration-", "dialog-");
         _narration = new() { Messages = messages, View = view, Texts = Texts, Service = Textures, Textures = Scope,
-            ContentRoot = ContentRoot, Sounds = CommandPresentation.Sounds, SoundEnabled = SoundEnabled, InitialSoundRole = initialSound, ReadMessageSpeed = () => ReadSettings().MessageSpeed,
+            ContentRoot = ContentRoot, Sounds = CommandPresentation.Sounds, SoundEnabled = SoundEnabled, InitialSoundRole = initialSound, ReadMessageSpeed = () => ReadSettings().MessageSpeed, DialogueStyle = ReadSettings().DialogueStyle,
             BeginMusic = Music.Begin,
             DiplomacyPresentation = CommandPresentation.Diplomacy,
             Media = SceneMedia, MoviesEnabled = () => ReadSettings().MoviesEnabled,
@@ -238,27 +274,31 @@ public partial class SessionPresentationFlow : Node
             },
             IsMapSpeechComplete = speech => IsSpeechComplete(speech.Id),
             DismissMapSpeech = speech => DismissSpeech(speech.Id),
-            Closed = CloseNarration };
+            Closed = () => CloseNarration(completed) };
         ShowWindow(_narration, () => _narration = null, InteractionBlock.Orders | InteractionBlock.Continuation | InteractionBlock.Playback);
     }
 
-    private void CloseNarration()
+    private void CloseNarration(Action? completed)
     {
         if (_narration is not { } view) return;
         _narration = null;
         RemoveWindow(view);
-        var completed = _pendingNarrations.Dequeue().Completed;
-        try { completed?.Invoke(); }
-        finally { ContinueNarrations(); }
+        completed?.Invoke();
     }
-    private void ContinueNarrations()
+
+    private bool ContinueNarrations() =>
+        _pendingNarrations.TryPeek(out var next) &&
+        TryBeginNarration(next.Messages, next.View, next.Sound, () => _pendingNarrations.Dequeue().Completed?.Invoke());
+
+    private bool TryBeginNarration(IReadOnlyList<CommandMessage> messages, StrategySnapshot view,
+        string? initialSound = null, Action? completed = null)
     {
-        if (_narration is not null || _decision is not null || _failure is not null || !_pendingNarrations.TryPeek(out var next)) return;
-        try { BeginNarration(next.Messages, next.View, next.Sound); }
+        try { BeginNarration(messages, view, initialSound, completed); }
         catch (Exception error)
         {
             if (_narration is { } incomplete) RemoveWindow(incomplete);
             ShowFailure(error);
         }
+        return true;
     }
 }

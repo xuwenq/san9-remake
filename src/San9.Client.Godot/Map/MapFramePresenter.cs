@@ -42,7 +42,7 @@ internal sealed class MapFramePresenter : IDisposable
         }
         if (_transition.Pending is { } pending && Covers(pending))
         {
-            pending.Move(camera, size); TryCommit(); return;
+            pending.Move(camera, size, Presented); TryCommit(); return;
         }
         // Main-map coverage has slack; stationary previews retain their exact clipping rectangle.
         var coverage = prefetch ? rect.Grow(256) : rect;

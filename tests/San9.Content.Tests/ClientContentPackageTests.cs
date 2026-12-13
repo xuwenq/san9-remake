@@ -110,7 +110,7 @@ public sealed class ClientContentPackageTests
         var augmented = blankPortrait with { Definitions = additions, Text = additions.AddText(blankPortrait.Text) };
         augmented.ValidateLinks();
         Assert.Throws<InvalidDataException>(() => (augmented with { Text = blankPortrait.Text }).ValidateLinks());
-        var missingPortrait = additions.Resolve(p.Scenario with { OfficerCatalog = new[] { extra with { PortraitKey = "portrait/42" } }.ToDictionary(o => o.Id) });
+        var missingPortrait = (additions with { OpeningOfficers = [extra with { PortraitKey = "portrait/42" }] }).Resolve(p.Scenario);
         var roles = new Dictionary<string, string>(augmented.Skin.Roles)
             { ["information-person-901"] = augmented.Skin.Assets[0].Id, ["catalog-person-901"] = augmented.Skin.Assets[0].Id };
         Assert.Throws<InvalidDataException>(() => (augmented with { Definitions = missingPortrait,

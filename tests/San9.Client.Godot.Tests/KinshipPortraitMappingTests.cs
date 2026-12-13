@@ -1,0 +1,56 @@
+namespace San9.Client.Godot.Tests;
+
+/// <summary>正式 114 张虚拟子嗣头像的语义键必须全部落到 892..1005，不能撞车或落到旧占位。</summary>
+public sealed class KinshipPortraitMappingTests
+{
+    private static readonly int[] FamilyKeys = [326, 621, 347, 481, 642, 16, 171, 504, 601, 385, 622, 213];
+
+    [Fact]
+    public void DeliveredKeysCoverEveryPortraitOnce()
+    {
+        var ids = new HashSet<int>();
+        foreach (int family in FamilyKeys)
+            for (int category = 0; category < 4; category++)
+                for (int slot = 0; slot < 2; slot++)
+                    Assert.True(ids.Add(KinshipPortraits.IdOf($"kinship/{family}/{category}/{slot}")));
+        for (int category = 0; category < 4; category++)
+            for (int image = 0; image < 4; image++)
+                Assert.True(ids.Add(KinshipPortraits.IdOf($"kinship/generic/{category}/{image}")));
+        Assert.True(ids.Add(KinshipPortraits.IdOf("kinship/baby/male")));
+        Assert.True(ids.Add(KinshipPortraits.IdOf("kinship/baby/female")));
+
+        Assert.Equal(114, ids.Count);
+        Assert.All(ids, id => Assert.InRange(id, 892, 1005));
+        Assert.Equal("portrait/1004", KinshipPortraits.Resolve("kinship/baby/male"));
+        Assert.Equal("portrait/1005", KinshipPortraits.Resolve("kinship/baby/female"));
+        Assert.Equal("portrait/988", KinshipPortraits.Resolve("kinship/generic/0/0"));
+        Assert.Equal("portrait/1003", KinshipPortraits.Resolve("kinship/generic/3/3"));
+    }
+
+    [Fact]
+    public void MissingPersonalPortraitDoesNotPublishAnUnresolvableRole()
+    {
+        const string key = "portrait/user/741a61ea";
+        var officer = San9.Content.Scenarios.OfficerDefaults.Create(1_000_000) with { PortraitKey = key };
+        var definitions = new San9.Content.Scenarios.SessionDefinitions { Officers = [officer] };
+        var missing = KinshipPortraits.ForDisplay(definitions, new HashSet<string>());
+        Assert.Null(missing.Officers.Single().PortraitKey);
+        Assert.Empty(missing.AddPortraits(new Dictionary<string, string>()));
+        Assert.Equal(key, definitions.Officers.Single().PortraitKey);
+
+        var installed = KinshipPortraits.ForDisplay(definitions, new HashSet<string> { key });
+        Assert.Equal(key, installed.AddPortraits(new Dictionary<string, string>())["catalog-person-1000000"]);
+    }
+
+    [Fact]
+    public void CustomBloodlinesUseTheSameSexAndCategoryOfTheGenericPool()
+    {
+        Assert.Equal("portrait/321", KinshipPortraits.Resolve("portrait/321"));
+        for (int category = 0; category < 4; category++)
+        {
+            Assert.Equal(988 + 4 * category + 2, KinshipPortraits.IdOf($"kinship/999/{category}/0"));
+            Assert.Equal(988 + 4 * category + 3, KinshipPortraits.IdOf($"kinship/999/{category}/1"));
+        }
+        Assert.Null(KinshipPortraits.Resolve("kinship/999/4/0"));
+    }
+}

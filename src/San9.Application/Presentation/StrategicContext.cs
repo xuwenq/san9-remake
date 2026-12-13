@@ -11,10 +11,19 @@ public sealed record StrategicContextPrompt(string Role, int ActorId, int RulerI
     int? EnemyForceId = null, int? OtherPlaceId = null);
 public enum StrategicClueKind { Person, Treasure }
 public sealed record StrategicClue(StrategicClueKind Kind, GameClock Clock, int? OfficerId, int? TreasureId, int PlaceId, bool RegionOnly);
+public sealed record CapturedOfficerReport(int OfficerId, int CaptorId);
+public sealed record DefectedOfficerReport(int OfficerId, int RecipientId);
+public sealed record DepartedOfficerReport(int OfficerId);
 public sealed record StrategicContextState(GameClock? Clock, ImmutableArray<int> ReportedEnemyUnits,
     ImmutableArray<StrategicContextPrompt> Prompts, ImmutableArray<StrategicClue> Clues)
 {
     public static StrategicContextState Empty => new(null, [], [], []);
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<CapturedOfficerReport>? Captures { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<DefectedOfficerReport>? Defections { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<DepartedOfficerReport>? Departures { get; init; }
 }
 
 /// <summary>Once-per-strategy-entry publication owned by the session, including authorized hidden-location clues.</summary>
@@ -44,9 +53,24 @@ public static class StrategicContext
         foreach (var (forceId, state) in saved)
         {
             if (!players.Contains(forceId) || state is null) continue;
+            var captures = state.Captures is { } pending
+                ? Retain(pending, report => report is not null && people.Contains(report.OfficerId) &&
+                    report.CaptorId != forceId && forces.Contains(report.CaptorId))
+                : [];
+            ImmutableArray<CapturedOfficerReport>? pendingReports = captures.IsEmpty ? null : captures;
+            var defections = state.Defections is { } departed
+                ? Retain(departed, report => report is not null && people.Contains(report.OfficerId) &&
+                    report.RecipientId != forceId && forces.Contains(report.RecipientId))
+                : [];
+            ImmutableArray<DefectedOfficerReport>? pendingDefections = defections.IsEmpty ? null : defections;
+            var departures = state.Departures is { } leaving
+                ? Retain(leaving, report => report is not null && people.Contains(report.OfficerId))
+                : [];
+            ImmutableArray<DepartedOfficerReport>? pendingDepartures = departures.IsEmpty ? null : departures;
             if (state.Clock is not { } clock || !clock.IsXunBoundary || !InCampaign(clock))
             {
-                result[forceId] = StrategicContextState.Empty;
+                result[forceId] = StrategicContextState.Empty with { Captures = pendingReports, Defections = pendingDefections,
+                    Departures = pendingDepartures };
                 continue;
             }
             var reported = Retain(state.ReportedEnemyUnits, id => id >= 0);
@@ -68,12 +92,126 @@ public static class StrategicContext
                 (!c.RegionOnly || c.OfficerId is null && c.TreasureId is null) &&
                 (c.OfficerId is not int person || people.Contains(person)) &&
                 (c.TreasureId is not int item || treasures.Contains(item)));
-            result[forceId] = state with { ReportedEnemyUnits = reported, Prompts = prompts, Clues = clues };
+            result[forceId] = state with { ReportedEnemyUnits = reported, Prompts = prompts, Clues = clues,
+                Captures = pendingReports, Defections = pendingDefections, Departures = pendingDepartures };
         }
         return result.ToImmutable();
     }
 
-    public static StrategicContextState Prepare(StrategySnapshot view, StrategicContextState previous,
+    // Keep reports until the affected player has had a strategy turn in which to see them.
+    internal static ImmutableDictionary<int, StrategicContextState> TrackOfficerReports(
+        ImmutableDictionary<int, StrategicContextState> states, WorldSnapshot before, WorldSnapshot after,
+        IReadOnlyList<DomainEvent> events)
+    {
+        Dictionary<int, int?>? affiliations = null;
+        foreach (var fact in events)
+        {
+            switch (fact)
+            {
+                case ControlEndedEvent ended when states.TryGetValue(ended.ForceId, out var outgoing):
+                    states = states.SetItem(ended.ForceId, outgoing with { Captures = null, Defections = null, Departures = null });
+                    break;
+                case PersonAffiliationChangedEvent change:
+                    (affiliations ??= [])[change.OfficerId] = change.ForceId;
+                    if (change is { IsDefection: true, PreviousForceId: int former, ForceId: int recipient } &&
+                        former != recipient && after.Simulation.Controls.Any(seat => seat.Kind == ControllerKind.Player && seat.ForceId == former))
+                    {
+                        var oldState = states.GetValueOrDefault(former, StrategicContextState.Empty);
+                        var defections = oldState.Defections ?? [];
+                        var departure = new DefectedOfficerReport(change.OfficerId, recipient);
+                        if (!defections.Contains(departure))
+                            states = states.SetItem(former, oldState with { Defections = defections.Add(departure) });
+                    }
+                    // 下野：脱籍、但不是倒戈/流放/释放。被俘和挖角各有自己的事件，不会走到这里。
+                    else if (change is { IsDefection: false, PreviousForceId: int quit, ForceId: null } &&
+                        after.Simulation.Controls.Any(seat => seat.Kind == ControllerKind.Player && seat.ForceId == quit) &&
+                        !events.OfType<OfficerExiledEvent>().Any(exile => exile.OfficerId == change.OfficerId) &&
+                        !events.OfType<PrisonerReleasedEvent>().Any(release => release.OfficerId == change.OfficerId))
+                    {
+                        var quitting = states.GetValueOrDefault(quit, StrategicContextState.Empty);
+                        var departures = quitting.Departures ?? [];
+                        var departed = new DepartedOfficerReport(change.OfficerId);
+                        if (!departures.Contains(departed))
+                            states = states.SetItem(quit, quitting with { Departures = departures.Add(departed) });
+                    }
+                    break;
+                case OfficerCapturedEvent capture:
+                    int? owner = affiliations?.TryGetValue(capture.OfficerId, out int? changedOwner) == true
+                        ? changedOwner
+                        : (before.Officers.FirstOrDefault(person => person.Id == capture.OfficerId) ??
+                            after.Officers.FirstOrDefault(person => person.Id == capture.OfficerId))?.OwnerId;
+                    if (owner is not int forceId || forceId == capture.CaptorId ||
+                        !after.Simulation.Controls.Any(seat => seat.Kind == ControllerKind.Player && seat.ForceId == forceId))
+                        break;
+                    var state = states.GetValueOrDefault(forceId, StrategicContextState.Empty);
+                    var pending = state.Captures ?? [];
+                    var report = new CapturedOfficerReport(capture.OfficerId, capture.CaptorId);
+                    if (!pending.Contains(report)) states = states.SetItem(forceId, state with { Captures = pending.Add(report) });
+                    break;
+            }
+        }
+        return states;
+    }
+
+    internal static IEnumerable<CommandMessage> CaptureReports(StrategicContextState state, StrategySnapshot view, TextCatalog texts)
+    {
+        if (state.Captures is not { IsDefaultOrEmpty: false } captures || view.PlayerForceId is not int forceId)
+            yield break;
+        var (speaker, opening) = ReportSpeaker(view, forceId, allowRuler: true);
+        foreach (var report in captures)
+        {
+            var person = view.Officers.FirstOrDefault(item => item.Id == report.OfficerId);
+            var captor = view.Forces.FirstOrDefault(item => item.Id == report.CaptorId);
+            if (person is null) continue;
+            string enemy = captor is null ? "敌军" : texts.Resolve(captor.NameKey);
+            yield return new(new($"own-officer-captured.{report.OfficerId}.{report.CaptorId}", view.World.Clock,
+                MessageMarkup.Escape($"{opening}我军武将{texts.Resolve(person.NameKey)}已被{enemy}俘获。")), speaker, null);
+        }
+    }
+
+    internal static IEnumerable<CommandMessage> DefectionReports(StrategicContextState state, StrategySnapshot view, TextCatalog texts)
+    {
+        if (state.Defections is not { IsDefaultOrEmpty: false } defections || view.PlayerForceId is not int forceId)
+            yield break;
+        var (speaker, opening) = ReportSpeaker(view, forceId);
+        var people = view.Officers.ToDictionary(person => person.Id);
+        var forces = view.Forces.ToDictionary(force => force.Id);
+        foreach (var group in defections.GroupBy(report => report.RecipientId))
+        {
+            if (!forces.TryGetValue(group.Key, out var recipient)) continue;
+            var names = group.Where(report => people.ContainsKey(report.OfficerId))
+                .Select(report => texts.Resolve(people[report.OfficerId].NameKey));
+            string officers = string.Join("、", names);
+            if (officers.Length == 0) continue;
+            yield return new(new($"own-officer-defected.{group.Key}", view.World.Clock,
+                MessageMarkup.Escape($"{opening}{officers}倒戈向{texts.Resolve(recipient.NameKey)}了！实在可恨！")), speaker, null);
+        }
+    }
+
+    internal static IEnumerable<CommandMessage> DepartureReports(StrategicContextState state, StrategySnapshot view, TextCatalog texts)
+    {
+        if (state.Departures is not { IsDefaultOrEmpty: false } departures || view.PlayerForceId is not int forceId)
+            yield break;
+        var (speaker, opening) = ReportSpeaker(view, forceId);
+        var people = view.Officers.ToDictionary(person => person.Id);
+        var names = departures.Where(report => people.ContainsKey(report.OfficerId))
+            .Select(report => texts.Resolve(people[report.OfficerId].NameKey)).ToArray();
+        string officers = string.Join("、", names);
+        if (officers.Length == 0) yield break;
+        string identity = string.Join("-", departures.Select(report => report.OfficerId).Order());
+        yield return new(new($"own-officer-departed.{identity}", view.World.Clock,
+            MessageMarkup.Escape($"{opening}{officers}下野离去了。")), speaker, null);
+    }
+
+    private static (int? Speaker, string Opening) ReportSpeaker(StrategySnapshot view, int forceId, bool allowRuler = false)
+    {
+        var force = view.World.Forces.Single(item => item.Id == forceId);
+        int? speaker = view.World.Officers.Where(person => person.OwnerId == forceId && person.IsServing && !person.IsDormant &&
+                (allowRuler || person.Id != force.LeaderId))
+            .OrderBy(person => person.Id != force.AdviserId).ThenBy(person => person.Id == force.LeaderId)
+            .ThenBy(person => person.Id).Select(person => (int?)person.Id).FirstOrDefault();
+        return (speaker, speaker is int officer && officer != force.LeaderId ? "主公，" : "军报传来，");
+    }    public static StrategicContextState Prepare(StrategySnapshot view, StrategicContextState previous,
         Func<int, int>? choose = null)
     {
         if (view.PlayerForceId is null) return StrategicContextState.Empty;
@@ -87,7 +225,7 @@ public static class StrategicContext
         var reported = previous.ReportedEnemyUnits.Where(id => world.Units.Any(u => u.Id == id)).ToHashSet();
         List<StrategicContextPrompt> prompts = [];
         var clues = previous.Clues;
-        if (actor is null || ruler is null) return new(world.Clock, reported.Order().ToImmutableArray(), [], clues);
+        if (actor is null || ruler is null) return Finish();
         var random = new StableRandom(StableRandom.DeriveSeed(world.Simulation.InitialSeed,
             FormattableString.Invariant($"strategic-context:{world.Clock.DayNumber}:{force.Id}")));
         int Pick(int length) => choose?.Invoke(length) ?? (int)(random.NextUInt64() % (ulong)length);
@@ -189,7 +327,8 @@ public static class StrategicContext
         }
         return Finish();
 
-        StrategicContextState Finish() => new(world.Clock, reported.Order().ToImmutableArray(), prompts.ToImmutableArray(), clues);
+        StrategicContextState Finish() => new(world.Clock, reported.Order().ToImmutableArray(), prompts.ToImmutableArray(), clues)
+            { Captures = previous.Captures, Defections = previous.Defections, Departures = previous.Departures };
     }
 
     public static IReadOnlyList<CommandMessage> Produce(StrategicContextState state, StrategySnapshot view, WorldMessageContext context,

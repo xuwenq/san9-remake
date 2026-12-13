@@ -3,6 +3,7 @@ namespace San9.Content.Images;
 public static class TextureGroups
 {
     public static bool IsPortrait(string role) => role.StartsWith("information-person-", StringComparison.Ordinal) ||
+        role.StartsWith("narration-02-person-", StringComparison.Ordinal) ||
         role.StartsWith("catalog-person-", StringComparison.Ordinal) || role.StartsWith("information-treasure-", StringComparison.Ordinal) ||
         role.StartsWith("detail-person-", StringComparison.Ordinal) || role.StartsWith("detail-treasure-portrait-", StringComparison.Ordinal);
 

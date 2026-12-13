@@ -73,7 +73,23 @@ public static class SaveService
 
     private static SaveEnvelope ReadEnvelope(ReadOnlyMemory<byte> bytes)
     {
-        try { return StrictJson.Deserialize<SaveEnvelope>(bytes); }
+        try
+        {
+            // The version gate has to run before the full deserialization: a save written by another format version
+            // legitimately lacks fields this build requires, and StrictJson would report that as a malformed document
+            // instead of an unsupported version. Peek the envelope version only; everything else still goes through
+            // the strict reader below.
+            using (var document = JsonDocument.Parse(bytes))
+            {
+                if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                    document.RootElement.TryGetProperty("formatVersion", out var version) &&
+                    version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out int formatVersion) &&
+                    formatVersion != SessionProtocol.SaveFormatVersion)
+                    throw new SaveException(SaveFailure.UnsupportedVersion, "Unsupported save version.");
+            }
+            return StrictJson.Deserialize<SaveEnvelope>(bytes);
+        }
+        catch (SaveException) { throw; }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException or NotSupportedException or ArgumentException)
         { throw new SaveException(SaveFailure.InvalidFormat, "Invalid save document.", error); }
     }
@@ -102,6 +118,8 @@ public static class SaveService
 
     /// <summary>Exact restoration for checkpoints and diagnostics; player-facing loading must use Load.</summary>
     public static GameSession Read(string path, ScenarioInitialState definition) => Read(path, definition, null);
+    /// <summary>Exact restoration from an envelope already in memory (a slot file wraps it as { header, save }).</summary>
+    public static GameSession Read(ReadOnlyMemory<byte> bytes, ScenarioInitialState definition) => Decode(bytes, definition, null);
     internal static GameSession Read(string path, ScenarioInitialState definition, Func<WorldState, SimulationEngine>? factory)
         => Decode(ReadBytes(path), definition, factory);
 

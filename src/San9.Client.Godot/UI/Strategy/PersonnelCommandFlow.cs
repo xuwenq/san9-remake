@@ -22,7 +22,8 @@ public partial class PersonnelCommandFlow : Node
     public PersonnelPresentationDefinition? Definition { get; init; }
     public event Action? Changed;
     public event Action<string>? Notice;
-    public event Action<IReadOnlyList<CommandMessage>, StrategySnapshot, string?>? Narrate;
+    internal Action<PersonnelCommandView, IReadOnlyList<CommandMessage>> PresentAdvice { get; init; } = null!;
+    public event Action<IReadOnlyList<CommandMessage>, StrategySnapshot, string?>? NarrateDeparture;
     private PersonnelCommandView? _view;
     private MapTargetInputLease? _input;
     public bool IsTargeting { get; private set; }
@@ -121,7 +122,7 @@ public partial class PersonnelCommandFlow : Node
         if (_adviceSelection == selection) return;
         _adviceSelection = selection;
         var sequence = PersonnelPresentation.Advice(view.Draft,Definition,Session.Messages(Texts),Texts,Random.Shared.Next);
-        Narrate?.Invoke(sequence, view.Draft.View, null);
+        PresentAdvice(view, sequence);
     }
     private void Submit()
     {
@@ -137,7 +138,7 @@ public partial class PersonnelCommandFlow : Node
             sequence = PersonnelPresentation.Departure(view.Draft, Definition, context, Texts, Random.Shared.Next);
         }
         finally { Close(); }
-        Narrate?.Invoke(sequence, before, Definition.DepartureSound);
+        NarrateDeparture?.Invoke(sequence, before, Definition.DepartureSound);
     }
     public override void _Process(double delta)
     {
@@ -148,7 +149,7 @@ public partial class PersonnelCommandFlow : Node
     {
         Changed = null;
         Notice = null;
-        Narrate = null;
+        NarrateDeparture = null;
         Close();
     }
 }

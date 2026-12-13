@@ -37,6 +37,7 @@ public partial class ForceSelectionView : ModalView
     private ForceSelectionMapView? _dialog;
     private readonly List<Label> _names = [];
     private readonly List<AsyncPortrait> _portraits = [];
+    private readonly List<TransparentPortrait> _overlays = [];
     public override void _Ready()
     {
         Size = new(1024, 768); MouseFilter = MouseFilterEnum.Stop;
@@ -64,8 +65,11 @@ public partial class ForceSelectionView : ModalView
         {
             _names.Add(Label("", p + new Vector2(0, 96), new(64, 16), Colors.White, 16, HorizontalAlignment.Center));
             var portrait = new AsyncPortrait { Service = Service, View = San9.Content.Images.PortraitView.Face,
-                Position = p, Size = new(64, 80), MouseFilter = MouseFilterEnum.Ignore };
+                Position = p + new Vector2(-16, -32), Size = new(96, 120), MouseFilter = MouseFilterEnum.Ignore };
             AddChild(portrait); _portraits.Add(portrait);
+            var overlay = new TransparentPortrait { Service = Service,
+                Position = p + new Vector2(-16, -32), Size = new(96, 120), Visible = false };
+            AddChild(overlay); _overlays.Add(overlay);
         }
         _hint = Label("请选择势力。", new(0, 736), new(1024, 24), Colors.White, 16, HorizontalAlignment.Center);
         GetNode<StartMenuButton>("ChooseForces").GrabFocus();
@@ -230,7 +234,12 @@ public partial class ForceSelectionView : ModalView
         for (int i = 0; i < _names.Count; i++)
         {
             _names[i].Text = i < forces.Length ? forces[i].Name : "";
-            _portraits[i].Role = i < forces.Length ? forces[i].Portrait : null;
+            string? portraitRole = i < forces.Length ? forces[i].Portrait : null;
+            string? transparentRole = TransparentRole(portraitRole);
+            _portraits[i].Role = transparentRole is null ? portraitRole : null;
+            _portraits[i].Visible = transparentRole is null;
+            _overlays[i].Role = transparentRole;
+            _overlays[i].Visible = transparentRole is not null;
         }
         string prompt = _draft.Candidates.IsEmpty ? "当前剧本没有待部署武将，可在武将资料中添加。" :
             !_draft.Candidates.Any(p => NewGameComposer.CanDeploy(p, _draft.Source)) ? "没有15至90岁的新武将，请检查人物出生年。" : "请选择势力。";
@@ -256,10 +265,63 @@ public partial class ForceSelectionView : ModalView
         foreach (var sprite in Definition.Forces.Foreground.Concat([Definition.Forces.Heading, Definition.Forces.PortraitSlots]))
             DrawTexture(_textures.Get(sprite.Asset, this), new(sprite.X, sprite.Y));
     }
+    private string? TransparentRole(string? portraitRole)
+    {
+        if (portraitRole is null || !Service.Roles.TryGetValue(portraitRole, out var asset)) return null;
+        int slash = asset.Id.LastIndexOf('/');
+        if (slash < 0 || !int.TryParse(asset.Id[(slash + 1)..], out int id)) return null;
+        string role = $"narration-02-person-{id}";
+        return Service.Roles.ContainsKey(role) ? role : null;
+    }
     public override void _ExitTree()
     {
         _preparation.Dispose();
         _firstFrame.TrySetCanceled(_token);
         _textures.Dispose(); _text.Dispose();
+    }
+}
+
+/// <summary>透明对话立绘按母图标准取景，异步加载后铺进固定槽位。</summary>
+internal sealed partial class TransparentPortrait : TextureRect
+{
+    public TextureService Service { get; init; } = null!;
+    private string? _role;
+    private TextureScope? _scope;
+    private AtlasTexture? _atlas;
+    public string? Role
+    {
+        get => _role;
+        set { if (_role == value) return; _role = value; if (IsInsideTree()) Bind(); }
+    }
+    public bool IsResourceReady => _scope?.IsReady ?? true;
+    public override void _Ready()
+    {
+        ExpandMode = ExpandModeEnum.IgnoreSize;
+        StretchMode = StretchModeEnum.KeepAspectCovered;
+        MouseFilter = MouseFilterEnum.Ignore;
+        Bind();
+    }
+    private void Bind()
+    {
+        Texture = null;
+        if (_atlas is not null) { _atlas.Atlas = null; _atlas.Dispose(); _atlas = null; }
+        _scope?.Dispose(); _scope = null;
+        if (_role is null || !Service.Roles.TryGetValue(_role, out var asset)) return;
+        _scope = Service.CreateScope(new Dictionary<string, San9.Content.Images.ImageAsset> { [_role] = asset });
+        _scope.Request([_role]);
+    }
+    public override void _Process(double delta)
+    {
+        if (_scope is null || Texture is not null || !_scope.IsReady) return;
+        var asset = _scope.Assets[_role!];
+        _atlas = new AtlasTexture { Atlas = _scope.Get(_role!, this),
+            Region = DialogPortraitFraming.StandardRegion(asset.Width, asset.Height), FilterClip = true };
+        Texture = _atlas;
+    }
+    public override void _ExitTree()
+    {
+        Texture = null;
+        if (_atlas is not null) { _atlas.Atlas = null; _atlas.Dispose(); _atlas = null; }
+        _scope?.Dispose(); _scope = null;
     }
 }

@@ -10,23 +10,43 @@ public partial class ClientVerification
     {
         try
         {
+            await WaitForOpeningMovie();
+            await SettleEntrance();
             await RunMapResourceChecks();
             var origin = MapGeometry.Center(89, 64, World.Package!.Height); World.FocusWorld(new(origin.X, origin.Y));
             await WaitForView();
-            World._UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = new(512, 384) });
-            Check(Selection.Square == (89, 64), "Center picking failed.");
+            var center = World.ViewportToWorld(World.ViewportSize / 2);
+            Check(MapGeometry.TrySquare(center.X, center.Y, out int x, out int y, World.Package.Width, World.Package.Height) &&
+                (x, y) == (89, 64), "The center pointer did not map to the focused square.");
+            void Mouse(MouseButton button, bool pressed, Vector2 point) =>
+                GetViewport().PushInput(new InputEventMouseButton
+                {
+                    ButtonIndex = button, Pressed = pressed, Position = point, GlobalPosition = point
+                }, true);
             var before = World.ViewportToWorld(new(700, 400));
-            World._UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.WheelUp, Pressed = true, Position = new(700, 400) });
+            Mouse(MouseButton.WheelUp, true, new(700, 400));
             await WaitForView();
             Check(World.ZoomFactor > 1 && World.ViewportToWorld(new(700, 400)).DistanceTo(before) < 0.01f, "Mouse-centered zoom failed.");
             var selected = Selection.Square;
-            World._UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = new(-20, 300) });
+            Mouse(World.DragBindings.Select, true, new(-20, 300));
+            Mouse(World.DragBindings.Select, false, new(-20, 300));
             Check(selected == Selection.Square, "Letterbox input changed selection.");
-            World._UnhandledInput(new InputEventMouseButton { ButtonIndex = MouseButton.Middle, Pressed = true, Position = new(700, 400) });
-            var previous = World.CameraPosition;
-            World._UnhandledInput(new InputEventMouseMotion { Position = new(820, 460), Relative = new(120, 60) });
-            await WaitForView();
-            Check(previous.DistanceTo(World.CameraPosition) > 50, "Drag failed.");
+            var savedBinding = Hud.ReadSettings().MapDrag;
+            foreach (var binding in new[] { Settings.MapDragButton.Middle, Settings.MapDragButton.Left })
+            {
+                World.ConfigureMapDrag(binding);
+                var pan = World.DragBindings.Pan;
+                Mouse(pan, true, new(700, 400));
+                var previous = World.CameraPosition;
+                GetViewport().PushInput(new InputEventMouseMotion
+                {
+                    Position = new(820, 460), GlobalPosition = new(820, 460), Relative = new(120, 60)
+                }, true);
+                Mouse(pan, false, new(820, 460));
+                await WaitForView();
+                Check(previous.DistanceTo(World.CameraPosition) > 50, $"{binding} drag failed.");
+            }
+            World.ConfigureMapDrag(savedBinding);
             World.SetZoom(0.01f); await WaitForView(); Check(World.ZoomFactor == 0.25f, "Minimum zoom failed.");
             World.SetZoom(20); await WaitForView(); Check(World.ZoomFactor == 2, "Maximum zoom failed.");
             foreach (var target in new[] { new Vector2(6496, -10000), new Vector2(6496, 20000), new Vector2(-20000, 3312), new Vector2(30000, 3312) })

@@ -56,6 +56,8 @@ public sealed record UnitAbsorbedEvent(GameClock Clock, int UnitId, int Settleme
     [JsonRequired] public required BattleObjectContext Source { get; init; }
     [JsonRequired] public required SettlementState Result { get; init; }
     [JsonRequired] public bool WasTransport { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ImmutableArray<int> DetainedOfficerIds { get; init; }
 }
 
 internal static class MilitaryMovement
@@ -440,7 +442,8 @@ internal static class MilitaryMovement
         ResourceAccounts.Change(world, account, ResourceKind.Food, unit.CargoFood, "transport-unload", unit.Id, events);
         ResourceAccounts.Report(world, new(ResourceOwnerKind.Unit, unit.Id), ResourceKind.Money, "transport-unload", home.Id, -(long)unit.CargoMoney, -(long)unit.CargoMoney, events);
         ResourceAccounts.Report(world, new(ResourceOwnerKind.Unit, unit.Id), ResourceKind.Food, "transport-unload", home.Id, -(long)unit.CargoFood, -(long)unit.CargoFood, events);
-        foreach (var officer in world.UnitMembers(unit.Id).OrderBy(p => p.Id).ToArray())
+        var passengers = world.UnitMembers(unit.Id).OrderBy(p => p.Id).ToArray();
+        foreach (var officer in passengers)
         {
             world.Replace(officer with { UnitId = null, SettlementId = home.Id, Acted = true });
             if (officer.IsServing && returnHome.Id != home.Id)
@@ -455,7 +458,9 @@ internal static class MilitaryMovement
         }
         events.Add(new UnitAbsorbedEvent(world.Clock, unit.Id, home.Id)
             { Source = BattleObjectContext.Capture(unit), WasTransport = unit.Order?.Kind == MilitaryOrderKind.Transport,
-                Result = world.Settlements[home.Id] });
+                Result = world.Settlements[home.Id],
+                DetainedOfficerIds = passengers.Any(person => person.Status == OfficerStatus.Captive)
+                    ? [.. passengers.Where(person => person.Status == OfficerStatus.Captive).Select(person => person.Id)] : default });
     }
 
     private static bool CanAbsorb(WorldMutation world, UnitState unit, SettlementState home, SettlementState returnHome,

@@ -10,6 +10,8 @@ internal static class RecruitmentRules
         var actor = world.Officers[actorId];
         var target = world.Officers[targetId];
         var force = world.Forces[actor.OwnerId!.Value];
+        // 破誓后的十年禁仕绑的是势力，不是君主；换君也不解除。
+        if (KinshipRules.IsBanned(world, force.Id, targetId)) return 0;
         var leader = world.Officers[force.LeaderId!.Value];
         int recruitingLoyalty = target.LoyaltyTo(force.Id);
         if (recruitingLoyalty < 50) return 0;
@@ -47,6 +49,11 @@ internal static class RecruitmentRules
     internal static void SetLoyalty(WorldMutation world, int personId, int forceId, int value, string reason, List<DomainEvent> events)
     {
         var person = world.Officers[personId];
+        // 君主配偶的忠诚锁死 100：任何招揽、离间或事件都不能把它拉下来。
+        if (world.Forces.TryGetValue(forceId, out var force) && force.LeaderId is int ruler &&
+            (KinshipRules.HasRelation(person, OfficerRelationKind.Spouse, ruler) ||
+             world.AllOfficers.TryGetValue(ruler, out var leader) && KinshipRules.HasRelation(leader, OfficerRelationKind.Spouse, personId)))
+            value = 100;
         world.Replace(person.WithLoyalty(forceId, value));
         events.Add(new OfficerLoyaltyChangedEvent(world.Clock, personId, forceId, person.LoyaltyTo(forceId), value, reason));
     }

@@ -76,6 +76,23 @@ public sealed class UserSettingsTests : IDisposable
         Assert.False(store.Load().TacticScenesEnabled);
     }
 
+    [Fact]
+    public void RetiredDialogueDebugMember_IsDroppedWhileUnknownMembersStayRejected()
+    {
+        const string json = "{\"version\":1,\"settings\":{\"musicEnabled\":false,\"soundEnabled\":true,\"moviesEnabled\":true,\"messageSpeed\":\"Normal\",\"progressReport\":\"Detailed\",\"dialogueDebug\":true}}";
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(FilePath, json, Encoding.UTF8);
+
+        var loaded = new UserSettingsStore(FilePath).Load();
+
+        Assert.False(loaded.MusicEnabled);
+        Assert.True(loaded.SoundEnabled);
+        Assert.Equal(json, File.ReadAllText(FilePath, Encoding.UTF8));
+
+        File.WriteAllText(FilePath, json.Replace("\"dialogueDebug\":true", "\"somethingElse\":true"), Encoding.UTF8);
+        Assert.Throws<JsonException>(() => new UserSettingsStore(FilePath).Load());
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("null")]

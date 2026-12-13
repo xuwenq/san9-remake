@@ -111,6 +111,12 @@ internal sealed partial class OriginalAiActions(SimulationEngine engine, Scenari
             return Report(OriginalAiWorkEnd.ProbabilityFailed);
         var rule = state.Policy.WorkRules[work];
         var targets = Targets(work, state, opponent).ToList();
+        bool counsel = work == OriginalAiWork.FalseReport &&
+            EnhancedCounsel.Enabled(World, World.Simulation.Controls.FirstOrDefault(c => c.ForceId == Owner));
+        if (counsel)
+            targets.RemoveAll(target => World.Simulation.Tasks.Any(t => t.ForceId == Owner &&
+                t.Journey is { ReturnLeg: null, UnitStrategy: { Strategy: UnitStrategyKind.FalseReport } mission } &&
+                mission.TargetUnitId == target.Id));
         if (targets.Count == 0) return Report(OriginalAiWorkEnd.PreparationFailed);
         int Skill(OfficerState p) => work switch
         {
@@ -134,7 +140,18 @@ internal sealed partial class OriginalAiActions(SimulationEngine engine, Scenari
             var offer = work == OriginalAiWork.Gift ? Gift(Domestic()) : null;
             if (work == OriginalAiWork.Gift && offer is null) return Report(OriginalAiWorkEnd.ReserveReached);
             Pair? selected = null;
-            if (work == OriginalAiWork.RequestAttack)
+            if (counsel)
+            {
+                selected = SelectFalseReportPair(targets, actors, rule);
+                if (selected is null)
+                {
+                    empty++;
+                    break;
+                }
+                actors.RemoveAll(p => p.Id == selected.Actor.Id);
+                targets.RemoveAll(t => t.Id == ((UnitStrategyCommand)selected.Command).TargetUnitId);
+            }
+            else if (work == OriginalAiWork.RequestAttack)
             {
                 selected = SelectRequestPair(targets, actors, rule);
                 if (selected is not null)

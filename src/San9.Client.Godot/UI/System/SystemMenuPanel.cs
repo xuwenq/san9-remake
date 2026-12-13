@@ -74,9 +74,14 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
     private void OpenPkSettings()
     {
         _textures!.RequestPrefixes("environment-", "save-load-", "dialog-");
-        ReplacePage(new PkSettingsView { Textures = _textures, Initial = Session.Snapshot.Simulation,
+        var seats = Session.Snapshot.Simulation.Controls.ToDictionary(control => control.ForceId);
+        var forces = Session.View.Forces.ToDictionary(force => force.Id);
+        ReplacePage(new KinshipPkSettingsView
+        {
+            Textures = _textures, Initial = Session.Snapshot.Simulation,
             InitialSettings = ReadSettings(), ApplySettings = ApplySettings,
-            ApplyWorld = settings => Session.Apply(Session.Request(settings)), Closed = Close });
+            ApplyWorld = settings => Session.Apply(Session.Request(settings)), Closed = Close
+        });
     }
     public void OpenCompanionSettings()
     {

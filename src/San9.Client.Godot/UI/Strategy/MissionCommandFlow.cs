@@ -5,6 +5,7 @@ namespace San9.Client.Godot;
 
 public partial class MissionCommandFlow : CommandWorkflow
 {
+    internal Action<MissionCommandView, IReadOnlyList<CommandMessage>> PresentAdvice { get; init; } = null!;
     private MissionCommandView? _mission;
     private (int? Actor, int? Target, int? Secondary, San9.Core.Simulation.GiftOffer? Gift)? _missionAdviceSelection;
     public void Open(int id, string kind)
@@ -36,7 +37,7 @@ public partial class MissionCommandFlow : CommandWorkflow
         if (_missionAdviceSelection == selection) return;
         _missionAdviceSelection = selection;
         var messages = MissionPresentation.Advice(view.Draft,CommandPresentation.Missions,Session.Messages(Texts),Texts);
-        if (messages.Count > 0) OpenNarration(messages,view.Draft.View);
+        PresentAdvice(view, messages);
     }
     private void SubmitMission()
     {

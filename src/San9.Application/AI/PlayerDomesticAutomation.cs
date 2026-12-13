@@ -30,7 +30,7 @@ internal static class PlayerDomesticAutomation
                 var result = engine.Execute(context, command);
                 if (!result.Submission.Accepted) return false;
                 events.AddRange(result.Events);
-                AutomaticResponseRunner.Run(engine, events);
+                AutomaticResponseRunner.Run(engine, events, definition.Rules.MilitaryCities);
                 return true;
             }
             if (companion.PlayerAutoDomesticEnabled)

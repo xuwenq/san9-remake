@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using San9.Core.Domain;
 
 namespace San9.Core.Simulation;
@@ -23,10 +24,22 @@ public sealed partial class SimulationEngine
         _preparationRevision = -1;
     }
 
-    private WorldMutation BeginMutation() => _world.BeginMutation(_rules.Abilities, _rules.Economy, Companion);
+    private ImmutableHashSet<int> _reservedOfficerIds = [];
+
+    public void ConfigureReservedOfficerIds(IEnumerable<int> ids) => _reservedOfficerIds = ids.ToImmutableHashSet();
+
+    public void ReserveOfficerId(int id) => _reservedOfficerIds = _reservedOfficerIds.Add(id);
+
+    private WorldMutation BeginMutation()
+    {
+        var mutation = _world.BeginMutation(_rules.Abilities, _rules.Economy, Companion);
+        mutation.ReservedOfficerIds = _reservedOfficerIds;
+        return mutation;
+    }
 
     /// <summary>Branches the current runtime for an isolated operation, sharing immutable records and compiled rules.</summary>
-    public SimulationEngine Fork() => new(_world.Fork(), _rules, new(_rules), Companion);
+    public SimulationEngine Fork() => new(_world.Fork(), _rules, new(_rules), Companion)
+        { _reservedOfficerIds = _reservedOfficerIds };
 
     /// <summary>Observes immutable phase boundaries on this calculation branch only.</summary>
     public IDisposable ObserveResolution(Action<ResolutionTransition> observer)
@@ -48,7 +61,14 @@ public sealed partial class SimulationEngine
         }
     }
 
-    public void SetPkSettings(bool otherOrders, bool otherTactics, bool battleDeaths)
+    public void SetPkSettings(bool otherOrders, bool otherTactics, bool battleDeaths) =>
+        SetPkSettings(otherOrders, otherTactics, battleDeaths, _world.Simulation.TraineePromotionEnabled,
+            _world.Simulation.SwornBrotherhoodEnabled, _world.Simulation.MarriageEnabled,
+            _world.Simulation.VirtualChildrenEnabled, _world.Simulation.AdultPreset);
+
+    public void SetPkSettings(bool otherOrders, bool otherTactics, bool battleDeaths, bool traineePromotion,
+        bool swornBrotherhood, bool marriage, bool virtualChildren, KinshipAdultPreset adultPreset,
+        bool? enhancedPregnancyChance = null)
     {
         if (_world.IsExecuting || _world.Simulation.Boundary != SimulationBoundary.Stable)
             throw new InvalidOperationException("PK settings require a stable world.");
@@ -60,7 +80,13 @@ public sealed partial class SimulationEngine
             {
                 OtherForceOrdersVisible = otherOrders,
                 OtherForceTacticsVisible = otherTactics,
-                BattleDeathsEnabled = battleDeaths
+                BattleDeathsEnabled = battleDeaths,
+                TraineePromotionEnabled = traineePromotion,
+                SwornBrotherhoodEnabled = swornBrotherhood,
+                MarriageEnabled = marriage,
+                VirtualChildrenEnabled = virtualChildren,
+                EnhancedPregnancyChance = enhancedPregnancyChance ?? mutation.Simulation.EnhancedPregnancyChance,
+                AdultPreset = adultPreset
             });
             _world.Commit(mutation);
         }
@@ -816,6 +842,8 @@ public sealed partial class SimulationEngine
         if (_world.Simulation.Boundary != SimulationBoundary.Stable ||
             _world.Simulation.ActiveControl != _world.Simulation.Controls.Length)
             throw new InvalidOperationException("All controllers must finish before advancing.");
+        if (KinshipXun.BlocksAdvance(_world.Simulation))
+            throw new InvalidOperationException("A kinship decision is pending.");
         _world.EnterExecution();
         try
         {
@@ -824,6 +852,9 @@ public sealed partial class SimulationEngine
             List<DomainEvent> events = [];
             MilitaryDiplomacy.BeginAdvance(mutation, _rules, events);
             ContinueXun(mutation, previous, events);
+            TraineeXun.Process(mutation, events, TraineeProficiency.BuildCategoryTactics(_rules.Military),
+                tactics: _rules.Military?.Tactics);
+            KinshipXun.Process(mutation, events, _rules.Military);
             AttackRequests.Cleanup(mutation, events);
             CorpsDelegations.Cleanup(mutation, _rules.Military, events);
             mutation.MaintainDerivedState(events);
@@ -841,6 +872,8 @@ public sealed partial class SimulationEngine
         bool starting = state.DailyAdvanceStarted is null;
         if (!CanAdvanceDay)
             throw new InvalidOperationException("All controllers must finish and no decision may be pending.");
+        if (KinshipXun.BlocksAdvance(state))
+            throw new InvalidOperationException("A kinship decision is pending.");
         _world.EnterExecution();
         try
         {
@@ -850,6 +883,9 @@ public sealed partial class SimulationEngine
             mutation.SetSimulation(state with { DailyAdvanceStarted = started, Boundary = SimulationBoundary.Advancing });
             if (starting) MilitaryDiplomacy.BeginAdvance(mutation, _rules, events);
             ContinueXun(mutation, started, events, days: 1);
+            TraineeXun.Process(mutation, events, TraineeProficiency.BuildCategoryTactics(_rules.Military),
+                tactics: _rules.Military?.Tactics);
+            KinshipXun.Process(mutation, events, _rules.Military);
             AttackRequests.Cleanup(mutation, events);
             CorpsDelegations.Cleanup(mutation, _rules.Military, events);
             mutation.MaintainDerivedState(events);
@@ -863,6 +899,7 @@ public sealed partial class SimulationEngine
     {
         ContinueXun(mutation, started, events,
             days: mutation.Simulation.DailyAdvanceStarted is null ? int.MaxValue : 0);
+        KinshipXun.Process(mutation, events, _rules.Military);
     }
 
     // Both batch and interactive callers use the same daily pipeline and boundary finalization.

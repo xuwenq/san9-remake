@@ -94,7 +94,11 @@ internal sealed partial class OriginalAiActions
                         World.Corps.Where(c => c.OwnerId == f.Id && c.IsRoot).Any(c => c.Treasury.Food >= 2000))
                     .OrderByDescending(f => Relation(f.Id, Owner) - Relation(f.Id, attack))
                     .SelectMany(f => World.Settlements.Where(s => Normal(s) && BuildingPriority(s) > 0 && s.OwnerId == attack && s.Soldiers >= 10000 &&
-                            Geography.Neighbors(s.Id).Any(n => n.OwnerId == f.Id))
+                            Geography.Neighbors(s.Id).Any(n => n.OwnerId == f.Id) &&
+                            (!World.Simulation.Controls.Any(c => c.ForceId == f.Id && c.Kind == ControllerKind.Player) ||
+                                Geography.Neighbors(s.Id).Any(n => n.OwnerId == Owner)) &&
+                            !World.Simulation.Tasks.Any(t => t.AttackRequest is { } mission &&
+                                mission.TargetForceId == f.Id && mission.TargetSettlementId == s.Id))
                         .OrderByDescending(BuildingPriority).Select(s => new Target(f.Id, s.Id))).ToArray();
             default: throw new ArgumentOutOfRangeException(nameof(work));
         }

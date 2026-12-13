@@ -150,10 +150,25 @@ internal static class BattleAftermath
                 Math.Max(settlement.Durability, Math.Max(1, settlement.MaxDurability / 4)) });
         SettlementTasks.LocationChanged(world, id, "settlement-captured", rules, events);
         attacker.Reward(world, 0, 10);
-        if (abandoned)
-            foreach (var unit in world.Units.Values.Where(u => u.OwnerId == winner.Owner(world) && u.CorpsId == winner.Corps(world) &&
-                u.Order is { Kind: MilitaryOrderKind.AttackSettlement } order && order.SettlementId == id).OrderBy(u => u.Id).ToArray())
-                MilitaryOrders.Return(world, unit, rules.Military!, events, "settlement-abandoned");
+        // Enhanced-only, late consolidation: once the force already holds 6+ cities, keep one
+        // assault stack in the newly captured city. This is aimed at the 33 -> 35 step; doing it
+        // for 43/41/37 changed their timing and lost the 270 expansion path.
+        int consolidateFrom = 6;
+        if (int.TryParse(System.Environment.GetEnvironmentVariable("SAN9_AI_CONSOLIDATE_CITIES"),
+            System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int threshold))
+            consolidateFrom = System.Math.Clamp(threshold, 2, 20);
+        bool consolidate = world.Simulation.Controls.Any(c => c.ForceId == winner.Owner(world) &&
+            c.Kind == ControllerKind.Automatic && c.AiKind == AiKind.Enhanced) &&
+            world.Settlements.Values.Count(s => s.OwnerId == winner.Owner(world) && s.Kind == SettlementKind.City &&
+                !s.IsDormant && !s.IsDestroyed) >= consolidateFrom;
+        if (abandoned || consolidate)
+        {
+            var returning = world.Units.Values.Where(u => u.OwnerId == winner.Owner(world) && u.CorpsId == winner.Corps(world) &&
+                u.Order is { Kind: MilitaryOrderKind.AttackSettlement } order && order.SettlementId == id)
+                .OrderByDescending(u => u.Soldiers).ThenBy(u => u.Id).ToArray();
+            foreach (var unit in (abandoned ? returning : returning.Take(1)))
+                MilitaryOrders.Return(world, unit, rules.Military!, events, abandoned ? "settlement-abandoned" : "settlement-captured-consolidate");
+        }
         events.Add(new SettlementCapturedEvent(world.Clock, id, settlement.OwnerId, winner, destroyed)
             { Source = BattleObjectContext.Capture(world, winner), Attacker = BattleObjectContext.Capture(world, attacker), Result = world.Settlements[id] });
     }

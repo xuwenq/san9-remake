@@ -11,12 +11,12 @@ public sealed partial class GameSession
     // Captured on the owner thread. Calculation forks the engine and never accesses the live session.
     internal sealed record OperationInput(SimulationEngine Simulation, ScenarioSessionDefinition Definition,
         StrategySnapshot View, long Sequence, OriginalAiState OriginalAi,
-        SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts, ImmutableList<ChronicleFact> History,
+        SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts, MeritLedger Ledger,
         ImmutableArray<DeploymentPreset> DeploymentPresets);
 
     internal sealed record OperationCommit(SimulationEngine Simulation, OriginalAiState OriginalAi,
         ImmutableArray<OriginalAiWorkReport> AiReports, SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts,
-        ImmutableList<ChronicleFact> History, SessionRecord[] Records, ChronicleEntry? Note, ImmutableArray<DeploymentPreset> DeploymentPresets);
+        MeritLedger Ledger, SessionRecord[] Records, ChronicleEntry? Note, ImmutableArray<DeploymentPreset> DeploymentPresets);
 
     internal sealed record PreparedOperation(SessionResult Result, StrategySnapshot View,
         OperationCommit? Commit = null)
@@ -25,7 +25,7 @@ public sealed partial class GameSession
     }
 
     private OperationInput CaptureOperationInput() => new(_simulation, _definition, View,
-        NextOperationSequence, _originalAi, _ending, _strategicContexts, History, DeploymentPresets);
+        NextOperationSequence, _originalAi, _ending, _strategicContexts, Ledger, DeploymentPresets);
 
     public SessionResult Apply(SessionRequest request)
     {
@@ -134,11 +134,133 @@ public sealed partial class GameSession
                     }
                     catch (ArgumentException) { return Rejected(SessionRejection.InvalidRequest); }
                     break;
+                case ForceAiKindOperation:
+                case AllForcesAiKindOperation:
+                    if (request.ControllerId != "player")
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null)
+                        return Rejected(SessionRejection.NotStable);
+                    try
+                    {
+                        if (request.Operation is ForceAiKindOperation aiKind)
+                            candidate.SetForceAiKind(aiKind.ForceId, aiKind.Kind);
+                        else
+                            candidate.SetAllForcesAiKind(((AllForcesAiKindOperation)request.Operation).Kind);
+                    }
+                    catch (ArgumentException) { return Rejected(SessionRejection.InvalidRequest); }
+                    break;
                 case PkSettingsOperation pk:
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
                     if (candidate.Boundary != SimulationBoundary.Stable)
                         return Rejected(SessionRejection.NotStable);
-                    candidate.SetPkSettings(pk.OtherForceOrdersVisible, pk.OtherForceTacticsVisible, pk.BattleDeathsEnabled);
+                    candidate.SetPkSettings(pk.OtherForceOrdersVisible, pk.OtherForceTacticsVisible,
+                        pk.BattleDeathsEnabled, pk.TraineePromotionEnabled, pk.SwornBrotherhoodEnabled,
+                        pk.MarriageEnabled, pk.VirtualChildrenEnabled, pk.AdultPreset, pk.EnhancedPregnancyChance);
+                    break;
+                case SwearBrotherhoodOperation sworn:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, sworn.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var swornResult = candidate.SwearBrotherhood(sworn.ForceId, sworn.RulerId, sworn.TargetId);
+                    if (!swornResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, swornResult.Rejection);
+                    events.AddRange(swornResult.Events);
+                    break;
+                case SwearBrotherhoodsOperation swornMany:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, swornMany.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var swornManyResult = candidate.SwearBrotherhoodTogether(swornMany.ForceId, swornMany.RulerId,
+                        swornMany.TargetIds);
+                    if (!swornManyResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, swornManyResult.Rejection);
+                    events.AddRange(swornManyResult.Events);
+                    break;
+                case BreakBrotherhoodOperation broken:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, broken.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var brokenResult = candidate.BreakBrotherhood(broken.ForceId, broken.RulerId, broken.TargetId);
+                    if (!brokenResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, brokenResult.Rejection);
+                    events.AddRange(brokenResult.Events);
+                    break;
+                case MarriageOperation marriage:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, marriage.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var marriageResult = candidate.Marry(marriage.ForceId, marriage.RulerId, marriage.TargetId);
+                    if (!marriageResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, marriageResult.Rejection);
+                    events.AddRange(marriageResult.Events);
+                    break;
+                case PrenatalCareOperation care:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, care.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var careResult = candidate.ChoosePrenatalCare(care.ForceId, care.PregnancyId, care.Rest);
+                    if (!careResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, careResult.Rejection);
+                    events.AddRange(careResult.Events);
+                    break;
+                case NameChildOperation naming:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, naming.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var reserved = input.Definition.Definitions.Officers
+                        .Concat(input.Definition.Content.OfficerCatalog.Values).Select(p => p.Name)
+                        .Concat(candidate.Snapshot.Simulation.VirtualChildren.Where(c => c.Named).Select(c => c.FullName))
+                        .ToHashSet(StringComparer.Ordinal);
+                    var nameResult = candidate.NameChild(naming.ForceId, naming.ChildId, naming.GivenName, reserved);
+                    if (!nameResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, nameResult.Rejection);
+                    events.AddRange(nameResult.Events);
+                    break;
+                case ChildTeachingOperation teaching:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, teaching.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var teachingResult = candidate.ChooseChildTeaching(teaching.ForceId, teaching.ChildId, teaching.Step, teaching.Project);
+                    if (!teachingResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, teachingResult.Rejection);
+                    events.AddRange(teachingResult.Events);
+                    break;
+                case ChildTacticOperation childTactic:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, childTactic.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var tacticResult = candidate.ChooseChildTactic(childTactic.ForceId, childTactic.ChildId,
+                        childTactic.TacticId);
+                    if (!tacticResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, tacticResult.Rejection);
+                    events.AddRange(tacticResult.Events);
+                    break;
+                case ChildMentorOperation childMentor:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, childMentor.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var mentorResult = candidate.ChooseChildMentor(childMentor.ForceId, childMentor.ChildId,
+                        childMentor.MentorId, childMentor.Policy);
+                    if (!mentorResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, mentorResult.Rejection);
+                    events.AddRange(mentorResult.Events);
+                    break;
+                case SetKinshipSettingsOperation kinshipSettings:
+                    if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var kinshipSettingsResult = candidate.SetKinshipSettings(kinshipSettings.Trainee, kinshipSettings.Sworn,
+                        kinshipSettings.Marriage, kinshipSettings.Children, kinshipSettings.AdultPreset);
+                    events.AddRange(kinshipSettingsResult.Events);
                     break;
                 case CommandOperation execute:
                     if (execute.Command is null || execute.Command.CommandId != request.Id)
@@ -160,6 +282,8 @@ public sealed partial class GameSession
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
                     if (candidate.Boundary != SimulationBoundary.Stable)
                         return Rejected(SessionRejection.NotStable);
+                    if (KinshipXun.BlocksAdvance(candidate.Snapshot.Simulation))
+                        return Rejected(SessionRejection.CommandRejected, CommandRejection.KinshipPendingDecision);
                     bool closedPlayer = false;
                     while (candidate.Boundary == SimulationBoundary.Stable && candidate.ActiveControl is { } seat)
                     {
@@ -171,13 +295,17 @@ public sealed partial class GameSession
                     {
                         var advance = candidate.AdvanceXun();
                         events.AddRange(advance.Events);
+                        events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));
                     }
                     break;
                 case AdvanceDayOperation:
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
                     if (!candidate.CanAdvanceDay)
                         return Rejected(SessionRejection.NotStable);
+                    if (KinshipXun.BlocksAdvance(candidate.Snapshot.Simulation))
+                        return Rejected(SessionRejection.CommandRejected, CommandRejection.KinshipPendingDecision);
                     events.AddRange(candidate.AdvanceDay().Events);
+                    events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));
                     break;
                 case ChronicleOperation chronicle:
                     if (request.ControllerId != "player" || chronicle.Text is null || chronicle.Text.Trim().Length is < 1 or > 240)
@@ -186,22 +314,57 @@ public sealed partial class GameSession
                     var clock = candidate.Clock;
                     note = new(clock.Year, clock.Month, clock.Day, noteForce, chronicle.Text.Trim());
                     break;
+                case TraineeMentorOperation mentorChoice:
+                case TraineeTeachingOperation teachingChoice:
+                    if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable ||
+                        originalAi.Continuation is not null)
+                        return Rejected(SessionRejection.NotStable);
+                    int choiceOfficer = request.Operation is TraineeMentorOperation pickMentor
+                        ? pickMentor.OfficerId
+                        : ((TraineeTeachingOperation)request.Operation).OfficerId;
+                    // Promotion is a force's private stream: reading or steering someone else's leaks their dice.
+                    var choiceRecord = candidate.Trainees.FirstOrDefault(t => t.OfficerId == choiceOfficer);
+                    if (choiceRecord is null || !candidate.Snapshot.Simulation.Controls.Any(c =>
+                            c.ForceId == choiceRecord.ForceId && c.Kind == ControllerKind.Player))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (request.Operation is TraineeMentorOperation mentor)
+                    {
+                        if (mentor.Policy is < 0 or > 2 ||
+                            !candidate.TraineeMentorCandidates(choiceRecord.ForceId).Contains(mentor.MentorId))
+                            return Rejected(SessionRejection.InvalidRequest);
+                        try { candidate.AssignTraineeMentor(mentor.OfficerId, mentor.MentorId, mentor.Policy); }
+                        catch (ArgumentException) { return Rejected(SessionRejection.InvalidRequest); }
+                    }
+                    else
+                    {
+                        var choice = candidate.SettleTraineeTeaching(choiceOfficer,
+                            ((TraineeTeachingOperation)request.Operation).Project);
+                        if (!choice.Accepted) return Rejected(SessionRejection.InvalidRequest);
+                        events.AddRange(choice.Events);
+                    }
+                    break;
                 default:
                     return Rejected(SessionRejection.InvalidRequest);
             }
-            AutomaticResponseRunner.Run(candidate, events);
+            // A graduation can be marked while the boundary is still awaiting a decision. The advance branch above
+            // cannot convert it in that frame; the next operation that returns to a stable boundary must do so, or the
+            // record stays at 0 旬 forever and its save later fails the identity check.
+            events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));
+            AutomaticResponseRunner.Run(candidate, events, input.Definition.Rules.MilitaryCities);
             originalAi = AutomaticTurnRunner.Resume(candidate, events, input.Definition, originalAi, aiReports, terrainRoutes);
             var completed = events.OfType<DevelopmentCompletedEvent>().Select(e =>
                 new SessionRecord(e.Clock, e.Command.ForceId, e.Command.SettlementId, e.Command.OfficerIds[0],
                     e.Command.Activity, e.Increment, e.Cost)).ToArray();
             var snapshot = candidate.Snapshot;
             var view = input.View.ForWorld(snapshot);
-            var history = ChronicleHistory.Append(input.History, ChronicleHistory.Read(input.View, view, events, input.Definition.Content.Terminal));
+            var history = input.Ledger.Append(ChronicleHistory.Read(input.View, view, events, input.Definition.Content.Terminal));
             var strategicContexts = input.StrategicContexts.Where(p => snapshot.Simulation.Controls.Any(c =>
                 c.ForceId == p.Key && c.Kind == ControllerKind.Player)).ToImmutableDictionary();
             if (view.PlayerForceId is int force)
                 strategicContexts = strategicContexts.SetItem(force, Presentation.StrategicContext.Prepare(view,
                     strategicContexts.GetValueOrDefault(force, StrategicContextState.Empty)));
+            strategicContexts = Presentation.StrategicContext.TrackOfficerReports(strategicContexts, input.View.World, snapshot, events);
             var publishedEvents = events.ToImmutableArray();
             var commit = new OperationCommit(candidate, originalAi.Reconcile(snapshot), aiReports.ToImmutableArray(),
                 ending, strategicContexts, history, completed, note, deploymentPresets);
@@ -214,6 +377,18 @@ public sealed partial class GameSession
             return rejected with { Result = rejected.Result with { AutomaticResponseFailure = failure.Failure } };
         }
     }
+
+    /// <summary>
+    /// The xun tail marks finished records; the session converts them here, because only the officer definitions know
+    /// what the person is called. It runs right after the advance, so the promotion belongs to the same operation's
+    /// events, history and published snapshot. A day advance may stop at a pending decision, leaving the boundary
+    /// unsettled; the finished record simply waits for the next pass that reaches a stable boundary.
+    /// </summary>
+    private static IReadOnlyList<DomainEvent> CompleteTraineeGraduations(SimulationEngine candidate,
+        ScenarioSessionDefinition definition) => candidate.Snapshot.Simulation.Boundary == SimulationBoundary.Stable
+            ? candidate.CompleteTraineeGraduations(id =>
+                definition.Definitions.Officers.FirstOrDefault(p => p.Id == id)?.Surname)
+            : [];
 
     // Both synchronous and background operations commit here, exactly once on the owner thread.
     private SessionResult PublishOperation(SessionRequest request, PreparedOperation prepared)
@@ -228,7 +403,7 @@ public sealed partial class GameSession
                 LastOriginalAiWork = commit.AiReports;
                 _ending = commit.Ending;
                 _strategicContexts = commit.StrategicContexts;
-                History = commit.History;
+                Ledger = commit.Ledger;
                 DeploymentPresets = commit.DeploymentPresets;
                 _records.AddRange(commit.Records);
                 if (_records.Count > RecentRecordLimit) _records.RemoveRange(0, _records.Count - RecentRecordLimit);
@@ -241,8 +416,34 @@ public sealed partial class GameSession
         finally { _executing = false; }
         if (prepared.Commit is not null)
         {
-            PrepareXunStartCheckpoint();
+            // Candidate creation reacts to the committed events at a stable boundary; the definitions and the
+            // record are published before the xun checkpoint so a retry never loses a generated candidate.
+            // G13：这些步骤跑在 NextOperationSequence++ 之后，任何一步抛异常都会让玩家重试时拿到
+            // AlreadyProcessed + SessionRejection.None（界面显示「推进失败：None」）并永远卡在这一步。
+            // 逐步容错并把首次异常记进 PostCommitFailures，绝不让一次提交后补账把整局卡死。
+            RunPostCommit("PublishKinshipIdentities", () => PublishKinshipIdentities(prepared.Result.Events));
+            RunPostCommit("PublishTraineeGraduations", () => PublishTraineeGraduations(prepared.Result.Events));
+            RunPostCommit("TraineeTriggers.Process", () => Personnel.TraineeTriggers.Process(this, prepared.Result.Events));
+            RunPostCommit("QueueTraineeReports", () => QueueTraineeReports(prepared.Result.Events));
+            RunPostCommit("PrepareXunStartCheckpoint", PrepareXunStartCheckpoint);
         }
         return prepared.Result;
+    }
+
+    /// <summary>本局出现过的提交后补账失败（诊断用）；空表示从未出错。</summary>
+    public System.Collections.Generic.List<string> PostCommitFailures { get; } = [];
+
+    /// <summary>
+    /// Runs one post-commit step. The operation sequence is already advanced, so a throw here can never be retried:
+    /// the next attempt would be rejected as AlreadyProcessed and surface as "推进失败：None". Record and continue.
+    /// </summary>
+    private void RunPostCommit(string step, Action action)
+    {
+        try { action(); }
+        catch (Exception error)
+        {
+            PostCommitFailures.Add($"{step}: {error.GetType().Name}: {error.Message}");
+            System.Diagnostics.Trace.TraceError($"[San9] post-commit step '{step}' failed: {error}");
+        }
     }
 }

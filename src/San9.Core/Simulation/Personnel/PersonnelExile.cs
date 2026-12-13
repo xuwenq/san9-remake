@@ -18,6 +18,9 @@ internal static class PersonnelExile
             world.Forces[command.IssuerId].LeaderId == person.Id || world.Forces[command.IssuerId].IsBarbarian ||
             world.IsTraveling(person.Id))
             return CommandRejection.PersonUnavailable;
+        // 义兄弟不能追放；这是结义规则对既有人员命令的硬约束，不依赖 UI 是否隐藏按钮。
+        if (KinshipRules.HasRelation(person, OfficerRelationKind.SwornBrother, world.Forces[command.IssuerId].LeaderId ?? -1))
+            return CommandRejection.InvalidKinshipTarget;
         if (person.SettlementId is not int origin || !places.RegionCities.ContainsKey(origin))
             return CommandRejection.InvalidTask;
         var candidates = PersonnelRelocation.Destinations(world, origin, places);

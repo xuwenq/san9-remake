@@ -171,6 +171,100 @@ public sealed class HeadlessHostTests : IDisposable
         Assert.Contains("respond-office-request", File.ReadAllText(FilePath("commands.jsonl")));
     }
 
+    [Fact]
+    public void SearchPolicyOptionsAreValidatedInsteadOfSilentlyIgnored()
+    {
+        Assert.Equal(2, Run("verify", "--fixture", "--search-policy", "half", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--search-policy", "targets", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--search-targets", "1", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--search-policy", "targets", "--search-targets", "x", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--search-policy", "targets", "--search-targets", "1", "--search-limit", "0", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--search-policy", "targets", "--search-targets", "1", "--search-answer", "maybe", "--output", _directory).Code);
+        // A search needs a player seat; an autonomous run would silently issue nothing.
+        Assert.Equal(2, Run("verify", "--fixture", "--strategy", "autonomous", "--search-policy", "targets", "--search-targets", "all", "--output", _directory).Code);
+        // The search options belong to verify only.
+        Assert.Equal(2, Run("run", "--fixture", "--search-policy", "targets", "--search-targets", "1", "--log", "x", "--report", "y").Code);
+    }
+
+    [Fact]
+    public void SearchPolicyIssuesRealSearchCommandsAndKeepsTheRoundTripsIntact()
+    {
+        string output = Path.Combine(_directory, "search");
+        Assert.Equal(0, Run("verify", "--fixture", "--strategy", "simple", "--xuns", "6",
+            "--search-policy", "targets", "--search-targets", "all", "--search-limit", "2", "--output", output).Code);
+        var report = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "report.json"))).RootElement;
+        Assert.Equal("targets", report.GetProperty("searchPolicy").GetString());
+        Assert.True(report.GetProperty("searchAllTargets").GetBoolean());
+        Assert.True(report.GetProperty("searchCommands").GetInt32() > 0);
+        // The fixture has no search events and no undiscovered officers, so nothing may be asked.
+        Assert.Empty(report.GetProperty("searchEncounters").EnumerateArray());
+        // Trust is part of the opening sample, so event gates can be read off the report.
+        Assert.All(report.GetProperty("forceSamples").EnumerateArray(),
+            sample => Assert.True(sample.TryGetProperty("trust", out _) && sample.TryGetProperty("baseTrust", out _)));
+        // The suppression switch has to survive every checkpoint, restore and exported-log replay.
+        string suppressed = Path.Combine(_directory, "search-suppressed");
+        Assert.Equal(0, Run("verify", "--fixture", "--strategy", "simple", "--xuns", "6",
+            "--search-policy", "targets", "--search-targets", "1", "--search-limit", "1",
+            "--suppress-search-choices", "--output", suppressed).Code);
+        var suppressedReport = JsonDocument.Parse(File.ReadAllText(Path.Combine(suppressed, "report.json"))).RootElement;
+        Assert.True(suppressedReport.GetProperty("suppressSearchChoices").GetBoolean());
+        Assert.True(suppressedReport.GetProperty("searchCommands").GetInt32() > 0);
+    }
+
+    [Fact]
+    public void AiSplitOptionsAreValidatedInsteadOfSilentlyIgnored()
+    {
+        Assert.Equal(2, Run("verify", "--fixture", "--ai-split", "ids", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--ai-split", "none", "--ai-split-forces", "1", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--ai-split", "half", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--ai-control", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--ai-split", "ids", "--ai-split-forces", "x", "--output", _directory).Code);
+        Assert.Equal(2, Run("verify", "--fixture", "--ai-split", "odd-even", "--sample-every", "0", "--output", _directory).Code);
+    }
+
+    [Fact]
+    public void PerForceReportSplitsGroupsAndKeepsTheWorldIdentical()
+    {
+        string control = Path.Combine(_directory, "control");
+        string split = Path.Combine(_directory, "split");
+        string skeleton = Path.Combine(_directory, "skeleton");
+        Assert.Equal(0, Run("verify", "--fixture", "--strategy", "autonomous", "--xuns", "6", "--output", control).Code);
+        Assert.Equal(0, Run("verify", "--fixture", "--strategy", "autonomous", "--xuns", "6", "--ai-split", "odd-even", "--ai-control", "--output", split).Code);
+        Assert.Equal(0, Run("verify", "--fixture", "--strategy", "autonomous", "--xuns", "6", "--ai-split", "all", "--output", skeleton).Code);
+        foreach (string name in new[] { "events.jsonl", "commands.jsonl" })
+        {
+            Assert.Equal(File.ReadAllBytes(Path.Combine(control, name)), File.ReadAllBytes(Path.Combine(split, name)));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(control, name)), File.ReadAllBytes(Path.Combine(skeleton, name)));
+        }
+        // Control mode keeps every seat on the original AI, so the save itself must be byte identical.
+        Assert.Equal(File.ReadAllBytes(Path.Combine(control, "continuous.save.json")), File.ReadAllBytes(Path.Combine(split, "continuous.save.json")));
+        // The skeleton run really marks its seats as enhanced; only that field may differ.
+        Assert.Equal(NormalizeAiKind(Path.Combine(control, "continuous.save.json")), NormalizeAiKind(Path.Combine(skeleton, "continuous.save.json")));
+        var baseline = JsonDocument.Parse(File.ReadAllText(Path.Combine(control, "report.json"))).RootElement;
+        var controlSplit = JsonDocument.Parse(File.ReadAllText(Path.Combine(split, "report.json"))).RootElement;
+        var allEnhanced = JsonDocument.Parse(File.ReadAllText(Path.Combine(skeleton, "report.json"))).RootElement;
+        Assert.Equal("none", baseline.GetProperty("aiSplit").GetString());
+        Assert.Equal("odd-even", controlSplit.GetProperty("aiSplit").GetString());
+        Assert.True(controlSplit.GetProperty("aiControl").GetBoolean());
+        Assert.Equal(new[] { 1 }, controlSplit.GetProperty("groupAForceIds").EnumerateArray().Select(id => id.GetInt32()));
+        Assert.Empty(controlSplit.GetProperty("enhancedForceIds").EnumerateArray());
+        Assert.Equal(new[] { 1, 2 }, allEnhanced.GetProperty("enhancedForceIds").EnumerateArray().Select(id => id.GetInt32()));
+        // Samples carry the group label and the AI kind only; every observed number must match the unsplit run.
+        Assert.Equal(StripGroups(baseline.GetProperty("forceSamples")), StripGroups(controlSplit.GetProperty("forceSamples")));
+        Assert.Equal(StripGroups(baseline.GetProperty("forceSamples")), StripGroups(allEnhanced.GetProperty("forceSamples")));
+        Assert.Equal(StripGroups(baseline.GetProperty("forceOutcomes")), StripGroups(controlSplit.GetProperty("forceOutcomes")));
+        Assert.True(allEnhanced.GetProperty("forceOutcomes").GetArrayLength() >= 2);
+        Assert.Equal(baseline.GetProperty("forceOutcomes").GetArrayLength(), allEnhanced.GetProperty("forceOutcomes").GetArrayLength());
+    }
+
+    private static string NormalizeAiKind(string path) =>
+        File.ReadAllText(path).Replace("\"aiKind\":1", "\"aiKind\":0");
+
+    private static string StripGroups(JsonElement entries) => string.Join('\n', entries.EnumerateArray()
+        .Select(entry => string.Join(',', entry.EnumerateObject()
+            .Where(property => property.Name != "group" && property.Name != "aiKind")
+            .Select(property => property.Name + "=" + property.Value.ToString()))));
+
     [Theory]
     [InlineData(190)]
     [InlineData(42)]

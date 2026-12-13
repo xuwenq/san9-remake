@@ -20,8 +20,12 @@ public static class AdministrativeDetails
     {
         if (key.Category == InformationCategory.Ranks || !AdministrativeCatalog.Supports(key.Category)) throw new ArgumentOutOfRangeException(nameof(key));
         var fields = new AdministrativeCatalog(view, texts);
+        bool targeted = key.Category == InformationCategory.Forces &&
+            view.World.Simulation.Alliance?.TargetForceId == key.Id;
+        string FieldValue(string id) => targeted && id == "alliance-target" ? "本势力"
+            : fields.Cell(key.Category, key.Id, id).Text;
         InformationSection Section(string title, params (string Id, string Label)[] columns) => new(title,
-            columns.Select(c => new AdministrativeField(c.Id, c.Label, fields.Cell(key.Category, key.Id, c.Id).Text)).ToArray());
+            columns.Select(c => new AdministrativeField(c.Id, c.Label, FieldValue(c.Id))).ToArray());
         InformationSection Economy(string title, string prefix) => Section(title, (prefix, title),
             (prefix + "-cost", title + "支出"), (prefix + "-income", title + "收入"), (prefix + "-forecast", "预测" + title));
         List<InformationLink> links = [];
@@ -38,7 +42,7 @@ public static class AdministrativeDetails
                     : Section("所属", ("force", "势力"), ("policy", "方针"), ("target", "目标"), ("cities", "都市"), ("officers", "武将")),
                 Section("战力", ("population", "人口"), ("draft", "兵役人口"), ("soldiers", "士兵"), ("wounded", "伤兵")),
                 Economy("资金", "money"), Economy("兵粮", "food"),
-                .. corps is null ? new[] { Section("外交", ("relation", "友好"), ("alliance-leader", "联盟盟主"), ("alliance-target", "联盟标的"), ("alliance-days", "联盟期间"),
+                .. corps is null ? new[] { Section("外交", ("relation", "友好"), ("alliance-leader", targeted ? "敌方盟主" : "联盟盟主"), ("alliance-target", targeted ? "讨伐目标" : "联盟标的"), ("alliance-days", "联盟期间"),
                     ("requester", "请求者"), ("request-target", "目标设施"), ("request-days", "请求期间")) } : Array.Empty<InformationSection>()];
             if (leader is int person) links.Add(new(corps is null ? "君主" : "都督", InformationCategory.Officers, OfficerId: person));
             if (corps is null) links.Add(new("军团", InformationCategory.Corps, owner));

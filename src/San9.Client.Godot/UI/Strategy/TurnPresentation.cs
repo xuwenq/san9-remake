@@ -32,6 +32,9 @@ public sealed class TurnPresentation(GameSession session, bool enterStrategy = f
     public Func<int, bool>? PresentSeasonChange { get; init; }
     public GameClock? SeasonChangeOrigin { get; private set; }
     public GameClock CalendarDate { get; private set; } = session.Snapshot.Clock;
+
+    /// <summary>诊断截图直接推进会话时，把顶栏日历对齐到当前快照。</summary>
+    public void SyncCalendar(GameClock clock) => CalendarDate = clock;
     public ResolutionPhase Phase { get; private set; } = ResolutionPhase.Daily;
     public TurnFeedback? Feedback { get; private set; }
     public SessionResult? LastResult { get; private set; }
@@ -290,6 +293,17 @@ public sealed class TurnPresentation(GameSession session, bool enterStrategy = f
         {
             var transitions = _pending.PreparedTransitions;
             var result = _pending.Complete();
+            if (result.Disposition == SessionDisposition.AlreadyProcessed)
+            {
+                // G13：序号落后说明上一轮其实已经提交成功，只是提交后步骤出错才进了 Failed。状态已经推进，
+                // 再报「推进失败：None」只会让玩家永远卡在这一步。当成幂等重放，用当前视图继续。
+                LastResult = result;
+                CommittedPublication++;
+                _operationEvents = [];
+                _frames.Enqueue(new(Phase, _operationBefore, session.View, 0, 0));
+                EmitFrame(_frames.Dequeue());
+                return true;
+            }
             if (result.Disposition != SessionDisposition.Accepted)
                 throw new InvalidOperationException(result.Rejection.ToString());
             LastPresentedFeedback = Day?.Battle?.PresentedFeedback ?? new HashSet<string>();
@@ -310,6 +324,8 @@ public sealed class TurnPresentation(GameSession session, bool enterStrategy = f
         }
         catch (Exception error)
         {
+            // G13：首次异常必须留下完整堆栈，否则玩家只能反馈「推进失败：None」这种无法定位的信息。
+            global::Godot.GD.PrintErr($"[San9] TurnPresentation.Publish failed: {error}");
             Error = error.Message;
             _retryScreen = Screen;
             Screen = TurnScreen.Failed;

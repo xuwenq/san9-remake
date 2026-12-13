@@ -14,7 +14,7 @@ internal sealed class AutomaticResponseException(AutomaticResponseFailure failur
 /// <summary>Mandatory choices consume pending decisions independently of turn work.</summary>
 internal static class AutomaticResponseRunner
 {
-    internal static void Run(SimulationEngine engine, List<DomainEvent> events)
+    internal static void Run(SimulationEngine engine, List<DomainEvent> events, MilitaryCityNetwork? cities = null)
     {
         var pending = engine.GetPendingResponse();
         while (pending is { Owner.Kind: ControllerKind.Automatic } response)
@@ -22,7 +22,7 @@ internal static class AutomaticResponseRunner
             CommandOutcome result;
             try
             {
-                var command = Choose(engine, response);
+                var command = Choose(engine, response, cities);
                 result = engine.Execute(new(response.Owner.ControllerId), command);
             }
             catch (Exception error) when (error is InvalidOperationException or ArgumentException)
@@ -37,7 +37,7 @@ internal static class AutomaticResponseRunner
         }
     }
 
-    internal static GameCommand Choose(SimulationEngine engine, ResponseRequest response)
+    internal static GameCommand Choose(SimulationEngine engine, ResponseRequest response, MilitaryCityNetwork? cities = null)
     {
         long sequence = engine.NextCommandSequence;
         var id = SimulationIdentity.Command(sequence, response.Owner.ForceId);
@@ -89,7 +89,7 @@ internal static class AutomaticResponseRunner
         {
             int target = alliance.Proposal.TargetForceId;
             return new AllianceParticipationCommand(id, response.Owner.ForceId, sequence, target,
-                alliance.Proposal.EligibleMemberForceIds.Contains(response.Owner.ForceId));
+                EnhancedCounsel.JoinAlliance(engine.Snapshot, response.Owner, alliance, cities ?? MilitaryCityNetwork.Empty));
         }
         if (response.Daily is { } daily)
             return Daily(engine, id, response, sequence, daily);

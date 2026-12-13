@@ -114,6 +114,18 @@ public enum CommandRejection
     SettlementConfused,
     FormationUnavailable,
     PrisonerExecutionProhibited,
+    KinshipDisabled,
+    NotRuler,
+    InvalidKinshipTarget,
+    KinshipQuotaFull,
+    KinshipConditionFailed,
+    KinshipFunds,
+    NoPendingPregnancy,
+    InvalidChildName,
+    ChildNameTaken,
+    NoPendingChild,
+    KinshipPendingDecision,
+    KinshipAlreadyExists,
 }
 
 public readonly record struct CommandSubmissionResult(

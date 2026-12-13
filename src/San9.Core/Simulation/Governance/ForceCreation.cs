@@ -26,7 +26,7 @@ internal static class ForceCreation
         });
         world.AddCorps(new(corpsId, forceId, founder.Id, new(0, 0)) { IsRoot = true });
         world.Replace(city with { OwnerId = forceId, CorpsId = corpsId });
-        ControlRotation.Replace(world, world.Simulation.Controls.Add(new($"ai:{forceId}", forceId, ControllerKind.Automatic)));
+        ControlRotation.Replace(world, world.Simulation.Controls.Add(new($"ai:{forceId}", forceId, ControllerKind.Automatic) { AiKind = ControlRotation.NewForceAi(world) }));
         foreach (var person in members.OrderBy(p => p.Id))
         {
             int loyalty = person.Id == founder.Id ? 100 : 95 - PersonnelRulebook.AffinityDistance(person, founder) / 2 +

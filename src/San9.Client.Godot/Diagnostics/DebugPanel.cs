@@ -14,7 +14,7 @@ public partial class DebugPanel : PanelContainer
     private Label _mapStatus = null!, _debugStatus = null!, _controlStatus = null!, _feedback = null!;
     private OptionButton _season = null!;
     private MenuButton _forces = null!;
-    private Button _stop = null!;
+    private Button _stop = null!, _rulerDeath = null!;
     private bool _detailsExpanded;
     private GameSession? _controlSession;
     private long _controlRevision = -1;
@@ -69,6 +69,10 @@ public partial class DebugPanel : PanelContainer
         int season = Array.IndexOf(Seasons, World.PreviewSeasonOverride);
         if (_season.Selected != season) _season.Select(season);
         RefreshControl();
+        RefreshTrainee();
+        RefreshTrainingEvents();
+        _rulerDeath.Disabled = Host.IsSwitching || Host.IsBlocked || !Host.Hud.CanQuickSave ||
+            !Host.Session.CanEditWorld || Host.Session.View.PlayerForceId is null;
     }
 
     public override void _Ready()
@@ -99,6 +103,17 @@ public partial class DebugPanel : PanelContainer
         _stop = Action(body, "停在下一旬", () => { Host.Hud.Turn.StopAtStrategyBoundary(); RefreshControl(); });
         _stop.TooltipText = "完成当前旬后停止自动推进，再存档或接管势力。";
         _feedback = Text(body, ""); _feedback.Hide();
+        _rulerDeath = Action(body, "使当前君主病逝", () =>
+        {
+            if (!Host.Hud.CanQuickSave || Host.Session.View.PlayerForceId is not int force) return;
+            var result = Host.Session.DiagnosticRulerNaturalDeath(force);
+            Feedback(result.Accepted ? "已按病逝流程结算。请查看当前势力君主。" : "当前无法结算君主病逝。",
+                error: !result.Accepted);
+            Refresh();
+        });
+        _rulerDeath.TooltipText = "立即结算当前君主的病逝、继位与关系清理。";
+        BuildTraineeDebug(body);
+        BuildTrainingEventsDebug(body);
         body.AddChild(new HSeparator()); Heading(body, "地图预览");
         _mapStatus = Text(body, "");
         var seasonRow = new HBoxContainer(); body.AddChild(seasonRow);

@@ -151,6 +151,11 @@ public partial class Main : Node
     }
     private async Task StartInitialContent()
     {
+        if (_options.PersonnelCheckSlot is int slot)
+        {
+            await LoadGame(new SlotSaveStore(DataPaths.SaveSlots).ReadDocument(slot), transition: false);
+            return;
+        }
         if (_options.PackageRoot is null && _options.ScenarioId is null)
         {
             if (_options.RequiresWorldVerification || _options.TextSmoke)
@@ -377,7 +382,9 @@ public partial class Main : Node
                     : System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(
                         System.Security.Cryptography.RandomNumberGenerator.GetBytes(sizeof(ulong)));
                 return San9.Application.GameSession.Start(definition, seed, options.ComputerDamageBonusPercent,
-                    enableXunStartCheckpoints: true, settings: settings, playerForceIds: players, setup: setup);
+                    enableXunStartCheckpoints: true, settings: settings, playerForceIds: players, setup: setup,
+                    aiKindSelector: id => definition.Forces.Any(f => f.Id == id && f.IsBarbarian)
+                        ? San9.Core.Simulation.AiKind.Original : San9.Core.Simulation.AiKind.Enhanced);
             }
             var (packageRoot, playerContent) = await ResolveScenarioPackageAsync(options, token);
             var loaded = await Task.Run(async () =>
@@ -390,9 +397,12 @@ public partial class Main : Node
                     throw new InvalidDataException("所选剧本与内容包的身份不符。");
                 var initial = options.PlayerForceId is int player ? package.Scenario with { PlayerForceId = player } : package.Scenario;
                 if (options.RuntimeSmoke) initial = ClientVerificationScenario.Create(initial);
+                if (options.KinshipL4) initial = ClientVerificationScenario.WithoutSwornRelations(initial);
+                if (options.KinshipBattle) initial = ClientVerificationScenario.NearbyKinshipBattle(initial);
                 var session = save is null ? CreateNewSession(initial) : SlotSaveStore.Restore(save, initial);
                 token.ThrowIfCancellationRequested();
-                var definitions = session.Definitions;
+                var definitions = KinshipPortraits.ForDisplay(session.Definitions,
+                    package.Portraits.Select(portrait => portrait.Image.Id).ToHashSet(StringComparer.Ordinal));
                 if (!definitions.Officers.IsEmpty)
                 {
                     package = package with { Definitions = definitions, Text = definitions.AddText(package.Text),

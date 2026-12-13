@@ -41,8 +41,11 @@ public sealed record TacticLinkRules(bool RelationshipsEnabled, int KinshipBonus
         if (!RelationshipsEnabled || !historical) return 0;
         int first = Math.Min(source.Id, partner.Id), second = Math.Max(source.Id, partner.Id);
         var pair = Pairs.FirstOrDefault(p => p.FirstId == first && p.SecondId == second);
+        // 具名关系（师徒 / 义兄弟 / 配偶）视同血缘，不因类型不同而有差别；历史配对的
+        // SuppressesSiblingBonus 只抑制原有的同父兄弟加成，不影响这条。
         if (source.ParentId is int parent && parent == partner.ParentId && pair?.SuppressesSiblingBonus != true ||
-            source.ParentId == partner.Id || partner.ParentId == source.Id) return KinshipBonus;
+            source.ParentId == partner.Id || partner.ParentId == source.Id ||
+            OfficerRelations.HasRelation(source, partner)) return KinshipBonus;
         return pair?.Bonus ?? 0;
     }
 

@@ -56,8 +56,7 @@ public sealed partial class ScenarioEditorWorkspace
         }
         T Parse<T>(string path, byte[] bytes)
         {
-            var value = JsonSerializer.Deserialize<T>(bytes, ScenarioContentFiles.DataJsonOptions)
-                ?? throw new InvalidDataException($"内容文件为空：{path}");
+            var value = PackageFiles.ReadContent<T>(bytes, ScenarioContentFiles.DataJsonOptions);
             ContentStructure.Validate(value);
             return value;
         }

@@ -82,7 +82,8 @@ internal static class PrisonerExecution
             foreach (var person in world.Officers.Values.Where(p => p.OwnerId == owner).OrderBy(p => p.Id).ToArray())
             {
                 int loss = (prisoner.BloodlineId is not null && person.BloodlineId == prisoner.BloodlineId ? 5 : 0) +
-                    (person.ParentId == prisoner.Id ? 5 : 0);
+                    (person.ParentId == prisoner.Id || prisoner.ParentId == person.Id ||
+                     OfficerRelations.HasRelation(person, prisoner) ? 5 : 0);
                 if (loss > 0) RecruitmentRules.SetLoyalty(world, person.Id, executingForceId,
                     Math.Max(0, person.LoyaltyTo(executingForceId) - loss), "prisoner-executed", events);
             }
@@ -96,7 +97,8 @@ internal static class PrisonerExecution
             foreach (var person in world.Officers.Values.Where(p => p.OwnerId == original).OrderBy(p => p.Id).ToArray())
             {
                 int loss = 5 + (prisoner.BloodlineId is not null && person.BloodlineId == prisoner.BloodlineId ? 5 : 0) +
-                    (person.ParentId == prisoner.Id || prisoner.ParentId == person.Id ? 5 : 0);
+                    (person.ParentId == prisoner.Id || prisoner.ParentId == person.Id ||
+                     OfficerRelations.HasRelation(person, prisoner) ? 5 : 0);
                 RecruitmentRules.SetLoyalty(world, person.Id, executingForceId,
                     Math.Max(0, Math.Min(person.LoyaltyTo(executingForceId), 50) - loss), "captured-ruler-executed", events);
             }

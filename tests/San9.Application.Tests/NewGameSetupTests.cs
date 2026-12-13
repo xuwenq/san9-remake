@@ -131,15 +131,17 @@ public sealed class NewGameSetupTests
         var display = new StrategySnapshotSource(source, new ScenarioRules(source), session.Definitions);
         var force = session.Snapshot.Forces.Single(f => f.Id == 13);
 
-        Assert.Equal(-1, session.View.Officers.Single(p => p.Id == 1002).FlagGlyph);
+        // 未设旗字的自建武将按「同姓人物最常用的旗字」补（兵士拔擢、子嗣成年建人时不带旗号）；
+        // 势力旗号仍先看爵位，再看现任君主的旗字。
+        Assert.Equal(42, session.View.Officers.Single(p => p.Id == 1002).FlagGlyph);
         Assert.Equal(42, display.Force(force).FlagGlyph);
-        Assert.Equal(-1, display.Force(force with { LeaderId = 1002 }).FlagGlyph);
+        Assert.Equal(42, display.Force(force with { LeaderId = 1002 }).FlagGlyph);
         Assert.Equal(-1, display.Force(force with { LeaderId = null }).FlagGlyph);
         Assert.Equal(37, display.Force(force with { LeaderId = 1002, CountryTitleId = 5000 }).FlagGlyph);
         var historical = session.Snapshot.Forces.Single(f => f.Id == 12);
         Assert.Equal(77, display.Force(historical).FlagGlyph);
         Assert.Equal(42, display.Force(historical with { LeaderId = 1001 }).FlagGlyph);
-        Assert.Equal(-1, display.Force(historical with { LeaderId = 1002 }).FlagGlyph);
+        Assert.Equal(42, display.Force(historical with { LeaderId = 1002 }).FlagGlyph);
     }
 
     [Fact]
@@ -419,7 +421,7 @@ public sealed class NewGameSetupTests
         Assert.Equal(777u, savedAgain.Snapshot.Corps.Single(c => c.OwnerId == 13).Treasury.Money);
         var text = savedAgain.Definitions.AddText(Text());
         Assert.Equal("新乙", text.Resolve(child.NameKey));
-        Assert.Equal("更新后的列传", OfficerDetails.Read(savedAgain.View, text, Second.Id).Biography);
+        Assert.Equal(Second.Biography ?? string.Empty, OfficerDetails.Read(savedAgain.View, text, Second.Id).Biography);
     }
 
     [Fact]
@@ -431,14 +433,37 @@ public sealed class NewGameSetupTests
             { OfficerIds = [1000] } } };
         Assert.Equal(SaveFailure.InvalidState, Assert.Throws<SaveException>(() => SaveService.Load(collision, Source())).Failure);
         var absent = Source() with { OfficerCatalog = new Dictionary<int, OfficerDefaults>() };
-        var absentError = Assert.Throws<SaveException>(() => SaveService.Load(save, absent));
+        Assert.Equal(First.Name, SaveService.Load(save, absent).Definitions.Officers.Single().Name);
+        var legacy = save with { Session = save.Session with { Definitions = save.Session.Definitions with
+            { OpeningOfficers = [] } } };
+        var absentError = Assert.Throws<SaveException>(() => SaveService.Load(legacy, absent));
         Assert.Equal(SaveFailure.MissingContent, absentError.Failure);
         Assert.Contains(First.Id.ToString(), absentError.Message);
+        var migrated = SaveService.Load(legacy, Source());
+        Assert.Equal(First.Name, SaveService.Load(SaveService.Encode(migrated), absent).Definitions.Officers.Single().Name);
+        var olderJson = System.Text.Json.Nodes.JsonNode.Parse(SaveService.Encode(migrated))!;
+        Assert.True(olderJson["session"]!["world"]!["simulation"]!.AsObject().Remove("enhancedPregnancyChance"));
+        var older = SaveService.Load(System.Text.Encoding.UTF8.GetBytes(olderJson.ToJsonString()), absent);
+        Assert.False(older.Snapshot.Simulation.EnhancedPregnancyChance);
         var missing = save with { Session = save.Session with { Definitions = SessionDefinitions.Empty } };
         Assert.Equal(SaveFailure.InvalidState, Assert.Throws<SaveException>(() => SaveService.Load(missing, Source())).Failure);
         var json = System.Text.Json.Nodes.JsonNode.Parse(SaveService.Encode(GameSession.Start(draft.Source, 7, setup: draft.Setup)))!;
         json["session"]!["definitions"]!["officerIds"]![0] = new System.Text.Json.Nodes.JsonObject();
         Assert.Equal(SaveFailure.InvalidFormat, Assert.Throws<SaveException>(() =>
             SaveService.Decode(System.Text.Encoding.UTF8.GetBytes(json.ToJsonString()), Source())).Failure);
+    }
+
+    [Fact]
+    public void TacticsTheScenarioDoesNotDefineAreDroppedWithANoticeInsteadOfBlockingStartup()
+    {
+        var person = First with { LearnedTactics = [7, 9] };
+        var draft = Draft(person);
+        draft.Deploy([person.Id], 2, true);
+        var composed = draft.Composition;
+        Assert.Empty(composed.Scenario.Officers.Single(p => p.State.Id == person.Id).State.LearnedTactics);
+        var notice = Assert.Single(composed.Notices);
+        Assert.Contains(person.Name, notice); Assert.Contains("7", notice); Assert.Contains("9", notice);
+        Assert.Equal([7, 9], person.LearnedTactics.ToArray());
+        Assert.Empty(Draft(First).Composition.Notices);
     }
 }

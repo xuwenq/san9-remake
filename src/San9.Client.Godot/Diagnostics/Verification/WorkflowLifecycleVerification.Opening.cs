@@ -55,6 +55,24 @@ public partial class WorkflowLifecycleVerification
             await WaitForModal(() => !create.Disabled && !deploy.Disabled, service);
             Check(cancel.Disabled && page.Setup.Placements.IsEmpty, "Readiness enabled cancel deployment without any assignments.");
             Check(loads == 1, "Opening controls duplicated the scenario read.");
+            const string bustRole = "narration-02-person-60";
+            if (service.Roles.TryGetValue(bustRole, out var asset))
+            {
+                var bust = page.GetChildren().OfType<TransparentPortrait>().First();
+                bust.Role = bustRole;
+                bust.Show();
+                await WaitForModal(() => bust.Texture is AtlasTexture, service);
+                var cropped = (AtlasTexture)bust.Texture;
+                float expectedRows = (asset.Width, asset.Height) switch
+                {
+                    (532, 616) => 612.5f,
+                    (608, 704) => 700,
+                    _ => asset.Height * (700f / 968)
+                };
+                Check(cropped.Region.Position == Vector2.Zero && cropped.Region.Size.IsEqualApprox(new(asset.Width, expectedRows)) &&
+                    cropped.Region.End.Y <= asset.Height, "The opening portrait reached outside its loaded texture.");
+                GD.Print($"OPENING_BUST_OK texture={asset.Width}x{asset.Height} crop={cropped.Region}");
+            }
             GD.Print("OPENING_CONTROLS_OK availability=first-frame,pending,ready focus=hover-transfer,disabled-guard");
         }
         finally { scene.Free(); pending.TrySetCanceled(); }

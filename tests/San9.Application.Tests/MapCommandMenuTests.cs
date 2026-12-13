@@ -37,8 +37,30 @@ public sealed class MapCommandMenuTests
         var domestic = MapCommandMenu.Settlement(facility, 1).Single(e => e.Id == "facilities");
         Assert.Equal(new[] { "repair", "train" }, domestic.Children.Select(c => c.Id));
         Assert.Contains(MapCommandMenu.Settlement(city, 1).Single(e => e.Id == "facilities").Children, c => c.Id == "commerce");
-        Assert.Equal(MapCommandMenu.Settlement(city, 1).Skip(1).SelectMany(g => g.Children).Select(c => (c.Id, c.UnavailableReasonKey)),
-            MapCommandMenu.Settlement(facility, 1).Skip(1).SelectMany(g => g.Children).Select(c => (c.Id, c.UnavailableReasonKey)));
+        var cityMenu = MapCommandMenu.Settlement(city, 1);
+        var facilityMenu = MapCommandMenu.Settlement(facility, 1);
+        Assert.Equal(facilityMenu.Skip(1).SelectMany(g => g.Children).Select(c => (c.Id, c.UnavailableReasonKey)),
+            cityMenu.Skip(1).SelectMany(g => g.Children).Where(c => c.Label is null).Select(c => (c.Id, c.UnavailableReasonKey)));
+        Assert.Collection(cityMenu.Single(g => g.Id == "talent").Children.Where(c => c.Label is not null),
+            entry => { Assert.Equal(MapCommandMenu.KinshipSworn, entry.Id); Assert.Equal("结义", entry.Label); Assert.True(entry.Enabled); },
+            entry => { Assert.Equal(MapCommandMenu.KinshipMarriage, entry.Id); Assert.Equal("婚姻", entry.Label); Assert.True(entry.Enabled); },
+            entry => { Assert.Equal(MapCommandMenu.KinshipChildren, entry.Id); Assert.Equal("子嗣", entry.Label); Assert.True(entry.Enabled); });
+    }
+
+    [Theory]
+    [InlineData(false, true, true, MapCommandMenu.KinshipMarriage, MapCommandMenu.KinshipChildren)]
+    [InlineData(true, false, true, MapCommandMenu.KinshipSworn, MapCommandMenu.KinshipChildren)]
+    [InlineData(true, true, false, MapCommandMenu.KinshipSworn, MapCommandMenu.KinshipMarriage)]
+    public void TalentMenuOmitsOnlyTheDisabledKinshipEntry(bool sworn, bool marriage, bool children,
+        string first, string second)
+    {
+        var definition = G01ScenarioTests.Fixture();
+        var session = GameSession.Start(definition, 1);
+        Assert.True(session.SetKinshipSettings(true, sworn, marriage, children,
+            San9.Core.Simulation.KinshipAdultPreset.OneXun).Accepted);
+        var talent = MapCommandMenu.Settlement(session.View, 1).Single(entry => entry.Id == "talent");
+        Assert.Equal(new[] { "summon", "move", "search", "employ", first, second },
+            talent.Children.Select(entry => entry.Id));
     }
 
     [Fact]

@@ -9,8 +9,18 @@ namespace San9.Application.AI;
 internal sealed partial class OriginalAiMilitary(SimulationEngine engine, ScenarioInitialState content,
     MilitaryRulebook rules, ScenarioRules scenarioRules,
     OriginalAiGeographyContext geographyContext, OriginalAiTerrainRoutes terrainRoutes,
-    int corpsId, CommandContext context, OriginalAiRandom random, Func<GameCommand, PreparedDeployment?, bool> submit)
+    int corpsId, CommandContext context, OriginalAiRandom random, Func<GameCommand, PreparedDeployment?, bool> submit,
+    bool demandCapped = false, bool influenceWeighted = false, bool citiesOnly = false)
 {
+    // Diagnostic switch (never on in a normal run): SAN9_AI_TRACE=<forceId> writes this force's attack
+    // decisions to stderr so a headless A/B can be read back as a decision log instead of guessed from events.
+    private static readonly string? TraceForce = System.Environment.GetEnvironmentVariable("SAN9_AI_TRACE");
+    private readonly bool citiesOnly = citiesOnly;
+    private void Trace(string message)
+    {
+        if (TraceForce is not null && TraceForce == Owner.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            System.Console.Error.WriteLine("[ai] " + message);
+    }
     private WorldSnapshot World => engine.Snapshot;
     private bool Advanced => World.Simulation.NewGame.Difficulty == GameDifficulty.Advanced;
     private CorpsState Corps { get { Refresh(); return currentCorps ??= World.Corps.Single(c => c.Id == corpsId); } }
@@ -20,6 +30,8 @@ internal sealed partial class OriginalAiMilitary(SimulationEngine engine, Scenar
     private GovernanceRulebook Governance => scenarioRules.Governance;
     private TreasureRulebook Treasures => scenarioRules.Treasures;
     private MilitaryCityNetwork CityNeighbors => scenarioRules.MilitaryCities;
+    private EnhancedCampaignPolicy Campaign => demandCapped && influenceWeighted && !Force.IsBarbarian
+        ? EnhancedCampaignPolicy.Current : EnhancedCampaignPolicy.Disabled;
     private WorldSnapshot? projected;
     private ImmutableDictionary<int, OfficerAbilities>? abilities;
     private CorpsState? currentCorps;
@@ -161,7 +173,15 @@ internal sealed partial class OriginalAiMilitary(SimulationEngine engine, Scenar
     {
         Refresh();
         if (!reserves.TryGetValue(s.Id, out long reserve))
-            reserves[s.Id] = reserve = Math.Max(Fortified(s) ? 10000L : 0, Pressure(s.Id).Sum(u => (long)u.Soldiers) * 2 / 3);
+        {
+            reserve = Math.Max(Fortified(s) ? 10000L : 0, Pressure(s.Id).Sum(u => (long)u.Soldiers) * 2 / 3);
+            // Enhanced strategic balance: the ruler's city is the force's survival anchor.
+            // Seeds 1 and 3 lost 42 (or the whole force) after the capital was drained for
+            // early attacks. Keep a 30k floor there; original AI is untouched.
+            if (citiesOnly && World.Officers.FirstOrDefault(p => p.Id == Force.LeaderId)?.SettlementId == s.Id)
+                reserve = Math.Max(reserve, 30000);
+            reserves[s.Id] = reserve;
+        }
         return reserve;
     }
     private GameCommand Command(Func<Guid, int, long, GameCommand> create)

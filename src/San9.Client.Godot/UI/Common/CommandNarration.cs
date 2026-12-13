@@ -12,9 +12,10 @@ public partial class CommandNarration : FixedPage
     private static readonly int[] PortraitFrames = [5,5,5,5,5,5,5,0,1,2,3,2,3,4];
     private Rect2 _resultFrameBounds;
     private Rect2? _imageFrameBounds;
-    private TextureScope? _illustration;
+    private TextureScope? _illustration, _speakerArt;
     private AsyncPortrait? _portrait;
     public IReadOnlyList<CommandMessage> Messages { get; init; } = [];
+    internal CommandMessage? CurrentMessage => _index < Messages.Count ? Messages[_index] : null;
     public StrategySnapshot View { get; init; } = null!;
     public TextCatalog Texts { get; init; } = null!;
     public TextureService Service { get; init; } = null!;
@@ -32,7 +33,7 @@ public partial class CommandNarration : FixedPage
     public Func<Settings.MessageSpeed> ReadMessageSpeed { get; init; } = () => Settings.MessageSpeed.Normal;
     public double IllustrationFadeSeconds { get; init; }
     private TextureRect? _image;
-    private ShaderMaterial? _deceasedMaterial;
+    private ShaderMaterial? _deceasedMaterial, _dialoguePortraitMaterial;
     private double _imageElapsed;
     private readonly Settings.MessagePageTimer _pageTimer = new();
     public string? InitialSoundRole { get; init; }
@@ -58,9 +59,14 @@ public partial class CommandNarration : FixedPage
     private AudioStreams _streams = null!;
     private readonly GameTextPresenter _text = new();
     private StyleBoxTexture _resultFrame = null!;
+    private static readonly string[] WoodLayers = ["paper", "fog", "frame", "plate", "cloud"];
+    private bool HasWoodFrame => WoodLayers.All(layer => Textures.Assets.ContainsKey($"narration-02-{layer}"));
+    private int? PortraitPerson => Messages[_index].IllustrationPersonId;
     private bool HasIllustration => Messages[_index].IllustrationRole is not null ||
-        Messages[_index].IllustrationPersonId is int person && Service.Roles.ContainsKey($"information-person-{person}");
-    private bool HasPerson => !HasIllustration && Messages[_index].SpeakerId is not null;
+        !HasWoodFrame && PortraitPerson is int person && Service.Roles.ContainsKey($"information-person-{person}");
+    private int? DialoguePerson => HasIllustration ? null : PortraitPerson ?? Messages[_index].SpeakerId;
+    private bool HasPerson => DialoguePerson is not null;
+    public Settings.DialogueStyle DialogueStyle { get; init; } = Settings.DialogueStyle.Full;
     public override void _Ready()
     {
         Size = new(1024,768); MouseFilter = MouseFilterEnum.Stop;
@@ -83,13 +89,16 @@ public partial class CommandNarration : FixedPage
         }
         if (_body is not null) { RemoveChild(_body); _body.QueueFree(); }
         _illustration?.Dispose(); _illustration=null; _imageFrameBounds=null;
+        _speakerArt?.Dispose(); _speakerArt = null;
+        _dialoguePortraitMaterial?.Dispose(); _dialoguePortraitMaterial = null;
         _portrait = null;
         _image = null; _imageElapsed = 0;
         var entry = Messages[_index];
+        bool full = HasPerson && DialogueStyle == Settings.DialogueStyle.Full;
         // Diplomacy anchors the shared portrait frame at y=480 rather than the ordinary y=260.
         // Move its complete body so the portrait, labels, text and continuation keep one origin.
         _body = new Control { MouseFilter = MouseFilterEnum.Ignore,
-            Position = HasPerson && entry.Diplomacy is not null ? new(0, 480 - 260) : Vector2.Zero };
+            Position = !full && HasPerson && entry.Diplomacy is not null ? new(0, 480 - 260) : Vector2.Zero };
         AddChild(_body);
         if (entry.Diplomacy is not null)
         {
@@ -115,33 +124,53 @@ public partial class CommandNarration : FixedPage
             QueueRedraw();
             return;
         }
-        if (!HasIllustration && entry.SpeakerId is int id)
+        bool wood = HasWoodFrame && HasPerson;
+        if (DialoguePerson is int id)
         {
             var person = View.MessageSpeaker(id);
+            if (full)
+            {
+                // 雾带先落地、立绘后绘制：立绘整幅盖在雾上，下半身不会被雾吃掉（dialogue02 只缩放不裁剪）。
+                var labels = FullDialogueArt.AddLayers(_body, _text);
+                string? portraitRole = TraineeSpeechView.BustRole(Service, id);
+                if (portraitRole is not null &&
+                    Service.Roles.TryGetValue(portraitRole, out var asset))
+                {
+                    _speakerArt = Service.CreateScope(new Dictionary<string, San9.Content.Images.ImageAsset> { [portraitRole] = asset });
+                    _dialoguePortraitMaterial = FullDialogueArt.SetPortrait(FullDialogueArt.AddPortrait(_body),
+                        _speakerArt, portraitRole, entry.IllustrationDeceased);
+                }
+                var speaker = entry.SpeakerId == id ? entry.Speaker : null;
+                labels.Name.Text = speaker?.Name ?? Texts.Resolve(person.NameKey);
+                labels.Faction.Text = FullDialogueArt.FormatForce(Texts,
+                    speaker is null ? FullDialogueArt.ForceName(View, Texts, person.OwnerId) : speaker.ForceName);
+            }
+            else if (wood)
+            {
+                PresentWoodDialogue(id, entry, person);
+            }
+            else
+            {
             _portrait = new AsyncPortrait { Service = Service, Role = $"information-person-{id}", View = San9.Content.Images.PortraitView.Bust, Position = new(216,300), Size = new(160,180), MouseFilter = MouseFilterEnum.Ignore };
             _body.AddChild(_portrait);
             Art("portrait-frame",new(168,260));
             for (int i=0;i<7;i++) Art("middle",new(544+i*24,332));
             Art("right",new(712,332));
-            string? forceName = entry.Speaker is { } captured ? captured.ForceName : person.OwnerId is int forceId
-                ? Texts.Resolve(View.Forces.Single(f=>f.Id==forceId).NameKey) : null;
-            if (forceName is not null)
-            {
-                Art("affiliation",new(496,292));
-                NameLabel(forceName + "军",new(508,324,88,24),16);
-            }
             NameLabel(entry.Speaker?.Name ?? Texts.Resolve(person.NameKey),new(404,316,104,32),24);
+            }
         }
         _message = new GamePagedText { Textures = Textures };
         _body.AddChild(_message);
-        _message.Present(entry.Message.BbCode, new(24, Colors.Black, GameTextEffect.None, Colors.Transparent));
+        if (full) FullDialogueArt.PresentText(_message, entry.Message.BbCode);
+        else _message.Present(entry.Message.BbCode, new(24, Colors.Black, GameTextEffect.None, Colors.Transparent));
         float resultBodyHeight = 0;
-        if (HasPerson)
+        if (!full && HasPerson)
         {
-            _message.Paginate(376);
-            _message.Position = new(432,384);
+            _message.Paginate(wood ? 311 : 376);
+            _message.Position = wood ? new(495,438) : new(432,384);
+            if (wood) _message.AddThemeConstantOverride("line_separation",31);
         }
-        else resultBodyHeight = LayoutResult(_message);
+        else if (!HasPerson) resultBodyHeight = LayoutResult(_message);
         if (HasIllustration)
         {
             string imageRole = entry.IllustrationPersonId is int imagePerson ? $"information-person-{imagePerson}" : entry.IllustrationRole!;
@@ -149,14 +178,19 @@ public partial class CommandNarration : FixedPage
                 Service.CreateScope(new Dictionary<string,San9.Content.Images.ImageAsset> { [imageRole]=Service.Roles[imageRole] });
             _illustration.Request([imageRole]);
             var asset=_illustration.Assets[imageRole];
-            // Portrait resolution describes sampling quality, not the event's logical layout.
-            var logicalSize = entry.IllustrationPersonId is not null ? new Vector2(240, 240) : new Vector2(asset.Width, asset.Height);
+            // Portrait and illustration resolution describes sampling quality, not the event's logical layout.
+            var logicalSize = entry.IllustrationPersonId is not null
+                ? new Vector2(240f * asset.Width / asset.Height, 240)
+                : imageRole.StartsWith("information-treasure-", StringComparison.Ordinal)
+                    ? new Vector2(384f * asset.Width / Math.Max(asset.Width, asset.Height),
+                        384f * asset.Height / Math.Max(asset.Width, asset.Height))
+                    : new Vector2(512, 384);
             float scale=Math.Min(1,Math.Min(928f/logicalSize.X,(592-resultBodyHeight)/logicalSize.Y));
             var imageSize=logicalSize*scale;
             float top=(768-imageSize.Y-64-(resultBodyHeight+112))/2;
             _imageFrameBounds=new((1024-imageSize.X-64)/2,top,imageSize.X+64,imageSize.Y+64);
-            _image = new TextureRect { Texture=_illustration.Get(imageRole, this),Position=_imageFrameBounds.Value.Position+new Vector2(32,32),Size=imageSize,
-                ExpandMode=TextureRect.ExpandModeEnum.IgnoreSize,StretchMode=TextureRect.StretchModeEnum.Scale,MouseFilter=MouseFilterEnum.Ignore,
+            _image = new TextureRect { Texture=_illustration.Get(imageRole, this),Position=_imageFrameBounds.Value.Position+new Vector2(32,32),
+                PivotOffset=Vector2.Zero,Scale=imageSize/new Vector2(asset.Width,asset.Height),MouseFilter=MouseFilterEnum.Ignore,
                 Modulate = new Color(1, 1, 1, SceneOpacity.Darken(0, IllustrationFadeSeconds)) };
             if(entry.IllustrationDeceased) _image.Material=_deceasedMaterial ??= PortraitMaterials.Deceased();
             _body.AddChild(_image);
@@ -166,9 +200,14 @@ public partial class CommandNarration : FixedPage
         }
         if (entry.SoundRole is string role) PlaySound(role);
         // Result content has 24px logical lines; the source anchor is 46px above its bottom.
-        _continuation = new TextureRect { Position = HasPerson ? new(632,452) :
-            new(_message.Position.X + _message.Size.X + 8, _message.Position.Y + resultBodyHeight - 46), MouseFilter = MouseFilterEnum.Ignore };
-        _body.AddChild(_continuation);
+        _continuation = null;
+        if (full) FullDialogueArt.AddNext(_body, _text);
+        else
+        {
+            _continuation = new TextureRect { Position = HasPerson ? (wood ? new(707,492) : new(632,452)) :
+                new(_message.Position.X + _message.Size.X + 8, _message.Position.Y + resultBodyHeight - 46), MouseFilter = MouseFilterEnum.Ignore };
+            _body.AddChild(_continuation);
+        }
         _frame = 0; _elapsed = 0; _pageTimer.Reset(); UpdateContinuation(); QueueRedraw();
     }
     private void PlaySound(string role)
@@ -192,6 +231,68 @@ public partial class CommandNarration : FixedPage
         return bodyHeight;
     }
     private void Art(string role, Vector2 position) => _body!.AddChild(new TextureRect { Texture = Textures.Get("narration-"+role, this), Position = position, MouseFilter = MouseFilterEnum.Ignore });
+
+    // 02 旧木麻纸布局：把 1714x918 参考图按 s=0.5975 等比映射到 1024x768 逻辑画布，
+    // 木框缩放后 694x178、占画布 67.8%（与效果图一致），中心落在 (512,461)。
+    // 关键：Godot 4.8 TextureRect 会把 Size 强制重置为纹理固有尺寸，必须用 Scale+PivotOffset=0 缩放。
+    private const float WoodScale = 0.5975f;
+    private static readonly Vector2 WoodOrigin = new(4.7f, 131.6f);
+
+    // 小兵培养对白立绘右移量：仅培养对白使用，通用武将发言仍用 303。
+    internal const float TraineePortraitX = 337f;
+    // 保留原插槽高度，让每张取景的底边仍压在木框里。
+    private const float PortraitSlotRows = 484f;
+
+    private void PresentWoodDialogue(int officerId, CommandMessage entry, (string NameKey, int? OwnerId) person)
+    {
+        // 按参考图像素坐标放置：pos = WoodOrigin + ref*s，缩放用 Scale（Size 会被 Godot 强制还原）。
+        void Layer(string role, float rx, float ry)
+        {
+            var tex = Textures.Get(role, this);
+            _body!.AddChild(new TextureRect { Texture = tex,
+                Position = WoodOrigin + new Vector2(rx, ry) * WoodScale,
+                PivotOffset = Vector2.Zero, Scale = Vector2.One * WoodScale,
+                MouseFilter = MouseFilterEnum.Ignore });
+        }
+
+        Layer("narration-02-paper", 270, 424);
+        Layer("narration-02-fog", 252, 279);
+        string? portraitRole = TraineeSpeechView.BustRole(Service, officerId);
+        if (portraitRole is not null && Textures.Assets.TryGetValue(portraitRole, out var asset))
+        {
+            _speakerArt = Service.CreateScope(new Dictionary<string, San9.Content.Images.ImageAsset> { [portraitRole] = asset });
+            _speakerArt.Request([portraitRole]);
+            var source = _speakerArt.Get(portraitRole, this);
+            var framing = Service.DialogueFraming.For(portraitRole, asset.Width, asset.Height);
+            var region = new AtlasTexture { Atlas = source, Region = framing.Crop, FilterClip = true };
+            float height = WoodScale * (515f / 608f) * PortraitSlotRows;
+            var slot = new Rect2(WoodOrigin + new Vector2(303, 273) * WoodScale,
+                new Vector2(height * framing.Crop.Size.X / framing.Crop.Size.Y, height));
+            var placement = framing.InSlot(slot, WoodOrigin.X + 785 * WoodScale);
+            _dialoguePortraitMaterial = DialogPortraitFraming.EdgeMaterial(framing, asset, entry.IllustrationDeceased);
+            var portrait = new TextureRect { Texture = region, Position = placement.Position,
+                Scale = Vector2.One * (placement.Size.Y / framing.Crop.Size.Y),
+                Material = _dialoguePortraitMaterial, MouseFilter = MouseFilterEnum.Ignore };
+            _body!.AddChild(portrait);
+        }
+        else
+        {
+            _portrait = new AsyncPortrait { Service = Service, Role = $"information-person-{officerId}",
+                View = San9.Content.Images.PortraitView.Bust, Position = new(200, 309), Size = new(207, 229),
+                IsDeceased = () => entry.IllustrationDeceased, MouseFilter = MouseFilterEnum.Ignore };
+            _body!.AddChild(_portrait);
+        }
+        Layer("narration-02-frame", 268, 402);
+        Layer("narration-02-plate", 761, 406);
+        Layer("narration-02-cloud", 1190, 552);
+        // 姓名居中于缩放后的木名牌（中心参考 x=881,y=441 -> 逻辑 531,395）。
+        var label = new Label { Text = (entry.SpeakerId == officerId ? entry.Speaker?.Name : null) ?? Texts.Resolve(person.NameKey),
+            Position = new Vector2(459, 374), Size = new Vector2(144, 42),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = MouseFilterEnum.Ignore };
+        _body.AddChild(label); _text.Apply(label, GameTextStyles.NarrationName with { FontSize = 24 });
+    }
+
     private void NameLabel(string value, Rect2 rect, int size)
     {
         var label = new Label { Text = value, Position = rect.Position, Size = rect.Size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
@@ -280,13 +381,39 @@ public partial class CommandNarration : FixedPage
         int frame = (int)(_elapsed / ContinuationFrameSeconds);
         if (frame != _frame) { _frame = frame; UpdateContinuation(); }
         if (_pageTimer.Advance(delta, ReadMessageSpeed(), IsVisibleInTree() && Textures.IsReady &&
-            _illustration is not { IsReady: false } && _portrait is not { IsResourceReady: false } && (_musicRole is null || _musicLoop))) Next();
+            _illustration is not { IsReady: false } && _speakerArt is not { IsReady: false } && _portrait is not { IsResourceReady: false } && (_musicRole is null || _musicLoop))) Next();
     }
     public override void _Draw()
     {
+        DrawLayoutDiagnostic();
         if (IsMapSpeech || _leavingMeeting || _body is { Visible: false }) return;
         if (!HasPerson) DrawStyleBox(_resultFrame,_resultFrameBounds);
         if (_imageFrameBounds is { } image) DrawImageFrame(image);
+    }
+    // 临时诊断层（补丁集 007）：content 根目录放 GRID_DIAG.on 或设 SAN9_GRID_DIAG=1 即开启。
+    // 画逻辑 100px 网格（品红=200px 主网格）+ viewport/window/stretch 实测值，
+    // 用于从真机截图反推「逻辑坐标 -> 屏幕像素」映射，重标 02 布局参数。
+    private void DrawLayoutDiagnostic()
+    {
+        if (System.Environment.GetEnvironmentVariable("SAN9_GRID_DIAG") != "1" &&
+            !System.IO.File.Exists(System.IO.Path.Combine(ContentRoot, "GRID_DIAG.on"))) return;
+        Color fine = new(0f, 1f, 1f, 0.35f), bold = new(1f, 0.35f, 0.9f, 0.65f);
+        for (int x = 0; x <= 1800; x += 100)
+            DrawLine(new Vector2(x, 0), new Vector2(x, 900), x % 200 == 0 ? bold : fine, x % 200 == 0 ? 2f : 1f);
+        for (int y = 0; y <= 900; y += 100)
+            DrawLine(new Vector2(0, y), new Vector2(1800, y), y % 200 == 0 ? bold : fine, y % 200 == 0 ? 2f : 1f);
+        Font font = ThemeDB.FallbackFont;
+        for (int x = 0; x <= 1800; x += 200) DrawString(font, new Vector2(x + 3, 16), x.ToString(), modulate: Colors.Cyan);
+        for (int y = 100; y <= 900; y += 100) DrawString(font, new Vector2(3, y - 3), y.ToString(), modulate: Colors.Cyan);
+        Viewport vp = GetViewport();
+        Vector2I win = DisplayServer.WindowGetSize();
+        string[] info =
+        [
+            $"VIEWPORT base={GetViewportRect().Size} visible={vp.GetVisibleRect().Size} win={win}",
+            $"STRETCH={vp.GetStretchTransform()} canvas={GetCanvasTransform()} global={GetGlobalTransform()}",
+            $"PAGE pos={Position} size={Size} body={_body?.Position} diag=GRID100/BOLD200",
+        ];
+        for (int i = 0; i < info.Length; i++) DrawString(font, new Vector2(8, 36 + i * 20), info[i], modulate: Colors.Yellow);
     }
     private void DrawImageFrame(Rect2 bounds)
     {
@@ -328,6 +455,8 @@ public partial class CommandNarration : FixedPage
         _streams.Dispose();
         _resultFrame.Dispose(); _text.Dispose();
         _illustration?.Dispose();
+        _speakerArt?.Dispose();
+        _dialoguePortraitMaterial?.Dispose();
         if(_deceasedMaterial is not null) { _deceasedMaterial.Shader.Dispose(); _deceasedMaterial.Dispose(); }
     }
 }

@@ -75,8 +75,25 @@ public partial class MilitaryCommandFlow : Node
     {
         if (_preparation is not { Draft.CanProceed: true } preparation) return;
         Targets = new DeploymentTargets(preparation.Draft);
+        SeedSortiePolicies();
         preparation.Hide();
         BindTargets();
+    }
+
+    /// <summary>Deployment only: special deployments and existing units keep their own single-purpose policy set.</summary>
+    private void SeedSortiePolicies()
+    {
+        if (Targets is not { IsDeployment: true } targets || !Session.Companion.RememberSortiePolicies) return;
+        if (Preferences.Current.LastSortiePolicies is { } last) targets.SeedPolicies(last);
+    }
+
+    private void RememberSortiePolicies(MilitaryTargets targets)
+    {
+        if (!targets.IsDeployment || !Session.Companion.RememberSortiePolicies) return;
+        Preferences.Update(p => p with { LastSortiePolicies = targets.Policies });
+        try { Preferences.Save(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { GD.PushWarning($"出征方针记忆保存失败：{error.Message}"); }
     }
 
     public void OpenUnit(int unitId, UnitCommandKind kind)
@@ -183,6 +200,7 @@ public partial class MilitaryCommandFlow : Node
         var result = Session.Execute(new("player"), command);
         if (result.Submission.Accepted)
         {
+            RememberSortiePolicies(targets);
             CloseCommand();
             Submitted?.Invoke(before, command, result.Events);
         }

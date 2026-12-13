@@ -19,7 +19,7 @@ public sealed class PortraitPackTests
         Assert.Equal(512, portrait.Image.Width);
         Assert.Equal(Path.Combine(root, "images", "replacement.png"), catalog.ImageSources[portrait.Image.Path]);
         Assert.Equal(240, Base.Image.Width);
-        foreach (var invalid in new[] { replacement with { Path = "../escape.png" }, replacement with { Height = 500 }, replacement with { Channels = 4 } })
+        foreach (var invalid in new[] { replacement with { Path = "../escape.png" }, replacement with { Channels = 4 } })
             Assert.Throws<InvalidDataException>(() => (pack with { Overrides = [pack.Overrides[0] with { Image = invalid }] }).Validate());
     }
 

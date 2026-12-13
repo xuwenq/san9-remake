@@ -52,7 +52,7 @@ internal static class ChainedPlot
         var ruler = world.Officers[definition.RulerId];
         var traveling = world.Simulation.Tasks.Where(t => t.Journey is not null).Select(t => t.OfficerId).ToHashSet();
         var relatives = world.Officers.Values.Where(p => p.Id != ruler.Id && p.Id != definition.SuccessorId && p.IsServing && p.OwnerId == forceId &&
-            ruler.BloodlineId is int family && p.BloodlineId == family &&
+            (ruler.BloodlineId is int family && p.BloodlineId == family || OfficerRelations.HasRelation(p, ruler)) &&
             !traveling.Contains(ruler.Id) && !traveling.Contains(p.Id) &&
             (ruler.UnitId is int unit ? p.UnitId == unit : ruler.SettlementId is int home && p.SettlementId == home))
             .OrderBy(p => p.Id).Select(p => p.Id).ToImmutableArray();
@@ -70,7 +70,8 @@ internal static class ChainedPlot
         foreach (var person in world.Officers.Values.Where(p => p.OwnerId == forceId).OrderBy(p => p.Id).ToArray())
         {
             int loyalty = definition.SupporterIds.Contains(person.Id) ? Math.Max(person.Loyalty, definition.SupporterMinimumLoyalty) :
-                ruler.BloodlineId is int family && person.BloodlineId == family || definition.OpponentIds.Contains(person.Id)
+                (ruler.BloodlineId is int family && person.BloodlineId == family ||
+                 OfficerRelations.HasRelation(person, ruler)) || definition.OpponentIds.Contains(person.Id)
                     ? Math.Min(person.Loyalty, definition.OpponentMaximumLoyalty)
                     : Math.Max(0, person.Loyalty - PersonnelRulebook.AffinityDistance(person, successor) / definition.AffinityDivisor);
             RecruitmentRules.SetLoyalty(world, person.Id, forceId, loyalty, "chained-plot", events);

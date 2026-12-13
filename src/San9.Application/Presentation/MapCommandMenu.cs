@@ -7,6 +7,9 @@ public enum MapCommandTone { Blue, Green, Brown }
 public sealed record MapCommandEntry(string Id, MapCommandTone Tone, IReadOnlyList<MapCommandEntry> Children)
 {
     public string? UnavailableReasonKey { get; init; }
+    public string? Label { get; init; }
+    public string? Hint { get; init; }
+    public string? IllustrationRole { get; init; }
     public bool Enabled => UnavailableReasonKey is null;
 }
 
@@ -14,6 +17,25 @@ public static class MapCommandMenu
 {
     private static MapCommandEntry Group(string id, MapCommandTone tone, params string[] children) =>
         new(id, tone, Array.AsReadOnly(children.Select(id => new MapCommandEntry(id, tone, [])).ToArray()));
+
+    public const string KinshipSworn = "kinship-sworn";
+    public const string KinshipMarriage = "kinship-marriage";
+    public const string KinshipChildren = "kinship-children";
+
+    public static bool IsKinshipEntryEnabled(StrategySnapshot view, string command) => command switch
+    {
+        KinshipSworn => view.World.Simulation.SwornBrotherhoodEnabled,
+        KinshipMarriage => view.World.Simulation.MarriageEnabled,
+        KinshipChildren => view.World.Simulation.VirtualChildrenEnabled,
+        _ => false
+    };
+
+    private static readonly IReadOnlyList<MapCommandEntry> KinshipEntries =
+    [
+        new(KinshipSworn, MapCommandTone.Green, []) { Label = "结义", Hint = "查看或缔结义兄弟关系。", IllustrationRole = "kinship-ui-event_oath" },
+        new(KinshipMarriage, MapCommandTone.Green, []) { Label = "婚姻", Hint = "查看配偶或安排婚礼。", IllustrationRole = "kinship-ui-event_wedding" },
+        new(KinshipChildren, MapCommandTone.Green, []) { Label = "子嗣", Hint = "查看子女与培养进度。", IllustrationRole = "kinship-ui-event_birth" }
+    ];
 
     private static readonly MapCommandEntry Facilities = Group("facilities", MapCommandTone.Blue,
         "patrol", "commerce", "cultivate", "repair",
@@ -58,10 +80,15 @@ public static class MapCommandMenu
                 : Facilities.Children.Where(c => c.Id is "repair" or "train").ToArray() };
         }
         var availability = new MapCommandAvailability(view);
-        return new[] { facilities }.Concat(Common).Select(group => group with {
-            Children = group.Children.Select(entry => entry with {
+        return new[] { facilities }.Concat(Common).Select(group =>
+        {
+            var children = group.Children.Select(entry => entry with
+            {
                 UnavailableReasonKey = availability.SettlementReasonKey(id, entry.Id)
-            }).ToArray()
+            });
+            if (place.Kind == SettlementKind.City && group.Id == "talent")
+                children = children.Concat(KinshipEntries.Where(entry => IsKinshipEntryEnabled(view, entry.Id)));
+            return group with { Children = children.ToArray() };
         }).ToArray();
     }
 

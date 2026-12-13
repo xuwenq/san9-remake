@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using San9.Application.Persistence;
 using San9.Core.Domain;
@@ -61,7 +61,7 @@ public sealed class SiegePersistenceTests
             .Sum(e => e.SoldierLoss + 20L * e.DurabilityLoss);
         Assert.Equal(2, Assert.Single(nextSiege).Key);
         Assert.Equal(newDamage, nextSiege[2].Score);
-        Assert.Contains(session.History, f => f.ForceId == 1 && f.Role == "city-attacked");
+        Assert.Contains(session.History, f => f.ForceId == 1 && f.Role == "city-stormed");
     }
 
     [Fact]

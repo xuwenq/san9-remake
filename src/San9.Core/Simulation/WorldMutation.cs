@@ -303,6 +303,24 @@ internal sealed partial class WorldMutation : IWorldQuery
         return result;
     }
 
+    /// <summary>Reads one named stream's state, deriving it from the run seed when it has never been used.</summary>
+    internal ulong RandomStreamState(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var existing = Simulation.RandomStreams.SingleOrDefault(s => s.Name == name);
+        return existing?.State ?? StableRandom.DeriveSeed(Simulation.RunSeed, name);
+    }
+
+    /// <summary>Writes one named stream's state without consuming a draw. Used when a rule owns its own RNG object.</summary>
+    internal void SetRandomStreamState(string name, ulong state)
+    {
+        EnsureOpen();
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        SetSimulation(Simulation with { RandomStreams = Simulation.RandomStreams
+            .Where(s => s.Name != name).Append(new(name, state))
+            .OrderBy(s => s.Name, StringComparer.Ordinal).ToImmutableArray() });
+    }
+
     internal void Replace(ForceState value)
     {
         var previous = AllForces[value.Id];
@@ -394,6 +412,22 @@ internal sealed partial class WorldMutation : IWorldQuery
         }
         if (sealChanged) RefreshForceTrust(previousSealOwner, ForceTrust.SealOwner(this, _economy));
     }
+    // A person content never defined, e.g. one promoted from the ranks. Callers own identity allocation, so a stale
+    // save can never resurrect a retired id; the world only rejects an identity it already holds.
+    internal void AddOfficer(OfficerState value)
+    {
+        EnsureOpen();
+        if (value.IsDormant || AllOfficers.ContainsKey(value.Id) || !value.IsValid())
+            throw new ArgumentException("Invalid new officer.");
+        value = value.WithLoyaltyDefault(DefaultLoyalty);
+        GovernanceConsistent = false;
+        AllOfficers = AllOfficers.Add(value.Id, value);
+        Officers = Officers.Add(value.Id, value);
+        InvalidateParticipationQueries();
+        LeadershipChanged(value.SettlementId, firstOfficer: value.Id);
+        if (value.OwnerId is int owner) RefreshForceTrust(owner);
+    }
+
     internal void AssignMilitaryOrder(int unitId, MilitaryOrder order, UnitPolicies policies, WorldPosition? waypoint)
     {
         ReplaceUnit(Units[unitId].WithMilitaryOrder(order, policies, waypoint) with { CommandedThisXun = true },
@@ -478,6 +512,41 @@ internal sealed partial class WorldMutation : IWorldQuery
         InvalidateParticipationQueries();
         RefreshForceTrust(force.Id);
         _engagements = null;
+    }
+
+    internal ImmutableHashSet<int> ReservedOfficerIds { get; set; } = [];
+
+    internal void AddTrainee(TraineeRecord record)
+    {
+        EnsureOpen();
+        if (Simulation.Trainees.Any(t => t.OfficerId == record.OfficerId || t.ForceId == record.ForceId))
+            throw new ArgumentException("A force holds at most one trainee and a person can only be promoted once.");
+        SetSimulation(Simulation with
+        {
+            Trainees = Simulation.Trainees.Add(record),
+            NextTraineeOfficerId = OfficerIdentityRanges.Contains(OfficerIdentityRanges.Trainee, record.OfficerId)
+                ? Math.Max(Simulation.NextTraineeOfficerId ?? 0, (long)record.OfficerId + 1)
+                : Simulation.NextTraineeOfficerId
+        });
+    }
+
+    internal void ReplaceTrainee(TraineeRecord record)
+    {
+        EnsureOpen();
+        for (int index = 0; index < Simulation.Trainees.Length; index++)
+            if (Simulation.Trainees[index].OfficerId == record.OfficerId)
+            {
+                SetSimulation(Simulation with { Trainees = Simulation.Trainees.SetItem(index, record) });
+                return;
+            }
+        throw new InvalidOperationException("Unknown trainee.");
+    }
+
+    internal void RemoveTrainee(int officerId)
+    {
+        EnsureOpen();
+        if (!Simulation.Trainees.Any(t => t.OfficerId == officerId)) throw new InvalidOperationException("Unknown trainee.");
+        SetSimulation(Simulation with { Trainees = Simulation.Trainees.RemoveAll(t => t.OfficerId == officerId) });
     }
 
     internal void AddCorps(CorpsState corps)

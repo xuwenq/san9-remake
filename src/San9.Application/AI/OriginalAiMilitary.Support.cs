@@ -134,7 +134,7 @@ internal sealed partial class OriginalAiMilitary
                 foreach (var source in Places.Where(s => !failedSources.Contains(s.Id) && s.ConfusionDaysRemaining == 0 && s.Soldiers >= 20000 && People(s.Id).Length >= 2 &&
                     (group == 0 ? group0.Contains(s.Id) : !group0.Contains(s.Id))))
                 {
-                    var people = Commanders(People(source.Id));
+                    var people = Commanders(ProtectRuler ? People(source.Id).Where(p => p.Id != Force.LeaderId) : People(source.Id));
                     var basic = Basic([people[0]]);
                     if (basic is null) continue;
                     var targets = World.Units.Where(u => DeploymentCandidate(u) && Opponent(u.OwnerId) &&
@@ -208,7 +208,9 @@ internal sealed partial class OriginalAiMilitary
                     long incoming = Pressure(candidate.Place.Id).Sum(u => (long)u.Soldiers);
                     long usable = candidate.Place.Soldiers - Math.Max(Fortified(candidate.Place) ? 10000 : 0, incoming);
                     if (usable <= 0) continue;
-                    var person = Commanders(People(candidate.Place.Id))[0];
+                    var person = Commanders(People(candidate.Place.Id))
+                        .FirstOrDefault(p => !ProtectRuler || p.Id != Force.LeaderId);
+                    if (person is null) continue;
                     uint cap = Fortified(candidate.Place) ? Math.Min(10000, Capacity(person)) : Capacity(person);
                     uint amount = (uint)Math.Min(usable, cap);
                     if (!TryPlan(Deployment(candidate.Place, [person], amount,
@@ -248,38 +250,123 @@ internal sealed partial class OriginalAiMilitary
             else if (u.ServicePlaceId == place.Id) amount += ((long)u.Soldiers + u.Wounded) / 2;
         return amount;
     }
+    private sealed record SupplySource(long Surplus, int Escorts, bool Front);
+
+    private Dictionary<int, SupplySource> FrontierSupply(SettlementState[] receivers, Dictionary<int, long> incoming,
+        Dictionary<int, long> remaining, Dictionary<int, long> urgent, bool gathering)
+    {
+        // An empty post cannot launch a sortie. Count marching enemies even if their home is now empty.
+        var staffed = World.Officers.Where(p => p.IsServing && !p.IsDormant && p.UnitId is null &&
+                p.SettlementId.HasValue)
+            .ToLookup(p => p.SettlementId!.Value);
+        var hostilePosts = World.Settlements.Where(s => !s.IsDestroyed && !s.IsDormant && s.Soldiers > 0 &&
+            Opponent(s.OwnerId) && staffed[s.Id].Any(p => p.OwnerId == s.OwnerId)).ToArray();
+        var marching = World.Units.Where(u => Active(u) && Opponent(u.OwnerId) &&
+                u.EffectiveOrder is { Kind: MilitaryOrderKind.AttackSettlement, SettlementId: not null })
+            .ToLookup(u => u.EffectiveOrder!.SettlementId!.Value);
+        var rearSurplus = new Dictionary<int, SupplySource>();
+        foreach (var place in receivers)
+        {
+            // Military connections may be one-way. An enemy approach also makes the city unsafe.
+            long localArmy = hostilePosts.Where(s => Near(place.Id, s.Id) || Near(s.Id, place.Id))
+                .Select(s => (long)s.Soldiers).DefaultIfEmpty().Max();
+            long attack = marching[place.Id].Sum(u => (long)u.Soldiers);
+            bool rally = place.Id == CampaignPlan?.RallyId;
+            long reserve = CampaignPlan?.Reserve(place.Id) ?? 5000L;
+            long committed = place.Soldiers + incoming.GetValueOrDefault(place.Id);
+            bool front = localArmy > 0;
+            if (attack == 0 && !rally && (!front || gathering))
+            {
+                // A quiet flank may help the main effort without immediately requesting the same troops back.
+                remaining[place.Id] = front ? Math.Clamp(reserve - committed, 0, remaining[place.Id]) : 0;
+                // Only a city with timely relief may send its last soldiers. Always leave a caretaker.
+                long surplus = place.Soldiers - (place.Kind == SettlementKind.City && !front ? reserve : Math.Max(5000L, reserve));
+                int keep = CampaignPlan?.ReliefBases.Contains(place.Id) == true ? 2 : 1;
+                int escorts = (CampaignPlan is null ? staffed[place.Id].Count(p => p.OwnerId == Owner)
+                    : People(place.Id).Length) - keep;
+                if (escorts > 0 && surplus > 0 && (CampaignPlan is not null || surplus >= 5000))
+                    rearSurplus[place.Id] = new(surplus, CampaignPlan is null ? 1 : escorts, front);
+                continue;
+            }
+            long goal = Math.Max(attack, Math.Clamp(localArmy, 20000L, 80000L));
+            if (CampaignPlan is { } plan)
+            {
+                goal = Math.Max(Math.Max(attack, reserve), rally ? plan.RallyGoal : goal);
+                if (attack > 0) urgent[place.Id] = Math.Max(attack, reserve) - committed;
+            }
+            remaining[place.Id] = Math.Clamp(goal - committed, 0, remaining[place.Id]);
+        }
+        return rearSurplus;
+    }
+
     private void Transport()
     {
         bool crossCorpsTransport = OriginalAiActionPermissions.CorpsOptions(World, engine.Companion, Owner).CrossCorpsTransport;
-        bool Front(SettlementState s) => Related(s.Id).Any(p => p.OwnerId != Owner && p.OwnerId is int id &&
-            !World.Forces.Single(f => f.Id == id).IsBarbarian);
-        var geography = Geography;
         var receivers = World.Settlements.Where(s => s.OwnerId == Owner && !s.IsDormant && !s.IsDestroyed &&
             s.Durability > 0 && s.CanHostPersons && s.Facility?.BuilderUnitId is null).ToArray();
-        var budgets = receivers.ToDictionary(s => s.Id, TransportBudget);
         var incoming = World.Units.Where(u => u.OwnerId == Owner && FieldUnit(u) && u.EffectiveOrder is
                 { Kind: MilitaryOrderKind.Transport or MilitaryOrderKind.Return, SettlementId: not null })
             .GroupBy(u => u.EffectiveOrder!.SettlementId!.Value)
             .ToDictionary(g => g.Key, g => g.Sum(u => (long)u.Soldiers + u.Wounded));
-        var capacity = receivers.ToDictionary(s => s.Id,
+        var remaining = receivers.ToDictionary(s => s.Id,
             s => Math.Max(0, (long)s.SoldierCapacity - s.Soldiers - s.Wounded - incoming.GetValueOrDefault(s.Id)));
-        var sources = WorkSources.Where(s => budgets[s.Id] > 0 && (!Front(s) || !geography.Priority(s.Id, Owner)) && s.Morale >= 70 &&
-            People(s.Id).Length > 0 && (s.Kind != SettlementKind.City || budgets[s.Id] >= 10000))
-            .OrderByDescending(s => budgets[s.Id]).Select(s => s.Id).ToArray();
-        var targets = receivers.Where(s => (crossCorpsTransport || Direct(s)) &&
-            capacity[s.Id] > 0 && budgets[s.Id] > 0 && Front(s) && geography.Priority(s.Id, Owner) &&
-            (s.Kind == SettlementKind.City || World.Officers.Any(p => p.SettlementId == s.Id && p.IsServing)))
-            .OrderBy(s => budgets[s.Id]).Select(s => s.Id).ToList();
-        foreach (int home in sources)
+        Dictionary<int, long> urgent = [];
+        Dictionary<int, SupplySource>? rearSurplus = null;
+        int Priority(int id) => urgent.GetValueOrDefault(id) > 0 ? 0 :
+            rearSurplus is not null && id == CampaignPlan?.RallyId ? 1 : 2;
+        int[] sources;
+        List<int> targets;
+        if (Campaign.Supply)
+        {
+            bool gathering = CampaignPlan is { RallyId: int rallyId } campaign && receivers.Any(s =>
+                s.Id == rallyId && (crossCorpsTransport || Direct(s)) && remaining[rallyId] > 0 &&
+                s.Soldiers + incoming.GetValueOrDefault(rallyId) < campaign.RallyGoal);
+            rearSurplus = FrontierSupply(receivers, incoming, remaining, urgent, gathering);
+            sources = WorkSources.Where(s => rearSurplus.ContainsKey(s.Id) && s.Morale >= 70)
+                .OrderByDescending(s => rearSurplus[s.Id].Surplus).Select(s => s.Id).ToArray();
+            targets = receivers.Where(s => (crossCorpsTransport || Direct(s)) && remaining[s.Id] > 0)
+                .OrderByDescending(s => remaining[s.Id]).Select(s => s.Id).ToList();
+        }
+        else
+        {
+            bool Front(SettlementState s) => Related(s.Id).Any(p => p.OwnerId != Owner && p.OwnerId is int id &&
+                !World.Forces.Single(f => f.Id == id).IsBarbarian);
+            var geography = Geography;
+            var budgets = receivers.ToDictionary(s => s.Id, TransportBudget);
+            sources = WorkSources.Where(s => budgets[s.Id] > 0 && (!Front(s) || !geography.Priority(s.Id, Owner)) && s.Morale >= 70 &&
+                People(s.Id).Length > 0 && (s.Kind != SettlementKind.City || budgets[s.Id] >= 10000))
+                .OrderByDescending(s => budgets[s.Id]).Select(s => s.Id).ToArray();
+            targets = receivers.Where(s => (crossCorpsTransport || Direct(s)) &&
+                remaining[s.Id] > 0 && budgets[s.Id] > 0 && Front(s) && geography.Priority(s.Id, Owner) &&
+                (s.Kind == SettlementKind.City || World.Officers.Any(p => p.SettlementId == s.Id && p.IsServing)))
+                .OrderBy(s => budgets[s.Id]).Select(s => s.Id).ToList();
+        }
+        var dispatch = new Queue<int>(sources);
+        while (dispatch.TryDequeue(out int home))
         {
             if (!More || targets.Count == 0) break;
             var source = WorkSources.FirstOrDefault(s => s.Id == home);
             if (source is null) continue;
-            var person = People(home).OrderBy(p => (long)Ability(p).War + Ability(p).Intelligence + Ability(p).Politics + Ability(p).Leadership).FirstOrDefault();
+            var person = People(home).Where(p => rearSurplus is null || p.Id != Force.LeaderId)
+                .OrderBy(p => (long)Ability(p).War + Ability(p).Intelligence + Ability(p).Politics + Ability(p).Leadership)
+                .FirstOrDefault();
             if (person is null) continue;
-            foreach (int destination in targets.OrderBy(id => Near(home, id) ? 0 : 1).ToArray())
+            uint available = rearSurplus is not null && CampaignPlan is not null
+                ? source.Soldiers : Math.Min(10000u, source.Soldiers);
+            if (rearSurplus is null) available = Math.Min(available, Capacity(person));
+            else
             {
-                uint soldiers = (uint)Math.Min(capacity[destination], Math.Min(10000, Math.Min(source.Soldiers, Capacity(person))));
+                if (rules.TransportFormations is not { } formations) continue;
+                available = (uint)Math.Min(available, rearSurplus[home].Surplus);
+                available = Math.Min(available, CommanderCapacity.Read(Force, person, Governance));
+                available = Math.Min(available, rules.Formations[formations.LandFormationId].SoldierCapacity);
+                if (formations.NavalFormationId is int naval)
+                    available = Math.Min(available, rules.Formations[naval].SoldierCapacity);
+            }
+            foreach (int destination in targets.OrderBy(Priority).ThenBy(id => Near(home, id) ? 0 : 1).ToArray())
+            {
+                if (rearSurplus is not null && rearSurplus[home].Front && Priority(destination) == 2) continue;
+                uint soldiers = (uint)Math.Min(remaining[destination], available);
                 if (soldiers == 0) continue;
                 bool fallback = source.Kind != SettlementKind.City && soldiers == source.Soldiers;
                 var transit = fallback ? Basic([person], true) : rules.TransportFormations is { } transport
@@ -294,8 +381,28 @@ internal sealed partial class OriginalAiMilitary
                 {
                     command = Command((id, owner, sequence) => new TransportUnitCommand(id, owner, sequence, home, [person.Id], soldiers, destination));
                 }
-                targets.Remove(destination);
-                Send(command); break;
+                bool sent = Send(command);
+                if (rearSurplus is null)
+                    targets.Remove(destination);
+                else
+                {
+                    if (sent)
+                    {
+                        remaining[destination] -= soldiers;
+                        if (urgent.ContainsKey(destination)) urgent[destination] -= soldiers;
+                        var sourceBudget = rearSurplus[home];
+                        if (sourceBudget.Escorts > 1 && sourceBudget.Surplus > soldiers)
+                        {
+                            rearSurplus[home] = new(sourceBudget.Surplus - soldiers, sourceBudget.Escorts - 1, sourceBudget.Front);
+                            // Give every other rear city a turn before seeking another escort here.
+                            dispatch.Enqueue(home);
+                        }
+                    }
+                    if (remaining[destination] == 0) targets.Remove(destination);
+                    if (TraceForce is not null)
+                        Trace($"supply home={home} target={destination} soldiers={soldiers} sent={sent} remaining={remaining[destination]}");
+                }
+                break;
             }
         }
     }

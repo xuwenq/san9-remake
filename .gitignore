@@ -75,3 +75,14 @@ Desktop.ini
 
 # Locally supplied UI font
 /src/San9.Client.Godot/assets/LXGWWenKaiMonoGBLite-Medium.ttf
+
+# Local third-party packages, source drops and scratch (not part of our source)
+/小兵版V3.0源码/
+/小兵版V3.0源码.zip
+/小兵版V3.0整合包/
+/小兵版V3.0整合包.zip
+/小兵版V2源码/
+/docs/血色-人物-*
+/docs/曲海金史-人物*
+/_handoff/
+/nul

@@ -50,7 +50,7 @@ public sealed partial class OriginalAiMilitaryTests
         internal OriginalAiState State { get; }
         internal List<GameCommand> Commands { get; } = [];
         internal Harness(ScenarioInitialState content, Func<WorldSnapshot, WorldSnapshot>? change = null, Func<int, int>? draw = null, bool reject = false,
-            Func<GameCommand, bool>? rejectCommand = null, bool automaticContext = false)
+            Func<GameCommand, bool>? rejectCommand = null, bool automaticContext = false, bool enhanced = false)
         {
             var definition = new ScenarioSessionDefinition(content);
             var world = definition.CreateWorld(190).CreateSnapshot();
@@ -72,7 +72,7 @@ public sealed partial class OriginalAiMilitaryTests
                 var result = prepared is null ? Engine.Execute(context, command) : Engine.Execute(context, (DeployUnitCommand)command, prepared);
                 Assert.True(result.Submission.Accepted, $"{command}: {result.Submission.Rejection}");
                 return true;
-            });
+            }, demandCapped: enhanced, influenceWeighted: enhanced);
             State = OriginalAiState.Create(content) with { Corps = [new(1, OriginalAiMode.TargetForce, 2, null)] };
         }
         internal OriginalAiWorkReport Run(OriginalAiWork work, int limit = 20, OriginalAiGroup group = OriginalAiGroup.Unassigned)

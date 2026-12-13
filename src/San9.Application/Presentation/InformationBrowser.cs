@@ -1,6 +1,6 @@
-namespace San9.Application.Presentation;
+﻿namespace San9.Application.Presentation;
 
-public enum InformationCategory { Ranks, Forces, Corps, Cities, Regions, Units, Officers, Treasures, Records, Chronicle, Offices, Tactics, Formations, Ships }
+public enum InformationCategory { Ranks, Forces, Corps, Cities, Regions, Units, Officers, Treasures, Records, Chronicle, Offices, Tactics, Formations, Ships, Merit }
 public readonly record struct InformationKey(InformationCategory Category, int Id);
 public sealed record InformationRow(InformationKey Key, CatalogCell[] Cells, int? SettlementId = null);
 public sealed record InformationTable(string Title, string[] Pages, string[] Columns, InformationRow[] Rows);

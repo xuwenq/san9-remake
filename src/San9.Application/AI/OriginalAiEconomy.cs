@@ -57,7 +57,7 @@ internal static class OriginalAiEconomy
 
     internal static OriginalAiWorkReport Trade(int corpsId, int attempts, Func<OriginalDomesticInputs> capture,
         Func<WorldSnapshot> snapshot, Func<int, ImmutableArray<int>, FoodTradeDirection, FoodTradeQuote> quote,
-        Func<int, ImmutableArray<int>, OriginalFoodTradePlan, bool> submit)
+        Func<int, ImmutableArray<int>, OriginalFoodTradePlan, bool> submit, bool mobilize = false)
     {
         var initial = capture();
         var world = snapshot();
@@ -73,13 +73,30 @@ internal static class OriginalAiEconomy
             var current = capture();
             var site = current.Sites.FirstOrDefault(s => s.Settlement.Id == id);
             if (site is null) { empty++; continue; }
-            var people = site.Settlement.OfficerIds.Where(p => current.Abilities[p].Politics >= 35)
+            var people = mobilize ? EnhancedMobilization.Traders(site, current) :
+                site.Settlement.OfficerIds.Where(p => current.Abilities[p].Politics >= 35)
                 .OrderByDescending(p => OriginalDomesticWork.Adjusted(current.Abilities[p], DomesticActivity.Commerce)).Take(5).ToImmutableArray();
             if (people.IsEmpty) { empty++; continue; }
             var buy = quote(id, people, FoodTradeDirection.Buy);
             var sell = quote(id, people, FoodTradeDirection.Sell);
-            var plan = TradeAmount(current, snapshot().Simulation.FoodExchangeRate,
-                buy.Available ? buy.MaximumFoodAmount : 0, sell.Available ? sell.MaximumFoodAmount : 0);
+            uint buyLimit = buy.Available ? buy.MaximumFoodAmount : 0;
+            uint sellLimit = sell.Available ? sell.MaximumFoodAmount : 0;
+            int rate = snapshot().Simulation.FoodExchangeRate;
+            var plan = mobilize ? EnhancedMobilization.Trade(current, rate, buyLimit, sellLimit, snapshot())
+                : TradeAmount(current, rate, buyLimit, sellLimit);
+            if (mobilize && plan is not null)
+            {
+                // The full quote fixes the desired quantity. Spare officers whose participation
+                // would not increase the actual trade.
+                for (int count = 1; count < people.Length; count++)
+                {
+                    var crew = people.Slice(0, count);
+                    var offer = quote(id, crew, plan.Direction);
+                    if (!offer.Available || offer.MaximumFoodAmount < plan.FoodAmount) continue;
+                    people = crew;
+                    break;
+                }
+            }
             if (plan is null) empty++;
             else if (submit(id, people, plan)) submitted++;
             else rejected++;

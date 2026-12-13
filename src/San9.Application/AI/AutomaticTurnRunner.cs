@@ -12,10 +12,14 @@ internal static class AutomaticTurnRunner
         if (engine.Boundary != SimulationBoundary.Stable || engine.ActiveControl is not { } seat ||
             seat.ControllerId != context.ControllerId)
             throw new InvalidOperationException("Not the active stable controller.");
-        ai = OriginalAiTurnRunner.Run(engine, definition, seat, ai, events, reports, terrainRoutes);
+        // Dispatch seam: an automatic seat marked Enhanced runs the second AI implementation, which currently falls back
+        // to the original runner for every work item. Player seats always take the original path.
+        ai = seat.Kind == ControllerKind.Automatic && seat.AiKind == AiKind.Enhanced
+            ? EnhancedAiTurnRunner.Run(engine, definition, seat, ai, events, reports, terrainRoutes)
+            : OriginalAiTurnRunner.Run(engine, definition, seat, ai, events, reports, terrainRoutes);
         if (engine.Boundary == SimulationBoundary.Stable)
             events.AddRange(engine.EndControl(context));
-        AutomaticResponseRunner.Run(engine, events);
+        AutomaticResponseRunner.Run(engine, events, definition.Rules.MilitaryCities);
         return ai;
     }
 

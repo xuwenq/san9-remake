@@ -1,5 +1,6 @@
 using San9.Content.Text;
 using San9.Core.Domain;
+using San9.Core.Simulation;
 
 namespace San9.Application.Presentation;
 
@@ -87,12 +88,20 @@ public static class ForceCapabilityCatalog
                 if (pageIndex == 1)
                 {
                     if (category == InformationCategory.Formations)
-                        return Row(f.Id, f.Name, FormationEffect(rule));
+                        return Row(f.Id, f.Name, FormationEffect(rule, military, session.Companion));
                     var tactics = military.AutomaticTacticIds(rule, session.Companion);
                     return Row(f.Id, f.Name, tactics.Length == 0 ? "" :
                         "可发动兵法" + string.Concat(tactics.Select(id => $"「{Tactic(id)}」")) + "。");
                 }
-                if (pageIndex == 2) return Row(f.Id, f.Name, f.Description);
+                if (pageIndex == 2)
+                {
+                    var description = f.Description;
+                    if (category == InformationCategory.Formations && session.Companion.RedistributeFormationTacticBonuses &&
+                        (CompanionBattleRules.LinkMultiplier(session.Companion, rule, military) != (rule.Tactics?.LinkMultiplier ?? 2) ||
+                         CompanionBattleRules.SnipingBonus(session.Companion, rule, military) != rule.SnipingChanceBonus))
+                        description = FormationEffect(rule, military, session.Companion);
+                    return Row(f.Id, f.Name, description);
+                }
                 return Row(f.Id, f.Name, rule.Combat?.AgainstUnits ?? 0, rule.Combat?.AgainstGarrison ?? 0,
                     rule.Combat?.AgainstWalls ?? 0, rule.Combat?.Defense ?? 0,
                     new CatalogCell(((decimal)rule.MovementBudget / MapCoordinates.UnitsPerCell).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), rule.MovementBudget),
@@ -103,16 +112,16 @@ public static class ForceCapabilityCatalog
         var page = pages[pageIndex];
         return new(InformationQuery.MenuTitle(category)[1..] + "一览", pages.Select(p => p.Title).ToArray(), page.Columns.Select(c => c.Title).ToArray(), rows.ToArray());
     }
-    private static string FormationEffect(FormationRule rule)
+    private static string FormationEffect(FormationRule rule, MilitaryRulebook military, CompanionSettings settings)
     {
         string[] categories = ["步兵", "骑兵", "弓骑", "弩兵", "水军", "攻城", "智略", "谋略", "策略"];
         List<string> effects = [];
         if (rule.Tactics is { FavoredCategories.Length: > 0 } tactics)
             effects.Add("易于发动" + string.Join("、", tactics.FavoredCategories.Select(c => categories[c])) + "系兵法");
         if (rule.DoublesCapture) effects.Add("较易俘获敌方武将");
-        if (rule.Tactics is { LinkMultiplier: > 2 }) effects.Add("较易发动兵法连锁");
+        if (CompanionBattleRules.LinkMultiplier(settings, rule, military) > 2) effects.Add("较易发动兵法连锁");
         if (rule.DoublesDuelChance) effects.Add("较易发动单挑");
-        if (rule.SnipingChanceBonus > 0) effects.Add("较易发动狙击");
+        if (CompanionBattleRules.SnipingBonus(settings, rule, military) > 0) effects.Add("较易发动狙击");
         if (rule.ImmuneToDisorder) effects.Add("不会陷入混乱");
         else if (rule.HalvesHostileStrategyChance || rule.ConfusionResistanceChance > 0)
             effects.Add("状态不易异常");

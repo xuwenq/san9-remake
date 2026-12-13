@@ -15,7 +15,8 @@ public partial class AsyncPortrait : TextureRect
     public bool IsResourceReady => _scope?.IsReady ?? true;
     private Exception? _error;
     public string? Role { get => _role; set { if (_role == value) return; _role = value; if (IsInsideTree()) Bind(); } }
-    public override void _Ready() { ExpandMode = ExpandModeEnum.IgnoreSize; StretchMode = StretchModeEnum.KeepAspectCentered; Bind(); }
+    public StretchModeEnum Stretch { get; init; } = StretchModeEnum.KeepAspectCentered;
+    public override void _Ready() { ExpandMode = ExpandModeEnum.IgnoreSize; StretchMode = Stretch; Bind(); }
     private void Bind()
     {
         Texture = null;

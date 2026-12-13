@@ -28,14 +28,18 @@ public sealed class StrategyEntrancePublication
         var contextIdentity = (view.PlayerForceId, session.StrategicContext.Clock);
         List<CommandMessage> messages = [];
         bool introduce = introduceNewGame && view.PlayerForceId is int force && !introducedForces.Contains(force);
+        bool suppressOrderPrompt = session.ConsumeSuppressNextStrategyOrderPrompt();
         if (content.Progress is { } progress)
         {
             if (introduce) messages.AddRange(NewGameIntroduction.Produce(view, context, texts, progress));
-            messages.AddRange(StrategyEntryPresentation.Produce(view, context, texts, progress));
+            if (!suppressOrderPrompt)
+                messages.AddRange(StrategyEntryPresentation.Produce(view, context, texts, progress));
             if (session.StrategicContext.Clock is not null && contextPresented != contextIdentity)
                 messages.AddRange(StrategicContext.Produce(session.StrategicContext, view, context, texts, progress));
         }
-        var initial = entrancePresented is null
+        messages.AddRange(StrategicContext.CaptureReports(session.StrategicContext, view, texts));
+        messages.AddRange(StrategicContext.DefectionReports(session.StrategicContext, view, texts));
+        messages.AddRange(StrategicContext.DepartureReports(session.StrategicContext, view, texts));        var initial = entrancePresented is null
             ? ExecutionPublication.Read(session.InitialView, view, session.Messages(texts, session.InitialView.World),
                 texts, content, session.InitialEvents, executionMap: false)
             : new ExecutionOutput([], []);

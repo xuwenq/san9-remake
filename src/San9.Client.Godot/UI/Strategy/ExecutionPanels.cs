@@ -24,6 +24,7 @@ public partial class ExecutionPanels : Control
     private long _revision = -1;
     private bool _expanded;
     private bool _covered;
+    private bool _showCommands = true;
     private int _offset = Travel;
     private double _elapsed;
     public bool Expanded => _expanded;
@@ -136,8 +137,14 @@ public partial class ExecutionPanels : Control
         }
     }
 
-    public void Advance(bool expanded, double delta, bool covered = false)
+    public void Advance(bool expanded, double delta, bool covered = false, bool showCommands = true)
     {
+        if (_showCommands != showCommands)
+        {
+            _showCommands = showCommands;
+            _commandsMotion.Visible = showCommands;
+            QueueRedraw();
+        }
         _covered = covered;
         Visible = _offset < Travel && !_covered;
         if (_expanded != expanded)
@@ -171,7 +178,7 @@ public partial class ExecutionPanels : Control
     {
         if (!IsVisibleInTree()) yield break;
         if (ReportsVisible) yield return new(Records.Position + RecordsOffset, Records.Size);
-        yield return new(Commands.Position + CommandsOffset, Commands.Size);
+        if (_showCommands) yield return new(Commands.Position + CommandsOffset, Commands.Size);
     }
 
     public bool Covers(Vector2 point) => OccupiedAreas().Any(rect => rect.HasPoint(point));
@@ -179,7 +186,7 @@ public partial class ExecutionPanels : Control
     public override void _Draw()
     {
         if (ReportsVisible) DrawTexture(Textures.Get("turn-record-panel", this), Records.Position + RecordsOffset);
-        DrawTexture(Textures.Get("turn-command-panel", this), Commands.Position + CommandsOffset);
+        if (_showCommands) DrawTexture(Textures.Get("turn-command-panel", this), Commands.Position + CommandsOffset);
     }
 
     public override void _ExitTree() => _text.Dispose();

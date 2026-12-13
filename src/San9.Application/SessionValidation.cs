@@ -14,6 +14,10 @@ internal static class SessionValidation
         var addedPeople = snapshot.Definitions.OfficerIds.ToHashSet();
         var addedForces = snapshot.Definitions.Forces.Select(f => f.Id).ToHashSet();
         var initialPeople = definition.Content.Officers.Select(p => p.State.Id).Union(addedPeople).ToHashSet();
+        // A promotion candidate lives in the session definitions before he is converted into a world officer. A record
+        // that has just been marked Completed may therefore legitimately have no world officer yet; excluding only
+        // records that still exist keeps the identity check strict for every ordinary officer.
+        var pendingTraineePeople = snapshot.World.Simulation.Trainees.Select(t => t.OfficerId).ToHashSet();
         var initialForces = definition.Content.Forces.Select(f => f.Id).Union(addedForces).ToHashSet();
         if (!snapshot.World.Simulation.CanPersist)
             throw new ArgumentException("Session is not at a save boundary.");
@@ -56,7 +60,13 @@ internal static class SessionValidation
             snapshot.World.Settlements.Any(s => !content.Settlements.Any(initial => initial.Id == s.Id) &&
                 (s.Facility is null || !content.UnbuiltPlaces.Any(region => region.Id == s.Id))))
             throw new ArgumentException("Unknown or missing settlement identity.");
-        Same(initialPeople, snapshot.World.Officers.Select(o => o.Id));
+        // Named children have display identities before coming of age. Like trainees still in training,
+        // they belong to the session's definitions and do not enter the world roster until admission.
+        var childrenAwaitingAdmission = snapshot.World.Simulation.VirtualChildren
+            .Where(child => child.Named && !child.IsAdult && addedPeople.Contains(child.Id))
+            .Select(child => child.Id).ToHashSet();
+        Same(initialPeople.Where(id => !pendingTraineePeople.Contains(id) && !childrenAwaitingAdmission.Contains(id)),
+            snapshot.World.Officers.Select(o => o.Id));
         // Field units are created and absorbed at runtime; identities are allocated by the world.
         if (snapshot.World.Units.Any(u => u.ServicePlaceId is int home &&
             !content.Settlements.Any(s => s.Id == home) && !content.UnbuiltPlaces.Any(p => p.Id == home)))

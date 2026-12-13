@@ -54,6 +54,7 @@ public sealed class ForceActivationSearchTests
         foreach (var person in before.Officers.Where(p => p.IsDormant))
             Assert.Equal(CanonicalJson.Text(person with { IsDormant = false }), CanonicalJson.Text(m.Officers[person.Id]));
         Assert.Equal(new[] { 1, 2, 3 }, m.Simulation.Controls.Select(c => c.ForceId));
+        Assert.Equal(AiKind.Original, m.Simulation.Controls.Single(c => c.ForceId == 2).AiKind);
         Assert.Equal(3, m.Simulation.Controls[m.Simulation.ActiveControl].ForceId);
         Assert.Empty(m.Simulation.RandomStreams);
         Assert.Equal(count, Assert.Single(events.OfType<ForceActivatedBySearchEvent>()).OfficerIds.Length);

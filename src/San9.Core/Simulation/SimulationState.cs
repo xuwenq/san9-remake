@@ -5,9 +5,20 @@ namespace San9.Core.Simulation;
 
 public enum SimulationBoundary { New, Stable, Terminal, AwaitingDecision, Advancing }
 public enum ControllerKind { Player, Automatic }
-public sealed record ControlSeat(string ControllerId, int ForceId, ControllerKind Kind);
+/// <summary>Which AI implementation drives an automatic seat. Never part of any random derivation key.</summary>
+public enum AiKind { Original = 0, Enhanced = 1 }
+/// <summary>
+/// One control seat. The AI kind is orthogonal to the controller kind: player seats ignore it and it survives every
+/// control transfer. It is a required save field, so the save format version moves with it; seats that do not opt in
+/// keep the original AI.
+/// </summary>
+public sealed record ControlSeat(string ControllerId, int ForceId, ControllerKind Kind)
+{
+    [JsonRequired] public AiKind AiKind { get; init; } = AiKind.Original;
+}
 public readonly record struct CommandContext(string ControllerId);
 public sealed record RandomStreamState(string Name, ulong State);
+public readonly record struct TraineeTriggerFact(int ForceId, int Code, int? OfficerId);
 public enum TaskResolutionPhase { DailyCommands, XunBoundary }
 
 public sealed record DailyTaskDecision(
@@ -120,5 +131,46 @@ public sealed record SimulationState(GameClock Started, ulong InitialSeed)
     [JsonRequired] public long NextTaskIdentity { get; init; }
     [JsonRequired] public long NextUnitId { get; init; }
     public ImmutableArray<PersistentTask> Tasks { get; init; } = [];
+    /// <summary>Promotion (talent development) records. Absent from saves written before the feature, so optional with a default.</summary>
+    public ImmutableArray<San9.Core.Domain.TraineeRecord> Trainees { get; init; } = [];
+    /// <summary>
+    /// Officers produced by promotion. The activation formula discounts a force by how many graduates still serve it;
+    /// the original read that number from its fixed 800..849 slot table, which this remake does not reproduce.
+    /// Kept as ids rather than a counter so a graduate who dies or defects stops counting without extra bookkeeping.
+    /// Absent from saves written before the feature.
+    /// </summary>
+    public ImmutableHashSet<int> PromotedOfficers { get; init; } = ImmutableHashSet<int>.Empty;
+    /// <summary>结义 / 婚姻 / 虚拟子嗣的世界规则开关。旧档缺字段按全开读入。</summary>
+    public bool SwornBrotherhoodEnabled { get; init; } = true;
+    public bool MarriageEnabled { get; init; } = true;
+    public bool VirtualChildrenEnabled { get; init; } = true;
+    /// <summary>小兵培养开关。旧档缺字段按开读入。</summary>
+    public bool TraineePromotionEnabled { get; init; } = true;
+    [JsonIgnore] public bool EnhancedPregnancyChance { get; init; }
+    [JsonInclude, JsonPropertyName("enhancedPregnancyChance"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal bool? SavedEnhancedPregnancyChance
+    {
+        get => EnhancedPregnancyChance;
+        init => EnhancedPregnancyChance = value ?? false;
+    }
+    public KinshipAdultPreset AdultPreset { get; init; } = KinshipAdultPreset.OneXun;
+    public ImmutableArray<PregnancyRecord> Pregnancies { get; init; } = [];
+    public ImmutableArray<VirtualChildRecord> VirtualChildren { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<TraineeTriggerFact>? DeferredTraineeFacts { get; init; }
+    [JsonIgnore] public int? PregnancyChanceDebugPermille { get; init; }
+    [JsonIgnore] public TrainingEventDebug? ChildTrainingDebug { get; init; }
+    [JsonIgnore] public TrainingEventDebug? TraineeTrainingDebug { get; init; }
+    public ImmutableArray<KinshipForceState> KinshipForces { get; init; } = [];
+    public ImmutableArray<KinshipBan> KinshipBans { get; init; } = [];
+    /// <summary>子嗣号段内的下一个候选号。旧档超出号段的共享计数不会继承。</summary>
+    public long NextKinshipOfficerId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? NextTraineeOfficerId { get; init; }
+    /// <summary>怀孕记录的独立编号；与武将 id 分开，避免占用未来人物槽位。</summary>
+    public int NextKinshipRecordId { get; init; } = 1;
+    /// <summary>最后一个已处理亲属系统的旬序号；用于同日多次 AdvanceDay 的幂等。</summary>
+    public int LastKinshipXun { get; init; } = -1;
+
     public ImmutableArray<RandomStreamState> RandomStreams { get; init; } = [];
 }

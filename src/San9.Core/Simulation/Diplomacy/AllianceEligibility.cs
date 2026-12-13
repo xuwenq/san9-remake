@@ -40,7 +40,8 @@ internal static class AllianceEligibility
             {
                 if (member.Id == target.Id || MilitaryDiplomacy.Relation(world, target.Id, member.Id) >= 60) return false;
                 if (target.LeaderId is int first && member.LeaderId is int second &&
-                    (world.Officers[first].ParentId == second || world.Officers[second].ParentId == first)) return false;
+                    (world.Officers[first].ParentId == second || world.Officers[second].ParentId == first ||
+                     OfficerRelations.HasRelation(world.Officers[first], world.Officers[second]))) return false;
                 return neighbors.Contains((target.Id, member.Id)) || provinces.Any(p => p.Owner == target.Id && provinces.Contains((member.Id, p.Province)));
             }
             var members = forces.Where(Eligible).Select(f => f.Id).ToImmutableArray();

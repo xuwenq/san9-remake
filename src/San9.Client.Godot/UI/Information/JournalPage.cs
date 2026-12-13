@@ -46,6 +46,23 @@ public abstract partial class JournalPage : FixedPage, IInformationPage
         _scroll.UpdateArrows();
     }
 
+    // A journal is read for its latest lines, so a freshly opened page starts at the bottom instead of the
+    // oldest entry. Later refreshes keep whatever position the reader scrolled to.
+    protected void ScrollToLatest()
+    {
+        if (_positioned) return;
+        _positioned = true;
+        Scroll(RowCount);
+    }
+
+    // Read-only view of the scroll position, for the information smoke checks.
+    public (int Position, int Count) JournalScroll => (Offset, RowCount);
+
+    private bool _positioned;
+
+    /// <summary>Replaces the footer hint for one moment, so an action can report its outcome.</summary>
+    protected void Say(string text) => _message.SetMessage(text);
+
     protected Label LabelAt(string value, Vector2 at, Vector2 size, int fontSize = 16, Control? parent = null)
     {
         var label = new Label { Text = value, Position = at, Size = size, ClipText = true, MouseFilter = MouseFilterEnum.Ignore };

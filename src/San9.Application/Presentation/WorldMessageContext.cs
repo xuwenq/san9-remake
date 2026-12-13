@@ -150,7 +150,15 @@ public sealed class WorldMessageContext
         Count(1);
         if (name.StartsWith("person.", StringComparison.Ordinal))
         {
-            var p = Person();
+            int personId = Id(0, MessageEntityKind.Person);
+            // 会话自建人物（小兵人才在训练期、已离场的子嗣）只有显示定义、没有世界状态：名字仍然查得到，
+            // 其余需要世界状态的属性照旧抛错，让调用方自行降级。
+            if (!_people.TryGetValue(personId, out var p))
+            {
+                if (name == "person.name") return Text(PersonName(personId));
+                if (name == "person.courtesy-name") return Text(ResolveOptional(_source.Officer(personId).CourtesyNameKey));
+                throw new InvalidDataException($"Person {personId} has no world state.");
+            }
             return name switch
             {
                 "person.name" => Text(PersonName(p.Id)),
@@ -274,7 +282,7 @@ public sealed class WorldMessageContext
     {
         bool exists = entity.Kind switch
         {
-            MessageEntityKind.Person => _people.ContainsKey(entity.Id), MessageEntityKind.Force => _forces.ContainsKey(entity.Id),
+            MessageEntityKind.Person => _people.ContainsKey(entity.Id) || _source.HasOfficer(entity.Id), MessageEntityKind.Force => _forces.ContainsKey(entity.Id),
             MessageEntityKind.Settlement => _places.ContainsKey(entity.Id), MessageEntityKind.Unit => _units.ContainsKey(entity.Id) || _capturedUnits.ContainsKey(entity.Id),
             MessageEntityKind.Treasure => _definition.Information.Treasures.Any(t => t.Id == entity.Id),
             MessageEntityKind.Office => _definition.Information.Offices.Any(o => o.Id == entity.Id),

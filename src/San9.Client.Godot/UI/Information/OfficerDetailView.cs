@@ -115,42 +115,54 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
         _body = new Control { MouseFilter = MouseFilterEnum.Ignore }; AddChild(_body);
         Label("武将情报",new(108,50,112,28),24,HorizontalAlignment.Center);
         Label(_data.Name,new(232,50,196,28),24,HorizontalAlignment.Center);
-        var portrait = new AsyncPortrait { Service = Service, Role = _data.PortraitRole, IsDeceased = () => _data.IsDeceased, Position = new(94,118), Size = new(240,240), MouseFilter = MouseFilterEnum.Ignore };
+        var portrait = new AsyncPortrait { Service = Service, Role = _data.PortraitRole, IsDeceased = () => _data.IsDeceased, Position = new(82,102), Size = new(273,408), Stretch = TextureRect.StretchModeEnum.KeepAspectCovered, MouseFilter = MouseFilterEnum.Ignore };
         _body.AddChild(portrait);
+        _body.AddChild(new PortraitCornerOverlay { Textures = Textures, MouseFilter = MouseFilterEnum.Ignore });
         _body.AddChild(new OfficerAbilityRadar { Abilities = _data.RadarAbilities, Textures = Textures,
-            Layout = OfficerAbilityRadarLayout.Detail, Position = new(431,156) });
+            Layout = OfficerAbilityRadarLayout.Detail, Position = new(458,143) });
         string[] names = ["统率","武力","智力","政治"];
         for (int i = 0; i < 4; i++)
         {
-            Label(names[i],new(660,120+i*32,48,24),16,HorizontalAlignment.Center);
-            Label(_data.AbilityValues[i],new(714,120+i*32,72,24),16,HorizontalAlignment.Center);
+            Label(names[i],new(704,131+i*32,48,24),16,HorizontalAlignment.Center);
+            Label(_data.AbilityValues[i],new(758,131+i*32,80,24),16,HorizontalAlignment.Center);
         }
         if (State.Page == OfficerDetailPage.Status)
         {
-            int[] xs = [96,288,464,640];
+            int[] xs = [98,290,482,674];
             for (int column = 0; column < _data.Fields.Length; column++)
             for (int row = 0; row < _data.Fields[column].Length; row++)
             {
-                int x=xs[column], y=404+32*row, labelWidth=column==3?96:64;
+                int x=xs[column], y=532+32*row, labelWidth=column==3?80:64;
                 var field=_data.Fields[column][row];
                 Label(field.Label,new(x,y,labelWidth,24),16,HorizontalAlignment.Center);
-                Label(field.Value,new(x+labelWidth+8,y,column is 0 or 3?104:88,24),16,HorizontalAlignment.Center);
+                Label(field.Value,new(x+labelWidth+8,y,column switch{0=>100,3=>92,_=>88},24),16,HorizontalAlignment.Center);
             }
-            Label("列传",new(96,636,64,24),16,HorizontalAlignment.Center);
-            var biography = new GameRichTextLabel { Position = new(180,640), Size = new(296,92), Textures = Textures };
-            _body.AddChild(biography); biography.Present(_data.Biography, GameTextStyles.CatalogRow);
+            Label("列传",new(400,376,64,24),16,HorizontalAlignment.Center);
+            var biography = new GameRichTextLabel { Position = new(410,410), Size = new(416,84), Textures = Textures };
+            _body.AddChild(biography); biography.Present(BiographyText(_data.Biography), GameTextStyles.CatalogRow);
             biography.AutowrapMode=TextServer.AutowrapMode.Arbitrary;
+            if (_data.Relations.Length > 0)
+            {
+                string summary = string.Join("　", _data.Relations.Select(relation => relation.Text));
+                var relations = Label(summary, new(100, 714, 752, 24), 15);
+                if (relations.LabelSettings.Font.GetStringSize(summary, fontSize: 15).X > relations.Size.X)
+                {
+                    relations.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+                    relations.TooltipText = summary;
+                    relations.MouseFilter = MouseFilterEnum.Pass;
+                }
+            }
         }
         else
         {
-            Label("兵法",new(96,404,64,24),16,HorizontalAlignment.Center);
+            Label("兵法",new(400,364,52,24),16,HorizontalAlignment.Center);
             for(int i=0;i<_data.Tactics.Length;i++)
             {
-                var group=_data.Tactics[i];int y=412+32*i;
-                Label(group.Name,new(176,y,52,24),16,HorizontalAlignment.Center);
-                Label(group.Proficiency.ToString(),new(232,y,48,24),16,HorizontalAlignment.Center);
+                var group=_data.Tactics[i];int y=396+32*i;
+                Label(group.Name,new(402,y,52,24),16,HorizontalAlignment.Center);
+                Label(group.Proficiency.ToString(),new(462,y,48,24),16,HorizontalAlignment.Center);
                 for(int j=0;j<group.Tactics.Length;j++)
-                    Label(group.Tactics[j].Name,new(298+72*j,y,68,24),16,HorizontalAlignment.Center,color:new Color(group.Tactics[j].Available?"f0f0f0":"a4a4a4"));
+                    Label(group.Tactics[j].Name,new(518+72*j,y,68,24),16,HorizontalAlignment.Center,color:new Color(group.Tactics[j].Available?"f0f0f0":"a4a4a4"));
             }
         }
         _status.Selected=State.Page==OfficerDetailPage.Status; _tactics.Selected=State.Page==OfficerDetailPage.Tactics;
@@ -208,6 +220,27 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
     {
         new DetailSkinPainter(this, Textures).Panel(r);
     }
+    /// <summary>Catalog biographies carry hard line breaks sized for the original text box.
+    /// Drop the single breaks so the text reflows to the panel width with equal side margins;
+    /// blank-line paragraph breaks are kept.</summary>
+    private static string BiographyText(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text.Replace("\r\n", "\n"), "(?<!\n)\n(?!\n)", "");
+    /// <summary>Nine-slice the square portrait frame so it can wrap a 2:3 portrait.</summary>
+    private void DrawPortraitFrame(Rect2 rect, float inset = 17)
+    {
+        var tex = Textures.Get("detail-portrait-frame", this);
+        float w = tex.GetWidth(), h = tex.GetHeight();
+        float innerW = rect.Size.X - inset * 2, innerH = rect.Size.Y - inset * 2;
+        void Part(Rect2 dest, Rect2 src) => DrawTextureRectRegion(tex, dest, src);
+        Part(new(rect.Position, new(inset, inset)), new(0, 0, inset, inset));
+        Part(new(rect.Position + new Vector2(rect.Size.X - inset, 0), new(inset, inset)), new(w - inset, 0, inset, inset));
+        Part(new(rect.Position + new Vector2(0, rect.Size.Y - inset), new(inset, inset)), new(0, h - inset, inset, inset));
+        Part(new(rect.Position + new Vector2(rect.Size.X - inset, rect.Size.Y - inset), new(inset, inset)), new(w - inset, h - inset, inset, inset));
+        Part(new(rect.Position + new Vector2(inset, 0), new(innerW, inset)), new(inset, 0, w - inset * 2, inset));
+        Part(new(rect.Position + new Vector2(inset, rect.Size.Y - inset), new(innerW, inset)), new(inset, h - inset, w - inset * 2, inset));
+        Part(new(rect.Position + new Vector2(0, inset), new(inset, innerH)), new(0, inset, inset, h - inset * 2));
+        Part(new(rect.Position + new Vector2(rect.Size.X - inset, inset), new(inset, innerH)), new(w - inset, inset, inset, h - inset * 2));
+    }
     public override void _Draw()
     {
         if(_data is null)return;
@@ -215,29 +248,49 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
         DrawTextureRectRegion(Textures.Get("detail-list-top", this),new(872,72,152,352),new(0,0,152,352));
         DrawTexture(Textures.Get("detail-list-bottom", this),new(872,424));
         Strip("title",new(56,34,568,60));Strip("name",new(232,50,196,28));
-        DrawTexture(Textures.Get("detail-portrait-frame", this),new(76,100));
-        Panel(new(360,100,446,276));DrawTexture(Textures.Get("detail-radar-background", this),new(380,120));
-        for(int i=0;i<4;i++){Strip("label",new(660,120+i*32,48,24));Strip("field",new(714,120+i*32,72,24));}
+        DrawPortraitFrame(new(78,99,280,413));
+        Panel(new(380,99,488,249));DrawTexture(Textures.Get("detail-radar-background", this),new(410,108));
+        for(int i=0;i<4;i++){Strip("label",new(704,131+i*32,48,24));Strip("field",new(758,131+i*32,80,24));}
         if(State.Page==OfficerDetailPage.Status)
         {
-            Panel(new(76,384,792,224));Panel(new(76,616,424,112));
-            DrawTexture(Textures.Get("detail-biography-field", this),new(168,636));
-            int[] xs=[96,288,464,640];
+            Panel(new(78,520,790,220));Panel(new(380,352,488,160));
+            DrawTextureRect(Textures.Get("detail-biography-field", this),new(396,400,444,100),false);
+            int[] xs=[98,290,482,674];
             for(int column=0;column<4;column++)
             for(int row=0;row<_data.Fields[column].Length;row++)
-            {int x=xs[column],y=404+32*row,w=column==3?96:64;Strip("label",new(x,y,w,24));Strip("field",new(x+w+8,y,column is 0 or 3?104:88,24));}
-            foreach(int x in new[]{278,454,630})DrawLine(new(x,404),new(x,588),new Color("79683e"));
-            Strip("label",new(96,636,64,24));
+            {int x=xs[column],y=532+32*row,w=column==3?80:64;Strip("label",new(x,y,w,24));Strip("field",new(x+w+8,y,column switch{0=>100,3=>92,_=>88},24));}
+            foreach(int x in new[]{282,474,666})DrawLine(new(x,528),new(x,708),new Color("79683e"));
+            Strip("label",new(400,376,64,24));
+            if (_data.Relations.Length > 0) Strip("field",new(98,714,754,24));
         }
         else
         {
-            Panel(new(76,384,536,324));DrawTexture(Textures.Get("detail-tactics-field", this),new(168,404));Strip("label",new(96,404,64,24));
+            Panel(new(380,356,488,384));DrawTextureRect(Textures.Get("detail-tactics-field", this),new(392,392,452,336),false);Strip("label",new(400,364,52,24));
             for(int i=0;i<9;i++)
-            {int y=412+32*i;Strip("tactic-category",new(176,y,52,24));Strip("field",new(232,y,48,24));
-                for(int j=0;j<_data.Tactics[i].Tactics.Length;j++)DrawTexture(Textures.Get($"detail-tactic-{i}"+(_data.Tactics[i].Tactics[j].Available?"":"-1"), this),new(298+72*j,y));}
+            {int y=396+32*i;Strip("tactic-category",new(402,y,52,24));Strip("field",new(462,y,48,24));
+                for(int j=0;j<_data.Tactics[i].Tactics.Length;j++)DrawTexture(Textures.Get($"detail-tactic-{i}"+(_data.Tactics[i].Tactics[j].Available?"":"-1"), this),new(518+72*j,y));}
         }
     }
     public override void _ExitTree()=>_text.Dispose();
+}
+
+/// <summary>Portrait frame geometry measured from the original 武将情报 page; the nine-slice body sits
+/// behind the artwork while its four corner ornaments must stay above it, so the overlay redraws them.</summary>
+public sealed partial class PortraitCornerOverlay : Control
+{
+    public TextureScope Textures { get; init; } = null!;
+    public static readonly Rect2 Frame = new(78, 99, 280, 413);
+    public Rect2 Bounds { get; init; } = Frame;
+    public override void _Draw()
+    {
+        var tex = Textures.Get("detail-portrait-frame", this);
+        float w = tex.GetWidth(), h = tex.GetHeight();
+        var r = Bounds;
+        DrawTextureRectRegion(tex, new(r.Position, new(17, 17)), new(0, 0, 17, 17));
+        DrawTextureRectRegion(tex, new(new(r.End.X - 17, r.Position.Y), new(17, 17)), new(w - 17, 0, 17, 17));
+        DrawTextureRectRegion(tex, new(new(r.Position.X, r.End.Y - 17), new(17, 17)), new(0, h - 17, 17, 17));
+        DrawTextureRectRegion(tex, new(new(r.End.X - 17, r.End.Y - 17), new(17, 17)), new(w - 17, h - 17, 17, 17));
+    }
 }
 
 public partial class DetailActionButton : BaseButton

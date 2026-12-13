@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using San9.Core.Domain;
 
 namespace San9.Core.Simulation;
@@ -50,7 +51,17 @@ internal static class OfficerDeath
         PersonnelTransitions.CancelMissions(world, officerId, "person-died", events, places, afterDailyCommands);
         foreach (var force in world.Forces.Values.Where(f => f.AdviserId == officerId).ToArray())
             world.Replace(force with { AdviserId = null });
-        world.Replace(world.Officers[officerId] with
+        // 配偶记录供守寡与累计婚礼费用使用。移除指向死者的其他关系，保留与第三人的全部关系。
+        foreach (var other in world.AllOfficers.Values.Where(p => p.Id != officerId &&
+            OfficerRelations.HasRelation(p.Relations, officerId)).ToArray())
+        {
+            world.Replace(other with
+            {
+                Relations = other.Relations!.Value.Where(r => r.OtherId != officerId ||
+                    r.Kind == OfficerRelationKind.Spouse).ToImmutableArray()
+            });
+        }
+        world.Replace(OfficerRelations.UnlinkAll(world.Officers[officerId]) with
         {
             Status = OfficerStatus.Dead, StatusStartYear = world.Clock.Year,
             OwnerId = null, SettlementId = null, RegionId = null, UnitId = null,

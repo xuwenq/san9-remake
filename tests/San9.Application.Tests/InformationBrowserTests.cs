@@ -238,8 +238,8 @@ public sealed class InformationBrowserTests
 
         long before = session.Snapshot.Revision;
         var detail = OfficerDetails.Read(session.View, texts, 1);
-        Assert.Equal(new[] { 6, 4, 6, 6 }, detail.Fields.Select(c => c.Length));
-        Assert.Equal(new[] { "性别", "性格", "相性", "父母", "年龄", "健康" }, detail.Fields[2].Select(f => f.Label));
+        Assert.Equal(new[] { 6, 4, 5, 6 }, detail.Fields.Select(c => c.Length));
+        Assert.Equal(new[] { "性别", "性格", "相性", "年龄", "健康" }, detail.Fields[2].Select(f => f.Label));
         Assert.Equal(session.View.World.Officers.Single(o => o.Id == 1).Affinity.ToString(), detail.Fields[2][2].Value);
         Assert.Equal(session.View.Officers.Single(o => o.Id == 1).Abilities, detail.RadarAbilities);
         Assert.Equal(89, detail.RadarAbilities.War); // Injury 2 recovers to 1 at the opening xun.

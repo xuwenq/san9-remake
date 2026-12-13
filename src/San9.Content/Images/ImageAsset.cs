@@ -45,7 +45,7 @@ public static class ImageAssetFiles
         await Parallel.ForEachAsync(assets.DistinctBy(a => a.File), new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = token }, (asset, cancellation) =>
         {
             cancellation.ThrowIfCancellationRequested();
-            _ = LoadFile(root, asset.File);
+            VerifyFile(root, asset.File);
             return ValueTask.CompletedTask;
         });
     }
@@ -67,8 +67,26 @@ public static class ImageAssetFiles
         return output.ToDictionary();
     }
 
+    /// <summary>Validates the file's declared layout. PNG is fully decoded; WebP uses container headers.</summary>
+    public static void VerifyFile(string root, ImageFile file)
+    {
+        byte[] bytes = File.ReadAllBytes(PackageFiles.Resolve(root, file.Path));
+        int width, height, channels;
+        if (file.Path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
+            (width, height, channels) = WebPImage.Describe(bytes);
+        else
+        {
+            var image = PngImage.Decode(bytes);
+            width = image.Width; height = image.Height; channels = image.Channels;
+        }
+        if (width != file.Width || height != file.Height || channels != file.Channels)
+            throw new InvalidDataException($"Image format or size mismatch: {file.Path}");
+    }
+
     public static PngImage LoadFile(string root, ImageFile file)
     {
+        if (file.Path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"WebP pixels require the client image loader: {file.Path}");
         var image = PngImage.Decode(File.ReadAllBytes(PackageFiles.Resolve(root, file.Path)));
         if (image.Width != file.Width || image.Height != file.Height || image.Channels != file.Channels)
             throw new InvalidDataException($"Image format or size mismatch: {file.Path}");

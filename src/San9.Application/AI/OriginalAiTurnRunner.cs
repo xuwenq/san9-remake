@@ -17,8 +17,13 @@ internal static class OriginalAiTurnRunner
         OriginalAiWork.Attack, OriginalAiWork.FulfillRequest, OriginalAiWork.Train, OriginalAiWork.Recruit, OriginalAiWork.Repair, OriginalAiWork.Gift];
 
     internal static OriginalAiState Run(SimulationEngine engine, ScenarioSessionDefinition definition, ControlSeat seat,
-        OriginalAiState state, List<DomainEvent> events, List<OriginalAiWorkReport> reports, OriginalAiTerrainRoutes terrainRoutes)
+        OriginalAiState state, List<DomainEvent> events, List<OriginalAiWorkReport> reports, OriginalAiTerrainRoutes terrainRoutes,
+        Func<SimulationEngine, ScenarioInitialState, MilitaryRulebook, ScenarioRules, OriginalAiGeographyContext,
+            OriginalAiTerrainRoutes, int, CommandContext, OriginalAiRandom,
+            Func<GameCommand, PreparedDeployment?, bool>, OriginalAiMilitary>? militaryFactory = null,
+        Func<WorldSnapshot, CorpsState, OriginalAiState, OriginalAiGeography, OriginalAiRandom, OriginalAiCorpsState>? prepareCorps = null)
     {
+        var createMilitary = militaryFactory;
         var cursor = state.Continuation;
         if (cursor is null)
         {
@@ -49,7 +54,8 @@ internal static class OriginalAiTurnRunner
                 FormattableString.Invariant($"original-ai:{corps.Id}:{engine.Clock.DayNumber}")));
             var random = new OriginalAiRandom(stream);
             var strategy = cursor.Prepared ? state.Corps.Single(c => c.CorpsId == corps.Id) :
-                OriginalAiStrategy.PrepareCorps(engine.Snapshot, corps, state, geography, random);
+                (prepareCorps ?? OriginalAiStrategy.PrepareCorps)(
+                    engine.Snapshot, corps, state, geography, random);
             if (!cursor.Prepared)
             {
                 state = state with { Corps = state.Corps.Where(c => c.CorpsId != corps.Id).Append(strategy).OrderBy(c => c.CorpsId).ToImmutableArray() };
@@ -65,8 +71,22 @@ internal static class OriginalAiTurnRunner
                 int training = secondary.IndexOf(OriginalAiWork.Train);
                 secondary = secondary.Insert(training >= 0 ? training : 0, OriginalAiWork.Recruit);
             }
+            var campaign = seat.Kind == ControllerKind.Automatic && seat.AiKind == AiKind.Enhanced && !force.IsBarbarian
+                ? EnhancedCampaignPolicy.Current : EnhancedCampaignPolicy.Disabled;
+            bool mobilize = campaign.Mobilization;
+            if (campaign != EnhancedCampaignPolicy.Disabled)
+                secondary = campaign.Schedule(secondary, strategy.Mode, corps.Delegation);
+            EnhancedCampaignPlan? Plan() => campaign.Strategy && corps.Delegation is GeneralDelegation &&
+                engine.Snapshot.Simulation.Alliance?.MemberForceIds.Contains(seat.ForceId) != true &&
+                !engine.Snapshot.Simulation.AttackRequests.Any(r => r.RequestedForceId == seat.ForceId && r.RemainingXun > 0)
+                ? EnhancedCampaignPlan.Build(engine.Snapshot, corps, geography, definition.MilitaryRules,
+                    state.Enhanced?.Corps.GetValueOrDefault(corps.Id), definition.Rules.MilitaryCities) : null;
+            var campaignPlan = Plan();
             var works = (force.IsBarbarian ? BarbarianFirst : corps.IsRoot ? RootFirst : ChildFirst)
                 .Concat(secondary).Append(OriginalAiWork.Residual).ToArray();
+            if (campaign.Strategy && createMilitary is not null)
+                militaryFactory = (e, c, m, r, g, t, id, ctx, rnd, submit) =>
+                    createMilitary(e, c, m, r, g, t, id, ctx, rnd, submit).WithCampaignPlan(campaignPlan);
             var domestic = new OriginalAiProjection(engine, definition.Content, corps.Id, geography, policy.RecruitmentEnabled);
             OriginalDomesticInputs Capture() => domestic.Domestic();
             bool Submitted(CommandOutcome result)
@@ -74,7 +94,7 @@ internal static class OriginalAiTurnRunner
                 if (result.Submission.Accepted)
                 {
                     events.AddRange(result.Events);
-                    AutomaticResponseRunner.Run(engine, events);
+                    AutomaticResponseRunner.Run(engine, events, definition.Rules.MilitaryCities);
                 }
                 return result.Submission.Accepted;
             }
@@ -95,11 +115,14 @@ internal static class OriginalAiTurnRunner
                 if (!ReferenceEquals(geography, geographyContext.Get(engine.Snapshot)))
                 {
                     geography = geographyContext.Get(engine.Snapshot);
+                    campaignPlan = Plan();
                     domestic = new(engine, definition.Content, corps.Id, geography, policy.RecruitmentEnabled);
                     personnel = new(engine, definition.Content, corps.Id, geography, context, random, Submit);
                     cursor = cursor with { Quotas = OriginalAiStaffing.Quotas(engine.Snapshot, corps.Id, geography) };
                 }
                 var work = works[workIndex];
+                if (campaign.Strategy && work is OriginalAiWork.MoveOfficers or OriginalAiWork.Attack or OriginalAiWork.Transport)
+                    campaignPlan = Plan();
                 long revision = engine.Revision;
                 long started = System.Diagnostics.Stopwatch.GetTimestamp();
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -117,8 +140,13 @@ internal static class OriginalAiTurnRunner
                     Report(new(corps.Id, work, OriginalAiWorkEnd.Permission, 0, 0));
                     continue;
                 }
+                if (campaign.Talent && (work == OriginalAiWork.Reward || work == OriginalAiWork.Offices && campaign.Offices) &&
+                    personnel.HasRetentionNeed())
+                    rule = rule with { OpeningWaitDays = 0, PeriodDays = 0 };
                 bool unrestrictedRewardTiming = seat.Kind == ControllerKind.Automatic && work == OriginalAiWork.Reward &&
                     engine.Companion.DisableComputerRewardTimingRestrictions;
+                if (campaign != EnhancedCampaignPolicy.Disabled)
+                    rule = campaign.Timing(work, rule, engine.Clock == simulation.Started);
                 if (!unrestrictedRewardTiming &&
                     !OriginalAiWorkGate.Calendar(engine.Clock, simulation.Started, forceState.SchedulingKey, rule, advanced))
                 {
@@ -126,6 +154,10 @@ internal static class OriginalAiTurnRunner
                     continue;
                 }
                 int limit = OriginalAiWorkGate.Attempts(rule, advanced, forceState.Group);
+                if (campaign.Supply && campaignPlan is not null && work == OriginalAiWork.Transport)
+                    limit = (int)Math.Min(12L, limit * 4L);
+                if (mobilize && work == OriginalAiWork.Trade && limit > 0)
+                    limit = Math.Max(limit, Math.Min(8, Capture().Sites.Count(s => s.IsCity)));
                 if (work <= OriginalAiWork.Train)
                 {
                     var activity = work switch
@@ -138,7 +170,9 @@ internal static class OriginalAiTurnRunner
                         OriginalAiWork.Train => DomesticActivity.Train,
                         _ => throw new InvalidOperationException("Unsupported domestic work."),
                     };
-                    var result = OriginalDomesticWork.Run(activity, limit, Capture, () => random.Next(100), Develop);
+                    var result = mobilize && activity is DomesticActivity.Recruit or DomesticActivity.Patrol or DomesticActivity.Train
+                        ? EnhancedMobilization.Develop(activity, limit, Capture, Develop, engine.Snapshot, engine.Companion)
+                        : OriginalDomesticWork.Run(activity, limit, Capture, () => random.Next(100), Develop);
                     Report(result.ToReport(corps.Id, work));
                 }
                 else if (work == OriginalAiWork.Trade)
@@ -148,7 +182,7 @@ internal static class OriginalAiTurnRunner
                         {
                             var id = Identity();
                             return Submit(new FoodTradeCommand(id.Id, seat.ForceId, id.Sequence, place, people, plan.Direction, plan.FoodAmount));
-                        }));
+                        }, mobilize));
                 else if (work == OriginalAiWork.Residual)
                     Report(OriginalAiEconomy.Residual(corps.Id, force.IsBarbarian, limit, Capture, () => engine.Snapshot, Develop,
                         (person, place) =>
@@ -170,19 +204,24 @@ internal static class OriginalAiTurnRunner
                     }
                 }
                 else if (OriginalAiPersonnel.Handles(work))
-                    Report(personnel.Run(work, limit, state, cursor.Quotas));
+                    Report(personnel.Run(work, limit, state, cursor.Quotas, enhancedOffices: campaign.Offices,
+                        rewardReserve: mobilize && work == OriginalAiWork.Reward
+                            ? Math.Max(2000, EnhancedMobilization.CashTarget(Capture())) : 2000,
+                        enhancedTalent: campaign.Talent, campaignPlan: campaignPlan));
                 else if (OriginalAiActions.Handles(work))
                     Report(new OriginalAiActions(engine, definition.Content with { OriginalAi = policy }, definition.MilitaryRules, definition.Rules.Governance,
                         corps.Id, context, random, Submit).Run(work, limit, state, strategy));
                 else if (OriginalAiMilitary.Handles(work))
                     Report(definition.MilitaryRules is { } military
-                        ? new OriginalAiMilitary(engine, definition.Content with { OriginalAi = policy }, military, definition.Rules,
+                        ? (militaryFactory ?? ((e, c, m, r, g, t, id, ctx, rnd, submit) =>
+                            new OriginalAiMilitary(e, c, m, r, g, t, id, ctx, rnd, submit)))(
+                            engine, definition.Content with { OriginalAi = policy }, military, definition.Rules,
                             geographyContext, terrainRoutes, corps.Id, context, random, (command, prepared) => Submitted(prepared is null
                                 ? engine.Execute(context, command) : engine.Execute(context, (DeployUnitCommand)command, prepared))).Run(work, limit, state, strategy)
                         : new(corps.Id, work, OriginalAiWorkEnd.PreparationFailed, 0, 0));
                 else if (work == OriginalAiWork.DisposePrisoner)
                 {
-                    var progress = personnel.Dispose(cursor.Prisoners ?? personnel.PreparePrisoners(), limit);
+                    var progress = personnel.Dispose(cursor.Prisoners ?? personnel.PreparePrisoners(campaign.Talent), limit);
                     if (engine.Boundary == SimulationBoundary.AwaitingDecision)
                         return state with { Continuation = cursor with { WorkIndex = workIndex, RandomState = stream.State, Prisoners = progress } };
                     Report(new(corps.Id, work, progress.Attempts >= limit ? OriginalAiWorkEnd.AttemptsExhausted : OriginalAiWorkEnd.NoCandidates,
@@ -192,6 +231,8 @@ internal static class OriginalAiTurnRunner
                 else throw new InvalidOperationException($"No production executor for original AI work {work}.");
                 if (engine.Boundary == SimulationBoundary.Terminal) return state with { Continuation = null };
             }
+            if (campaignPlan is not null)
+                state = campaignPlan.Remember(state, engine.Snapshot, corps.Id);
             cursor = cursor with { Queue = cursor.Queue.RemoveAt(0), Seen = cursor.Seen.Add(corps.Id), Prepared = false, WorkIndex = 0 };
         }
         return state with { Continuation = null };

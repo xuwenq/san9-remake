@@ -1,5 +1,6 @@
 using Godot;
 using San9.Application.Presentation;
+using San9.Client.Godot.Persistence;
 using San9.Content.Scenarios;
 using San9.Content.Text;
 using San9.Content.Interface;
@@ -14,6 +15,7 @@ public partial class StrategyHud : Control
     public StrategySelection Selection { get; init; } = null!;
     public San9.Application.GameSession Session { get; init; } = null!;
     public MapMessageLog RecordsLog { get; init; } = null!;
+    public ClientDataPaths DataPaths { get; init; } = null!;
     public San9.Application.Presentation.StrategySnapshot Scenario => World.View;
     public TextCatalog Texts { get; init; } = null!;
     public InterfaceSkin Skin { get; init; } = null!;
@@ -74,6 +76,8 @@ public partial class StrategyHud : Control
         if (Overview.ShowFacilities != preferences.ShowFacilities) Overview.Toggle(OverviewLayer.Facilities);
         if (Overview.ShowUnits != preferences.ShowUnits) Overview.Toggle(OverviewLayer.Units);
         _textures = Textures.CreateScope();
+        _textures.Request(new[] { "kinship-ui-event_oath", "kinship-ui-event_wedding", "kinship-ui-event_birth" }
+            .Where(role => _textures.Assets.ContainsKey(role)));
         _textures.RequestPrefixes("button-", "top-", "radar-", "sidebar-", "ruler-", "field-", "region-",
             "season-", "turn-", "target-", "hover-", "icon-", "minimap-",
             "roster-", "scroll-", "message-", "dialog-", "narration-", "command-", "information-menu-", "shortcut-", "map-object-");
@@ -201,6 +205,7 @@ public partial class StrategyHud : Control
             Skin = Skin,
             RecordsLog = RecordsLog,
             Chronicle = CommandPresentation.Chronicle ?? throw new InvalidDataException("Missing chronicle presentation."),
+            DataPaths = DataPaths,
             ChangeReportMode = mode => ApplyUserSettings(ReadSettings() with { ProgressReport = mode }),
             Locate = id => { Overview.Close(); World.FocusBuilding(id); }
         };
@@ -348,11 +353,20 @@ public partial class StrategyHud : Control
     // Navigation passes through passive artwork; object clicks retain the artwork hit masks.
     public bool IsNavigationBlocked(Vector2 point) => !CanNavigateMap || IsInteractivePoint(point);
 
+    private readonly List<Control> _personnelEntries = [];
+
+    internal void RegisterPersonnelEntry(Control entry)
+    {
+        _personnelEntries.Add(entry);
+        entry.TreeExiting += () => _personnelEntries.Remove(entry);
+    }
+
     private bool IsInteractivePoint(Vector2 point) => _built &&
         ((_unitGroupMenu?.Visible == true && HudRect(_unitGroupMenu).HasPoint(point)) ||
         (_unitGroupList?.Visible == true && HudRect(_unitGroupList).HasPoint(point)) ||
         (_rosterList.Visible && HudRect(_rosterList).HasPoint(point)) || HudRect(_minimap!).HasPoint(point) ||
-        _hudButtons.Any(button => button.IsVisibleInTree() && HudRect(button).HasPoint(point)));
+        _hudButtons.Any(button => button.IsVisibleInTree() && HudRect(button).HasPoint(point)) ||
+        _personnelEntries.Any(button => button.IsVisibleInTree() && HudRect(button).HasPoint(point)));
 
     public bool IsBlockedPoint(Vector2 point)
         => IsMapInteractionBlocked || IsCoveredPoint(point);
@@ -379,7 +393,7 @@ public partial class StrategyHud : Control
     }
     private MapObjectTarget? _contextTarget;
     private long _contextRevision;
-    private void ShowCommandMenu(MapObjectTarget target, Vector2 point) => OpenCommandMenu(target, point, null);
+    internal void ShowCommandMenu(MapObjectTarget target, Vector2 point) => OpenCommandMenu(target, point, null);
 
     private void OpenCommandMenu(MapObjectTarget target, Vector2 point, string? groupId)
     {
@@ -436,6 +450,16 @@ public partial class StrategyHud : Control
                 "redirect-transport" => UnitCommandKind.Transport,
                 _ => UnitCommandKind.March
             });
+            return;
+        }
+        if (command is MapCommandMenu.KinshipSworn or MapCommandMenu.KinshipMarriage or MapCommandMenu.KinshipChildren)
+        {
+            if (!MapCommandMenu.IsKinshipEntryEnabled(Session.View, command) ||
+                GetNodeOrNull<KinshipHudEntry>("KinshipEntry") is not { } kinship) return;
+            _commandReturn = (target, _commandMenu.Navigation.Anchor, _commandMenu.Navigation.GroupId);
+            _commandMenu.Close();
+            Overview.Close();
+            kinship.OpenCityPage(command);
             return;
         }
         if (command is not ("sortie" or "patrol" or "build" or "transport" or "demolish" or "delegate") && !MissionDraft.Supports(command) && !FacilityCommandDraft.Supports(command) && !AppointmentDraft.Supports(command) && !PersonnelDraft.Supports(command)) return;

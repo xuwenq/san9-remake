@@ -9,6 +9,17 @@ public partial class MapWorld
     private readonly KeyboardScrollController _keyboardScroll = new();
     private readonly EdgeScrollCursor _edgeCursor = new();
     private Vector2 _pointer = new(-1, -1);
+    private Settings.MapDragButton _mapDragBinding;
+    internal (MouseButton Pan, MouseButton Select) DragBindings => _mapDragBinding == Settings.MapDragButton.Left
+        ? (MouseButton.Left, MouseButton.Middle) : (MouseButton.Middle, MouseButton.Left);
+    private bool _dragAppend;
+
+    public void ConfigureMapDrag(Settings.MapDragButton binding)
+    {
+        if (_mapDragBinding == binding) return;
+        _mapDragBinding = binding;
+        ResetNavigation();
+    }
     public event Action<EdgeScrollMode>? EdgeScrollModeChanged;
     public void SetEdgeScrollMode(EdgeScrollMode mode) => _edgeScroll.SetMode(mode);
     public Func<Vector2, bool>? IsNavigationBlocked { get; set; }
@@ -49,11 +60,10 @@ public partial class MapWorld
         if (input is InputEventKey { Pressed: false } key) _keyboardScroll.Release(key.PhysicalKeycode);
         if (!KeyboardInputAvailable) _keyboardScroll.Cancel();
         if (input is InputEventMouseMotion motion) _pointer = motion.Position;
-        if (HandleSelectionGesture(input)) return;
+        if (HandleMapDrag(input) || HandleSelectionGesture(input)) return;
         if (input is not InputEventMouseButton button) return;
         _pointer = button.Position;
-        if (button.ButtonIndex == MouseButton.Middle && !button.Pressed) _mapDrag.Cancel();
-        if (button.ButtonIndex == MouseButton.Middle && button.Pressed)
+        if (button.ButtonIndex == DragBindings.Pan && button.Pressed)
         {
             _edgeScroll.CancelGesture();
             _edgeCursor.Show(default, false);

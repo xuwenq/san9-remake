@@ -60,6 +60,111 @@ public sealed class TacticCombatTests
         Assert.Equal(new[] { 11, 12 }, activation.Participants.Select(p => p.OfficerId));
     }
 
+    [Theory]
+    [InlineData("sworn", 12)]
+    [InlineData("marriage", 12)]
+    [InlineData("child", 13)]
+    [InlineData("child-mother", 13)]
+    [InlineData("trainee", 13)]
+    public void KinshipAndTrainingOutcomesAffectDeployedTacticLinks(string path, int partnerId)
+    {
+        int leadId = path == "child-mother" ? 12 : 11;
+        // Keep the replay fixed. A roll of 70 misses the ordinary 50% link chance.
+        var links = new TacticLinkRules(true, 40, []);
+        var initial = Engine(members: 2, links: links).Snapshot;
+        int xun = KinshipRules.CurrentXun(initial.Clock);
+        var ready = initial with
+        {
+            Units = initial.Units.Where(unit => unit.Id != 0).ToImmutableArray(),
+            Officers = initial.Officers.Select(person => person.UnitId == 0
+                ? (person with
+                {
+                    UnitId = null, SettlementId = 1, Personality = 3, Righteousness = 10,
+                    Status = person.Id == 11 ? OfficerStatus.Ruler : OfficerStatus.Serving,
+                    Surname = person.Id == 11 ? "曹" : "孙",
+                    IsFemale = person.Id == 12 && path is "marriage" or "child" or "child-mother"
+                }).WithLoyalty(1, 100)
+                : person).ToImmutableArray(),
+            Simulation = initial.Simulation with { ActiveControl = 0, LastKinshipXun = xun - 1 }
+        };
+        var world = WorldState.Restore(ready);
+        var mutation = world.BeginMutation();
+        var abilities = new OfficerAbilities(80, 70, 70, 70);
+        if (path is "child" or "child-mother")
+        {
+            // Start at the final teaching xun with a previously learned tactic.
+            var child = new VirtualChildRecord(13, 1, 11, 12, "曹", "宁", false,
+                KinshipTalentType.Warrior, KinshipPortraitCategory.MartialMale, 0, "kinship/0/0/0", 290,
+                abilities, abilities, 8, xun - 13, KinshipAdultPreset.OneXun, 11, 0,
+                [], [9000], 0, 3, 4, false, true, false, []);
+            mutation.SetSimulation(mutation.Simulation with { VirtualChildren = [child] });
+        }
+        if (path == "trainee")
+        {
+            // Enter at the completion boundary. The conversion must write the actual mentor relation.
+            var trainee = new TraineeRecord(13, 1)
+            {
+                Stage = TraineeStage.Completed, DiscovererId = 11, MentorId = 11,
+                TriggerOfficerId = 11, TriggerCode = 1, Base = abilities, Initial = abilities,
+                Caps = new(100, 100, 100, 100), InitialSum = 290, Evaluation = 2,
+                History = [0, 0, 0], BirthYear = 170, LifespanTier = 4, Personality = 3,
+                Proficiencies = [0, 0, 0, 0, 0, 0, 0, 0, 0], MasteredCategories = [], LearnedTactics = [9000]
+            };
+            mutation.SetSimulation(mutation.Simulation with { Trainees = [trainee] });
+        }
+        world.Commit(mutation);
+        var engine = Engine(members: 2, links: links, restoredState: world.CreateSnapshot());
+        Assert.True(engine.SetKinshipSettings(true, true, true, true, KinshipAdultPreset.OneXun).Accepted);
+        switch (path)
+        {
+            case "sworn":
+                Assert.True(engine.SwearBrotherhood(1, 11, 12).Accepted);
+                break;
+            case "marriage":
+                Assert.True(engine.Marry(1, 11, 12).Accepted);
+                break;
+            case "trainee":
+                Assert.Contains(engine.CompleteTraineeGraduations(_ => "孙"), e => e is TraineeGraduatedEvent);
+                break;
+        }
+        var beforeDeployment = SimulationEngineTests.Advance(engine);
+        if (path is "child" or "child-mother")
+            Assert.Contains(beforeDeployment.Events, e => e is ChildAdultEvent);
+
+        var prepared = engine.CaptureStableState();
+        prepared = prepared with
+        {
+            Simulation = prepared.Simulation with
+            {
+                RandomStreams = [new("military-tactic-member", TestSeeds.StateForRoll(0)),
+                    new("military-tactic-link", TestSeeds.StateForRoll(70))]
+            }
+        };
+        var related = Fight(prepared);
+        var comparison = prepared with
+        {
+            Officers = prepared.Officers.Select(person => person.Id == leadId || person.Id == partnerId
+                ? person with { Relations = [], ParentId = null }
+                : person).ToImmutableArray()
+        };
+        Assert.Equal(new[] { leadId, partnerId }, related.Participants.Select(p => p.OfficerId).Order());
+        Assert.Single(Fight(comparison).Participants);
+
+        TacticActivatedEvent Fight(WorldSnapshot state)
+        {
+            var battle = Engine(members: 2, links: links, restoredState: state);
+            var order = new MilitaryOrder(MilitaryOrderKind.AttackUnit, null, null) { UnitId = 1 };
+            var deploy = new DeployUnitCommand(SimulationEngineTests.Id(901), 1,
+                battle.Snapshot.Simulation.NextSequence, 1, [leadId, partnerId], 100, 100, order)
+            {
+                Tactics = ImmutableDictionary<int, int?>.Empty.Add(leadId, 9000).Add(partnerId, 9000)
+            };
+            var submission = battle.Execute(Player, deploy).Submission;
+            Assert.True(submission.Accepted, submission.Rejection.ToString());
+            return SimulationEngineTests.Advance(battle).Events.OfType<TacticActivatedEvent>().First();
+        }
+    }
+
     [Fact]
     public void ActivationRetainsAllSourceMembersEvenWhenOnlyOneActivates()
     {

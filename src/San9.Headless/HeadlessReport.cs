@@ -20,6 +20,35 @@ public sealed class OriginalAiWorkMeasurement(int corpsId, string work)
     public long PathEndpointExpanded { get; set; }
 }
 
+/// <summary>One per-force observation taken at the end of a xun. Pure observation: reading the published snapshot never changes the world.</summary>
+public sealed record ForceSample(int Xun, int ForceId, string Group, int AiKind, int Cities, long Soldiers,
+    int Officers, long Money, long Food)
+{
+    /// <summary>Displayed trust and the base trust the search event gates read; both decide which events can fire.</summary>
+    public int Trust { get; init; }
+    public int BaseTrust { get; init; }
+}
+
+/// <summary>
+/// One search encounter the player seat was actually asked about. `Options` is the option list the public prompt
+/// returned, so the report shows what the player would have seen, not a reconstruction.
+/// </summary>
+public sealed record SearchEncounterRecord(int Xun, int ForceId, int OfficerId, int PlaceId, string Encounter,
+    string? EventId, int Step, string Answer, string[] Options);
+
+/// <summary>Per-force event totals. Group A is the candidate side of the split, group B the control side; both carry the AI kind actually in use.</summary>
+public sealed class ForceOutcome(int forceId, string group, int aiKind)
+{
+    public int ForceId { get; } = forceId;
+    public string Group { get; } = group;
+    public int AiKind { get; } = aiKind;
+    public int Captures { get; set; }
+    public int Losses { get; set; }
+    public long AttackSubmissions { get; set; }
+    public long WorkSubmissions { get; set; }
+    public int? EliminatedXun { get; set; }
+}
+
 public sealed class HeadlessReport
 {
     public string Goal { get; set; } = "G03";
@@ -60,5 +89,21 @@ public sealed class HeadlessReport
     public string ProactiveAi { get; } = Application.AI.OriginalAiState.CurrentVersion;
     public List<OriginalAiXunMeasurement> OriginalAiXuns { get; } = [];
     public List<OriginalAiWorkMeasurement> OriginalAiWorkCosts { get; } = [];
+    public string AiSplit { get; set; } = "none";
+    public bool AiControl { get; set; }
+    public int SampleEvery { get; set; } = 1;
+    public List<int> GroupAForceIds { get; } = [];
+    public List<int> EnhancedForceIds { get; } = [];
+    public List<ForceSample> ForceSamples { get; } = [];
+    public List<ForceOutcome> ForceOutcomes { get; } = [];
+    public string SearchPolicy { get; set; } = "none";
+    public bool SearchAllTargets { get; set; }
+    public List<int> SearchTargets { get; } = [];
+    public int SearchLimit { get; set; } = 1;
+    public string SearchAnswer { get; set; } = "decline";
+    public bool SuppressSearchChoices { get; set; }
+    public int SearchCommands { get; set; }
+    public List<SearchEncounterRecord> SearchEncounters { get; } = [];
+    public Dictionary<string, int> SearchEventResolutions { get; set; } = [];
     public string Scope { get; set; } = "Original economic AI cycle and optional player scripts, save and replay; later personnel, military and diplomacy policies remain pending.";
 }

@@ -158,7 +158,14 @@ public sealed class ScenarioTextReader(byte[] messages, byte[] executable, bool 
     public string Tactic(int id) => MessageMarkup.Plain(Text(1219 + 3 * id));
     public string TacticDescription(int id) => MessageMarkup.Plain(Text(1221 + 3 * id));
     public string Formation(int id) => MessageMarkup.Plain(Text(5363 + 3 * id));
-    public string FormationDescription(int id) => MessageMarkup.Plain(Text(5365 + 3 * id));
+    public string FormationDescription(int id) => id switch
+    {
+        // Companion option "RedistributeFormationTacticBonuses" exchanges link/sniping bonuses
+        // (MilitaryContentCompiler.CompanionCombat), so the catalog text follows the exchanged rule.
+        4 => "利于弩兵系兵法且较易狙击敌将的攻城战用阵形。",
+        5 => "较易发动兵法连锁的攻城战用阵形。",
+        _ => MessageMarkup.Plain(Text(5365 + 3 * id))
+    };
     public string OfficeDescription(int id) => MessageMarkup.Plain(Text(7770 + id));
     public string Office(int id) => MessageMarkup.Plain(Text(5065 + 2 * id));
     public string City(string key, int code) => Add(key, Text(721 + 2 * code));

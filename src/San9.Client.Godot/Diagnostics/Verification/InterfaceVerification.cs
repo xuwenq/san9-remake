@@ -9,6 +9,8 @@ public partial class ClientVerification
 {
     private async Task RunInformationChecks()
     {
+        await WaitForOpeningMovie();
+        await SettleEntrance();
         var panel = Hud.Information;
         var before = World.Session.Snapshot;
         var selected = Selection.Square;
@@ -18,21 +20,24 @@ public partial class ClientVerification
         Check(Hud.IsBlockedPoint(new(512, 384)), "Information menu did not block map.");
         await Capture(Path.Combine(directory, "information-menu.png"));
         var query = new InformationQuery(World.Session, Hud.Texts);
-        foreach (var category in InformationQuery.MenuCategories)
+        // 菜单行按列表下标排，不能拿枚举值当行号（InformationCategory 的值不连续）。
+        var categories = InformationQuery.MenuCategories;
+        for (var row = 0; row < categories.Count; row++)
         {
-            var point = new Vector2(894, 75 + (int)category * 24);
+            var category = categories[row];
+            var point = new Vector2(894, 75 + row * 24);
             GetViewport().PushInput(new InputEventMouseMotion { Position = point, GlobalPosition = point }, true);
             await Frame();
             var hovered = panel.HoverMenuButton;
             Check(hovered is not null && hovered.Title == InformationQuery.MenuTitle(category), "Menu hover did not reach the expected item.");
-            Check(Hud.MessageText == Hud.Texts.Resolve(query.MenuHintKey(category)), "Menu explanation binding failed.");
+            Check(Hud.MessageText == Hud.Texts.ResolveRich(query.MenuHintKey(category)), "Menu explanation binding failed.");
             Check(hovered!.VisualFrame == (hovered.Disabled ? 3 : 1), "Menu hover frame failed.");
         }
         var outside = new Vector2(500, 400);
         GetViewport().PushInput(new InputEventMouseMotion { Position = outside, GlobalPosition = outside }, true);
         await Frame();
         Check(Hud.MessageText == "", "Menu explanation did not clear on leave.");
-        GD.Print("INFORMATION_MENU_OK ten hover bindings, disabled reason/frame, leave clears explanation");
+        GD.Print("INFORMATION_MENU_OK eleven hover bindings, disabled reason/frame, leave clears explanation");
         foreach (var category in InformationQuery.MenuCategories)
         {
             panel.Open(category); await Frame();
@@ -51,11 +56,20 @@ public partial class ClientVerification
                 Input.ParseInputEvent(new InputEventKey { Keycode = Key.Escape, Pressed = false });
                 Check(!panel.State.IsDetail && panel.State.SelectedId == officer, "Detail return lost selection.");
             }
+            if (category is InformationCategory.Records or InformationCategory.Chronicle)
+            {
+                // A journal opens on its newest line instead of the oldest one.
+                var journal = Find<JournalPage>(panel);
+                Check(journal is not null, $"{category} did not open as a journal page.");
+                var (position, count) = journal!.JournalScroll;
+                Check(position == Math.Max(0, count - ProgressRecordHistory.VisibleRows),
+                    $"{category} opened at row {position} of {count}, expected the newest page.");
+            }
             panel.Back(); await Frame();
             Check(!panel.Visible, "Information page failed to close.");
         }
         Check(World.Session.Snapshot.Revision == before.Revision && selected == Selection.Square, "Information browsing changed simulation or map selection.");
-        GD.Print("INFORMATION_SMOKE_OK ten pages, modal blocking, engine keyboard detail/return, unchanged simulation");
+        GD.Print("INFORMATION_SMOKE_OK eleven pages, modal blocking, engine keyboard detail/return, unchanged simulation");
     }
     private async Task CaptureUiVariants(string path)
     {

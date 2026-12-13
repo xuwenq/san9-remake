@@ -15,8 +15,8 @@ public sealed record OfficerDefaults(int Id)
     [JsonRequired] public required string Name { get; init; }
     [JsonRequired] public string? PortraitKey { get; init; }
     // Accept the retired editor toggle in existing catalogs without storing or writing it.
-    [JsonInclude, JsonPropertyName("availableForDeployment"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    private bool LegacyDeploymentToggle { get => false; init { } }
+    [JsonInclude, JsonPropertyName("availableForDeployment"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private bool? LegacyDeploymentToggle { get => null; init { } }
     [JsonIgnore] public string GivenName => Name.StartsWith(Surname, StringComparison.Ordinal) ? Name[Surname.Length..] : Name;
     [JsonRequired] public required string? CourtesyName { get; init; }
     [JsonRequired] public required string? Biography { get; init; }
@@ -266,6 +266,13 @@ public sealed record ScenarioOfficerState(int Id)
     [JsonRequired] public required bool RewardedThisXun { get; init; }
     [JsonRequired] public required OfficerDefaultsOverrides Overrides { get; init; }
 
+    /// <summary>Authored sworn relations. Null uses the built-in defaults; an empty array opts out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<int>? SwornBrothers { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableArray<int>? Spouses { get; init; }
+
     public static ScenarioOfficerState Unplaced(int id) => new(id)
     {
         OwnerId = null, SettlementId = null, Acted = false, IsDormant = true,
@@ -291,6 +298,12 @@ public sealed record ScenarioOfficerState(int Id)
         IsCommander = value.State.IsCommander,
         ForceLoyalties = value.State.WithLoyaltyDefault(defaultLoyalty).ForceLoyalties,
         RewardedThisXun = value.State.RewardedThisXun,
+        SwornBrothers = value.State.Relations?.Where(relation => relation.Kind == OfficerRelationKind.SwornBrother)
+            .Select(relation => relation.OtherId).ToImmutableArray(),
+        Spouses = value.State.Relations is { } relations
+            && relations.Any(relation => relation.Kind == OfficerRelationKind.Spouse)
+                ? relations.Where(relation => relation.Kind == OfficerRelationKind.Spouse).Select(relation => relation.OtherId).ToImmutableArray()
+            : null,
         Overrides = OfficerDefaultsOverrides.Between(defaults, OfficerDefaults.From(value, texts)),
     };
 
@@ -374,8 +387,8 @@ public static class OfficerComposition
         foreach (var p in profiles)
         {
             entries[p.NameKey] = MessageMarkup.Escape(p.Name);
-            if (p.CourtesyName is { } courtesy) entries[p.CourtesyNameKey ?? $"officer-courtesy.{p.Id}"] = MessageMarkup.Escape(courtesy);
-            if (p.Biography is { } biography) entries[p.BiographyKey ?? $"officer-biography.{p.Id}"] = biography;
+            if (p.CourtesyName is { } courtesy && !string.IsNullOrWhiteSpace(courtesy)) entries[p.CourtesyNameKey ?? $"officer-courtesy.{p.Id}"] = MessageMarkup.Escape(courtesy);
+            if (p.Biography is { } biography && !string.IsNullOrWhiteSpace(biography)) entries[p.BiographyKey ?? $"officer-biography.{p.Id}"] = biography;
             string surname = $"officer-surname.{p.Id}", given = $"officer-given-name.{p.Id}";
             string givenText = p.GivenName;
             if (p.Surname.Length > 0) entries[surname] = MessageMarkup.Escape(p.Surname);

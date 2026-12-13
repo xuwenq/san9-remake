@@ -7,6 +7,8 @@ public enum PlayerCorpsAutomationMode { Disabled, DomesticAndSearch, Full }
 /// <summary>Companion options supplied by the host, independently of game saves.</summary>
 public sealed record CompanionSettings
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? SuppressSearchChoiceEvents { get; init; }
     public static CompanionSettings Default { get; } = new();
 
     [JsonRequired] public PlayerCorpsAutomationMode PlayerCorpsAutomation { get; init; }
@@ -16,6 +18,9 @@ public sealed record CompanionSettings
     [JsonRequired] public int PlayerAutoSearchMinimumPolitics { get; init; } = 45;
     [JsonRequired] public bool HideRoutineSearchReports { get; init; }
     [JsonRequired] public bool ConfigureTacticsOnFormationSelection { get; init; }
+    /// <summary>Deployment starts from the last confirmed policy set. Older files lack the key, so it stays optional
+    /// and falls back to the shipped default instead of failing the whole companion configuration.</summary>
+    public bool RememberSortiePolicies { get; init; } = true;
     [JsonRequired] public bool DisableComputerForceConsolidation { get; init; }
     [JsonRequired] public bool DisableComputerRewardTimingRestrictions { get; init; }
     [JsonRequired] public bool DisablePlayerPrisonerExecution { get; init; }

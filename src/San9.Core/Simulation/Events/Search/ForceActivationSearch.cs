@@ -40,7 +40,7 @@ internal static class ForceActivationSearch
             world.Replace(world.AllOfficers[id] with { IsDormant = false });
 
         var simulation = world.Simulation;
-        var controls = simulation.Controls.Add(new($"ai:{force.Id}", force.Id, ControllerKind.Automatic))
+        var controls = simulation.Controls.Add(new($"ai:{force.Id}", force.Id, ControllerKind.Automatic) { AiKind = ControlRotation.NewForceAi(world) })
             .OrderBy(c => c.Kind == ControllerKind.Player ? 0 : 1).ThenBy(c => c.ForceId).ToImmutableArray();
         ControlRotation.Replace(world, controls);
         world.Replace(searching with { BaseTrust = (int)Math.Min(1000L, (long)searching.BaseTrust + d.BaseTrustReward) });

@@ -46,8 +46,16 @@ internal sealed class MapDisplayFrame : IDisposable
             camera.Chunks(Region.Scene.Map.CanvasWidth, Region.Scene.Map.CanvasHeight, (int)Math.Ceiling(size.X), (int)Math.Ceiling(size.Y))
                 .Select(k => new TerrainChunkKey(Region.Scene.Terrain, k.X, k.Y)).ToArray());
     }
-    public void Move(MapViewport camera, Vector2 size)
-    { _target = Select(camera, size); Assets.Request(_target.Assets); RetainVisibleResources(); }
+    public void Move(MapViewport camera, Vector2 size, MapDisplayFrame? displayed = null)
+    {
+        _target = Select(camera, size);
+        Assets.Request(_target.Assets);
+        var retained = _target.Assets.ToHashSet();
+        // A pending frame may borrow the displayed frame's leases until it can be published.
+        if (displayed is not null && ReferenceEquals(Resources, displayed.Resources))
+            retained.UnionWith(displayed._target.Assets);
+        Assets.Retain(retained);
+    }
     public bool CanShareResources(MapScene scene, MapViewport camera, Vector2 size)
     {
         return ReferenceEquals(Region.Scene.Map, scene.Map) && ReferenceEquals(Region.Scene.Terrain, scene.Terrain) &&

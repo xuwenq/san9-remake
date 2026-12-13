@@ -12,7 +12,7 @@ public sealed partial class GameSession
     private readonly ScenarioSessionDefinition _definition;
     internal string ContentSetId => _definition.Content.ContentSetId;
     public San9.Content.Scenarios.SessionDefinitions Definitions => _definition.Definitions;
-    private readonly StrategySnapshotSource _snapshotSource;
+    private StrategySnapshotSource _snapshotSource;
     private StrategySnapshot _view;
     private readonly StrategySnapshot _initialView;
     private readonly IReadOnlyList<DomainEvent> _initialEvents;
@@ -54,10 +54,37 @@ public sealed partial class GameSession
     public IReadOnlyList<DomainEvent> InitialEvents => _initialEvents;
     public IReadOnlyList<SessionRecord> Records => _readOnlyRecords;
     public IReadOnlyList<ChronicleEntry> Chronicle => _readOnlyChronicle;
-    public ImmutableList<ChronicleFact> History { get; private set; } = [];
+    internal MeritLedger Ledger { get; private set; } = MeritLedger.Empty;
+    public ImmutableList<ChronicleFact> History
+    {
+        get => Ledger.History;
+        private set => Ledger = MeritLedger.Restore(value);
+    }
     public WorldSnapshot Snapshot => _simulation.Snapshot;
     public StrategySnapshot InitialView => _initialView;
     public StrategySnapshot View => _view.World.Revision == Snapshot.Revision ? _view : _view = _snapshotSource.Project(Snapshot, Companion);
+
+    public event Action? OfficerDefinitionsChanged;
+
+    /// <summary>Registers a person created after the session started and republishes display definitions.</summary>
+    public void AppendDefinition(San9.Content.Scenarios.OfficerDefaults person)
+    {
+        if (_executing || Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+            throw new InvalidOperationException("Adding a person requires an idle stable session.");
+        _definition.Append(person);
+        _simulation.ReserveOfficerId(person.Id);
+        RefreshDefinitions();
+    }
+
+    /// <summary>Adds a person the scenario never defined, as one validated and deterministic world transaction.</summary>
+    public IReadOnlyList<DomainEvent> InsertOfficer(OfficerState officer)
+    {
+        if (_executing || Snapshot.Simulation.Boundary != SimulationBoundary.Stable || _originalAi.Continuation is not null)
+            throw new InvalidOperationException("Adding a person requires an idle stable session.");
+        var events = _simulation.InsertOfficer(officer);
+        _view = _snapshotSource.Project(Snapshot, Companion);
+        return events;
+    }
 
     public SessionRequest Request(SessionOperation operation, string controllerId = "player", Guid? id = null)
     {
@@ -114,6 +141,10 @@ public sealed partial class GameSession
     public SessionResult HandOverForce(int forceId) => Apply(Request(new ForceControlOperation(forceId, ControllerKind.Automatic)));
 
     public SessionResult TakeOverForce(int forceId) => Apply(Request(new ForceControlOperation(forceId, ControllerKind.Player)));
+
+    public SessionResult SetForceAiKind(int forceId, AiKind kind) => Apply(Request(new ForceAiKindOperation(forceId, kind)));
+
+    public SessionResult SetAllForcesAiKind(AiKind kind) => Apply(Request(new AllForcesAiKindOperation(kind)));
 
     public void AddChronicleNote(string text)
     {

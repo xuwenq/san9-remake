@@ -6,19 +6,25 @@ public sealed record LeaderInspiredEvent(GameClock Clock, int ActorId, int Tacti
     TacticOccurrence Occurrence, BattleObjectContext Opponent) : DomainEvent;
 
 /// <summary>Effective companion combat rules; authored definitions remain immutable.</summary>
-internal static class CompanionBattleRules
+public static class CompanionBattleRules
 {
     internal static int LinkMultiplier(WorldMutation world, FormationRule formation, MilitaryRulebook military)
+        => LinkMultiplier(world.Companion, formation, military);
+
+    public static int LinkMultiplier(CompanionSettings settings, FormationRule formation, MilitaryRulebook military)
     {
-        var exchange = world.Companion.RedistributeFormationTacticBonuses ? military.CompanionCombat?.LinkBonusExchange : null;
+        var exchange = settings.RedistributeFormationTacticBonuses ? military.CompanionCombat?.LinkBonusExchange : null;
         int? other = exchange is null ? null : formation.Id == exchange.FirstId ? exchange.SecondId :
             formation.Id == exchange.SecondId ? exchange.FirstId : null;
-        return other is int id ? military.Formations[id].Tactics!.LinkMultiplier : formation.Tactics!.LinkMultiplier;
+        return other is int id ? military.Formations[id].Tactics!.LinkMultiplier : (formation.Tactics?.LinkMultiplier ?? 2);
     }
 
     internal static int SnipingBonus(WorldMutation world, FormationRule formation, MilitaryRulebook military)
+        => SnipingBonus(world.Companion, formation, military);
+
+    public static int SnipingBonus(CompanionSettings settings, FormationRule formation, MilitaryRulebook military)
     {
-        var exchange = world.Companion.RedistributeFormationTacticBonuses ? military.CompanionCombat?.SnipingBonusExchange : null;
+        var exchange = settings.RedistributeFormationTacticBonuses ? military.CompanionCombat?.SnipingBonusExchange : null;
         int? other = exchange is null ? null : formation.Id == exchange.FirstId ? exchange.SecondId :
             formation.Id == exchange.SecondId ? exchange.FirstId : null;
         return other is int id ? military.Formations[id].SnipingChanceBonus : formation.SnipingChanceBonus;

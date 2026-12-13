@@ -17,7 +17,7 @@ public sealed record CommandLogHeader(int FormatVersion, string RulesVersion, ul
     [System.Text.Json.Serialization.JsonRequired] public ControllerKind PlayerForceController { get; init; } = ControllerKind.Player;
     [System.Text.Json.Serialization.JsonRequired] public San9.Content.Scenarios.OriginalAiDefinition OriginalAi { get; init; } = San9.Content.Scenarios.OriginalAiDefinition.Default;
 }
-public sealed record ReplayAttempt(int Line, SessionRequest? Request, SessionDisposition Disposition, SessionRejection Rejection);
+public sealed record ReplayAttempt(int Line, SessionRequest? Request, SessionDisposition Disposition, SessionRejection Rejection, CommandRejection CommandRejection = CommandRejection.None);
 public sealed record ReplayResult(int Accepted, int AlreadyProcessed, ReplayAttempt? FirstFailure,
     ImmutableArray<DomainEvent> Events, ImmutableArray<ReplayAttempt> Attempts);
 
@@ -92,7 +92,7 @@ public static class CommandLogService
                 return new(accepted, alreadyProcessed, invalid, events.ToImmutable(), attempts.ToImmutable());
             }
             var result = session.Apply(request);
-            var attempt = new ReplayAttempt(line, request, result.Disposition, result.Rejection);
+            var attempt = new ReplayAttempt(line, request, result.Disposition, result.Rejection, result.CommandRejection);
             attempts.Add(attempt);
             if (result.Disposition == SessionDisposition.Rejected)
                 return new(accepted, alreadyProcessed, attempt, events.ToImmutable(), attempts.ToImmutable());

@@ -616,6 +616,29 @@ public sealed class PersistenceTests : IDisposable
             SaveService.Decode(Encoding.UTF8.GetBytes(root.ToJsonString()), Fixture())).Failure);
     }
 
+    [Fact]
+    public void AnotherFormatVersionIsRejectedBeforeMissingFieldsAreReported()
+    {
+        var session = GameSession.Start(Fixture(), 190);
+        var root = JsonNode.Parse(SaveService.Encode(session))!.AsObject();
+        root["formatVersion"] = JsonValue.Create(999);
+        // A save from another format version legitimately lacks fields this build requires; the version gate must win
+        // so the player sees "unsupported version" rather than "invalid document".
+        root["session"]!.AsObject().Remove("contentSetId");
+        Assert.Equal(SaveFailure.UnsupportedVersion, Assert.Throws<SaveException>(() =>
+            SaveService.Decode(Encoding.UTF8.GetBytes(root.ToJsonString()), Fixture())).Failure);
+    }
+
+    [Fact]
+    public void AMissingFieldInTheCurrentFormatVersionIsStillAMalformedDocument()
+    {
+        var session = GameSession.Start(Fixture(), 190);
+        var root = JsonNode.Parse(SaveService.Encode(session))!.AsObject();
+        root["session"]!.AsObject().Remove("contentSetId");
+        Assert.Equal(SaveFailure.InvalidFormat, Assert.Throws<SaveException>(() =>
+            SaveService.Decode(Encoding.UTF8.GetBytes(root.ToJsonString()), Fixture())).Failure);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

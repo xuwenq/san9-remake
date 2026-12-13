@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 using San9.Application;
 using San9.Application.Presentation;
 using San9.Content.Text;
@@ -12,19 +12,24 @@ public partial class InformationMenuView : HudDropdown, IInformationPage
     public TextureScope Textures { get; init; } = null!;
     public Action<InformationCategory> Open { get; init; } = null!;
     public Action Back { get; init; } = null!;
-    protected override Vector2 MenuSize => new(104, 272);
+    // The row list grew with the merit board; the frame follows the entries instead of a fixed height.
+    protected override Vector2 MenuSize => new(104, 32 + InformationQuery.MenuCategories.Count * 24);
     public InformationMenuButton? HoverButton => GetChildren().OfType<InformationMenuButton>().FirstOrDefault(b => b.IsHovered());
     public override void _Ready()
     {
         Size = GetViewportRect().Size; MouseFilter = MouseFilterEnum.Stop;
+            var row = 0;
             foreach (var category in InformationQuery.MenuCategories)
             {
+                // Rows are laid out by position in the list: category values are not contiguous, so the enum value
+                // cannot drive the row offset.
                 var button = new InformationMenuButton
                 {
                     Title = InformationQuery.MenuTitle(category), HintText = Texts.ResolveRich(Query.MenuHintKey(category)),
-                    Textures = Textures, Position = new(16, 16 + (int)category * 24), Size = new(72, 24),
+                    Textures = Textures, Position = new(16, 16 + row * 24), Size = new(72, 24),
                     Disabled = !Query.Available(category)
                 };
+                row++;
                 button.Pressed += () => { Open(category); };
                 AddChild(button);
             }

@@ -516,7 +516,7 @@ public sealed record ScenarioDocument(int SchemaVersion, string ScenarioId, int 
             CityProvinceIds = geography.CityProvinceIds,
             CityConnections = geography.CityConnections,
             MilitaryCityConnections = geography.MilitaryCityConnections,
-            Officers = OfficerComposition.CompileIndexed(Officers, profiles),
+            Officers = OpeningBrotherhoods.Apply(Officers, OfficerComposition.CompileIndexed(Officers, profiles)),
             OfficerCatalog = profiles,
             Information = definitions.Information.Compile(Information),
             Military = definitions.Military?.Compile(geography.Military!, MilitaryPlaces),

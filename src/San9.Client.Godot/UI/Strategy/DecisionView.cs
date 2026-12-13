@@ -16,6 +16,7 @@ public partial class DecisionView : FixedPage
     public TextCatalog Texts { get; init; } = null!;
     public CommandPresentation Presentation { get; init; } = null!;
     public string ContentRoot { get; init; } = "";
+    public Settings.DialogueStyle DialogueStyle { get; init; } = Settings.DialogueStyle.Full;
     public Func<Settings.MessageSpeed> ReadMessageSpeed { get; init; } = () => Settings.MessageSpeed.Normal;
     public bool SoundEnabled { get; init; }
     public bool SkipIntroduction { get; init; }
@@ -33,6 +34,8 @@ public partial class DecisionView : FixedPage
     private uint _amount;
     private DiplomacyCounterofferDraft? _counteroffer;
     private long _sequence;
+    private bool _submitting;
+    private bool _finishing;
     private readonly CancellationTokenSource _lifetime = new();
     public override void _Ready()
     {
@@ -64,7 +67,7 @@ public partial class DecisionView : FixedPage
             Textures = Textures,
             Sounds = Presentation.Sounds,
             ContentRoot = ContentRoot,
-            SoundEnabled = SoundEnabled, ReadMessageSpeed = ReadMessageSpeed,
+            SoundEnabled = SoundEnabled, ReadMessageSpeed = ReadMessageSpeed, DialogueStyle = DialogueStyle,
             MeetingScene = _meeting,
             BeginMusic = BeginMusic,
             RetainMeeting = retainMeeting,
@@ -239,11 +242,17 @@ public partial class DecisionView : FixedPage
         dialog.Confirmed += () => ConfirmAcceptance(index + 1, option, selected, amount); dialog.Dismissed += ShowChoices;
         Replace(dialog); dialog.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
-    private void SubmitAnswer(DecisionOption option, int? selected, uint amount)
+    internal void SubmitAnswer(DecisionOption option, int? selected, uint amount)
     {
-        var command = option.CreateCommand(Guid.NewGuid(), _sequence, selected, amount);
-        if (!Submit(command, Draft.ControllerId)) return;
-        _answer = option; _selected = selected; _amount = amount; Pending = true; Replace(null);
+        if (_submitting || _finishing || _answer is not null) return;
+        _submitting = true;
+        try
+        {
+            var command = option.CreateCommand(Guid.NewGuid(), _sequence, selected, amount);
+            if (!Submit(command, Draft.ControllerId)) return;
+            _answer = option; _selected = selected; _amount = amount; Pending = true; Replace(null);
+        }
+        finally { _submitting = false; }
     }
     public void Complete(SessionResult result, DecisionDraft? continuation = null)
     {
@@ -274,6 +283,8 @@ public partial class DecisionView : FixedPage
     }
     private void FinishResult()
     {
+        if (_finishing) return;
+        _finishing = true;
         Replace(null);
         if (_meeting is { Active: true } meeting) meeting.Finish(Finish);
         else Finish();

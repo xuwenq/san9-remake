@@ -89,6 +89,7 @@ internal partial class ModalStack : Node
     private Control? _backgroundFocus;
     private bool _refreshing, _refreshAgain, _exiting;
     public bool HasModal => _top is not null;
+    public bool IsTop(Control view) => _top?.View == view;
 
     public static ModalStack Attach(Node root)
     {
@@ -115,7 +116,26 @@ internal partial class ModalStack : Node
         GetTree().NodeAdded += NodeAdded;
         GetTree().NodeRemoved += NodeRemoved;
         GetViewport().GuiFocusChanged += FocusChanged;
+#if DEBUG
+        if (Root is StrategyOverlayHost) GetWindow().WindowInput += TraceWindowInput;
+#endif
     }
+
+#if DEBUG
+    private ulong? _lastPersonnelTrace;
+    private void TraceWindowInput(InputEvent input)
+    {
+        if (!PersonnelInputTrace.IsRelevant(input)) return;
+        var owner = _top?.View;
+        ulong now = Time.GetTicksMsec();
+        if (PersonnelInputTrace.IsPersonnel(owner)) _lastPersonnelTrace = now;
+        if (_lastPersonnelTrace is not ulong last || now - last > 90000) return;
+        var viewport = GetViewport();
+        PersonnelInputTrace.WindowInput(owner, input,
+            $"hover={PersonnelInputTrace.Describe(viewport.GuiGetHoveredControl())} focus={PersonnelInputTrace.Describe(viewport.GuiGetFocusOwner())} " +
+            $"focused={GetWindow().HasFocus()} raw={owner?.IsProcessingInput()} queuedFree={owner?.IsQueuedForDeletion()} windows={_windows.Count}");
+    }
+#endif
 
     public void Register(Control view)
     {
@@ -206,6 +226,16 @@ internal partial class ModalStack : Node
         }
         var previous = _top;
         _top = visible.LastOrDefault();
+#if DEBUG
+        if (Root is StrategyOverlayHost && previous != _top)
+        {
+            if (PersonnelInputTrace.IsPersonnel(previous?.View) || PersonnelInputTrace.IsPersonnel(_top?.View))
+                _lastPersonnelTrace = Time.GetTicksMsec();
+            if (_lastPersonnelTrace is ulong last && Time.GetTicksMsec() - last <= 90000)
+                PersonnelInputTrace.Log("modal-switch", _top?.View,
+                    $"previous={PersonnelInputTrace.Describe(previous?.View)} visible={visible.Count}");
+        }
+#endif
         if (previous != _top && previous is not null && IsInstanceValid(previous.View))
             previous.View.MouseBehaviorRecursive = previous.MouseBehavior;
         if (previous is null && _top is { } entering) _backgroundFocus = entering.ReturnFocus;
@@ -264,7 +294,9 @@ internal partial class ModalStack : Node
     }
 
     private bool CanFocus(Control? control) => IsInstanceValid(control) && control!.IsInsideTree() && IsReady(control) &&
-        !control.IsQueuedForDeletion() && control.IsVisibleInTree() && control.FocusMode != Control.FocusModeEnum.None &&
+        !control.IsQueuedForDeletion() && control.IsVisibleInTree() &&
+        control.GetFocusModeWithOverride() != Control.FocusModeEnum.None &&
+        (control.GetFocusModeWithOverride() != Control.FocusModeEnum.Accessibility || GetTree().IsAccessibilityEnabled()) &&
         !_leaving.Any(root => Within(root, control)) &&
         (control is not BaseButton button || !button.Disabled);
 
@@ -281,6 +313,9 @@ internal partial class ModalStack : Node
         GetTree().NodeAdded -= NodeAdded;
         GetTree().NodeRemoved -= NodeRemoved;
         GetViewport().GuiFocusChanged -= FocusChanged;
+#if DEBUG
+        if (Root is StrategyOverlayHost) GetWindow().WindowInput -= TraceWindowInput;
+#endif
         foreach (var (node, state) in _suspended)
             if (IsInstanceValid(node)) state.Restore();
         _suspended.Clear();

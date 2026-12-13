@@ -7,9 +7,9 @@ namespace San9.Application;
 
 public static class SessionProtocol
 {
-    public const string RulesVersion = "san9-core-g10-v278";
-    public const int SaveFormatVersion = 141;
-    public const int LogFormatVersion = 171;
+    public const string RulesVersion = "san9-core-g10-v278-fork-052-siege-identity";
+    public const int SaveFormatVersion = 144;
+    public const int LogFormatVersion = 176;
 }
 
 /// <summary>Non-authoritative load diagnostics; never included in saves or deterministic hashes.</summary>
@@ -25,10 +25,24 @@ public sealed record RulesVersionWarning(string SavedVersion, string CurrentVers
 [JsonDerivedType(typeof(PrepareAdvanceOperation), "prepare-advance")]
 [JsonDerivedType(typeof(AdvanceDayOperation), "advance-day")]
 [JsonDerivedType(typeof(ChronicleOperation), "chronicle-note")]
+[JsonDerivedType(typeof(TraineeMentorOperation), "trainee-mentor")]
+[JsonDerivedType(typeof(TraineeTeachingOperation), "trainee-teaching")]
+[JsonDerivedType(typeof(SwearBrotherhoodOperation), "kinship-swear")]
+[JsonDerivedType(typeof(SwearBrotherhoodsOperation), "kinship-swear-many")]
+[JsonDerivedType(typeof(BreakBrotherhoodOperation), "kinship-break")]
+[JsonDerivedType(typeof(MarriageOperation), "kinship-marry")]
+[JsonDerivedType(typeof(PrenatalCareOperation), "kinship-prenatal")]
+[JsonDerivedType(typeof(NameChildOperation), "kinship-name")]
+[JsonDerivedType(typeof(ChildTacticOperation), "kinship-child-tactic")]
+[JsonDerivedType(typeof(ChildTeachingOperation), "kinship-child-teaching")]
+[JsonDerivedType(typeof(ChildMentorOperation), "kinship-child-mentor")]
+[JsonDerivedType(typeof(SetKinshipSettingsOperation), "kinship-settings")]
 [JsonDerivedType(typeof(EndingOperation), "ending")]
 [JsonDerivedType(typeof(PkSettingsOperation), "pk-settings")]
 [JsonDerivedType(typeof(ForceControlOperation), "force-control")]
 [JsonDerivedType(typeof(HandOverAllForcesOperation), "hand-over-all-forces")]
+[JsonDerivedType(typeof(ForceAiKindOperation), "force-ai-kind")]
+[JsonDerivedType(typeof(AllForcesAiKindOperation), "all-forces-ai-kind")]
 [JsonDerivedType(typeof(WorldEditOperation), "world-edit")]
 [JsonDerivedType(typeof(SaveDeploymentPresetOperation), "save-deployment-preset")]
 [JsonDerivedType(typeof(DeleteDeploymentPresetOperation), "delete-deployment-preset")]
@@ -38,14 +52,45 @@ public sealed record DeleteDeploymentPresetOperation(Guid PresetId) : SessionOpe
 public sealed record WorldEditOperation(WorldEditorKind Kind, ImmutableArray<WorldEdit> Edits) : SessionOperation;
 public sealed record ForceControlOperation(int ForceId, ControllerKind Kind) : SessionOperation;
 public sealed record HandOverAllForcesOperation : SessionOperation;
+/// <summary>Switches one seat between the original and the enhanced AI. Replays pass the same refusal gate.</summary>
+public sealed record ForceAiKindOperation(int ForceId, AiKind Kind) : SessionOperation;
+/// <summary>Applies one AI kind to every seat, including player seats that may later be handed over.</summary>
+public sealed record AllForcesAiKindOperation(AiKind Kind) : SessionOperation;
 public sealed record PkSettingsOperation(bool OtherForceOrdersVisible,
-    bool OtherForceTacticsVisible, bool BattleDeathsEnabled) : SessionOperation;
+    bool OtherForceTacticsVisible, bool BattleDeathsEnabled) : SessionOperation
+{
+    public bool TraineePromotionEnabled { get; init; } = true;
+    public bool SwornBrotherhoodEnabled { get; init; } = true;
+    public bool MarriageEnabled { get; init; } = true;
+    public bool VirtualChildrenEnabled { get; init; } = true;
+    public bool? EnhancedPregnancyChance { get; init; }
+    public KinshipAdultPreset AdultPreset { get; init; } = KinshipAdultPreset.OneXun;
+}
+public sealed record SwearBrotherhoodOperation(int ForceId, int RulerId, int TargetId) : SessionOperation;
+public sealed record SwearBrotherhoodsOperation(int ForceId, int RulerId, ImmutableArray<int> TargetIds) : SessionOperation;
+public sealed record BreakBrotherhoodOperation(int ForceId, int RulerId, int TargetId) : SessionOperation;
+public sealed record MarriageOperation(int ForceId, int RulerId, int TargetId) : SessionOperation;
+public sealed record PrenatalCareOperation(int ForceId, int PregnancyId, bool Rest) : SessionOperation;
+public sealed record NameChildOperation(int ForceId, int ChildId, string GivenName) : SessionOperation;
+public sealed record ChildTeachingOperation(int ForceId, int ChildId, int Step, int Project) : SessionOperation;
+public sealed record ChildTacticOperation(int ForceId, int ChildId, int TacticId) : SessionOperation;
+public sealed record ChildMentorOperation(int ForceId, int ChildId, int MentorId, int Policy) : SessionOperation;
+public sealed record SetKinshipSettingsOperation(bool Trainee, bool Sworn, bool Marriage, bool Children,
+    KinshipAdultPreset AdultPreset) : SessionOperation;
 public sealed record CommandOperation(GameCommand Command) : SessionOperation;
 public sealed record EndControlOperation : SessionOperation;
 public sealed record AdvanceOperation : SessionOperation;
 public sealed record PrepareAdvanceOperation : SessionOperation;
 public sealed record AdvanceDayOperation : SessionOperation;
 public sealed record ChronicleOperation(string Text) : SessionOperation;
+/// <summary>
+/// The player answered the mentor conversation: who guides the candidate and which policy applies. It is an
+/// operation rather than a bare method call because a command log can only replay requests, and promotion decisions
+/// must replay like every other one (18-06).
+/// </summary>
+public sealed record TraineeMentorOperation(int OfficerId, int MentorId, int Policy) : SessionOperation;
+/// <summary>The player answered event 25 with one of the four menu slots; replays pass the same refusal gate.</summary>
+public sealed record TraineeTeachingOperation(int OfficerId, int Project) : SessionOperation;
 public sealed record EndingSelection([property: JsonRequired] EndingPolicy Policy, [property: JsonRequired] EndingOfficeholders? Officeholders);
 
 public sealed record SavedEnding([property: JsonRequired] EndingPolicy Policy, [property: JsonRequired] EndingOfficeholders? Officeholders)

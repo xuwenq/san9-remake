@@ -6,6 +6,7 @@ public partial class EnvironmentOptionButton : BaseButton
 {
     public TextureScope Textures { get; init; } = null!;
     public string Title { get; init; } = "";
+    public int FontSize { get; init; } = 14;
     private bool _selected;
     public bool Selected
     {
@@ -31,12 +32,13 @@ public partial class EnvironmentOptionButton : BaseButton
     private void RefreshAppearance()
     {
         bool pressed = GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed;
+        if (ToggleMode) _selected = ButtonPressed;
         bool highlighted = !Disabled && (IsHovered() || HasFocus() || pressed);
         var state = (Disabled, Selected, highlighted, pressed);
         if (_previous == state) return;
         _previous = state;
         Modulate = Disabled ? new Color(0.7f, 0.7f, 0.7f) : Colors.White;
-        _text.Apply(_label, new(14, new Color(Disabled ? "a4a4a4" : highlighted ? "f0f0f0" : "d8d8d8"),
+        _text.Apply(_label, new(FontSize, new Color(Disabled ? "a4a4a4" : highlighted ? "f0f0f0" : "d8d8d8"),
             GameTextEffect.Outline, new Color(highlighted ? "603000" : "000000")));
         _label.Position = Selected || pressed ? new(2, 2) : Vector2.Zero;
         QueueRedraw();

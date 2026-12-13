@@ -1,6 +1,7 @@
-using Godot;
+﻿using Godot;
 using San9.Application;
 using San9.Application.Presentation;
+using San9.Client.Godot.Persistence;
 using San9.Content.Text;
 
 namespace San9.Client.Godot;
@@ -21,6 +22,8 @@ internal sealed class InformationPageFactory
     public required Action Back { get; init; }
     public required MapMessageLog RecordsLog { get; init; }
     public required Action<Settings.ProgressReportMode> ChangeReportMode { get; init; }
+    // Journal export writes into the user data root; hosts without one leave the action disabled.
+    public ClientDataPaths? DataPaths { get; init; }
     public Control Create()
     {
         if (State.Category == InformationCategory.Units && State.IsDetail)
@@ -172,9 +175,21 @@ internal sealed class InformationPageFactory
             };
             return catalog;
         }
+        if (State.Category == InformationCategory.Merit)
+        {
+            var catalog = new CatalogView
+            {
+                Service = Service, Textures = Textures, TableState = State.Catalog,
+                Title = "功勋榜", HintText = "画面显示各武将累积的功勋，点选项目名可排序。",
+                Pages = MeritCatalog.Pages,
+                ReadRows = _ => MeritCatalog.Read(Session, Texts).Rows.Select(r => new CatalogRow(r.Key.Id, r.Cells)).ToArray(),
+                Closed = Back
+            };
+            return catalog;
+        }
         if (State.Category == InformationCategory.Records)
             return new ProgressRecordView { Textures = Textures, Skin = Skin, RecordsLog = RecordsLog, ChangeReportMode = ChangeReportMode, Hint = Query.JournalHint, Closed = Back };
-        return new InformationJournalView { Read = Query.ReadChronicle, Skin = Skin, Textures = Textures, Hint = Query.JournalHint,
+        return new InformationJournalView { Read = Query.ReadChronicle, Skin = Skin, Textures = Textures, Hint = Query.JournalHint, DataPaths = DataPaths,
             Closed = Back };
     }
     private void OpenAdministrativeDetail(InformationCategory category, int id)

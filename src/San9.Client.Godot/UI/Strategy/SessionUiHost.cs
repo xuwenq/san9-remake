@@ -38,12 +38,15 @@ public partial class SessionUiHost : Node
     public bool CanSave => !IsSwitching && Hud.CanQuickSave;
     public bool IsBlocked => IsSwitching || Hud.SystemMenu?.IsVisibleInTree() == true;
     private GameSession? _session;
+    private Action? _refreshOfficerAssets;
     private Node? _sessionUi;
     private GameSession? _pending;
     private SessionReplacementKind _pendingKind;
     private CompanionSettingsStore _companionStore = null!;
     private CompanionConfiguration _companionSettings = CompanionConfiguration.Default;
+#if !SAN9_EXPORT_IMPORTER
     private DebugPanel? _debugPanel;
+#endif
     private bool _bound;
     private AutoSaveQueue _autoSaves = null!;
     private readonly CancellationTokenSource _lifetime = new();
@@ -62,6 +65,7 @@ public partial class SessionUiHost : Node
         LoadCompanionSettings();
         Music.SetEnabled(ReadSettings().MusicEnabled);
         World.SetEdgeScrollMode(Preferences.Current.EdgeScrollMode);
+        World.ConfigureMapDrag(ReadSettings().MapDrag);
         World.EdgeScrollModeChanged += RememberEdgeScrollMode;
         Activate(InitialSession, InitialSessionKind);
     }
@@ -71,13 +75,30 @@ public partial class SessionUiHost : Node
     public void Activate(GameSession next, SessionReplacementKind kind)
     {
         if (IsSwitching) return;
-        next.ConfigureCompanion(_companionSettings.Rules);
+        next.ConfigureCompanion(_companionSettings.Rules with
+            { SuppressSearchChoiceEvents = ReadSettings().SuppressSearchChoiceEvents });
+        ConfigureTraineeNames(next);
         next.EnableXunStartCheckpoints();
         _pending = next;
         _pendingKind = kind;
         if (_sessionUi is not null) _sessionUi.ProcessMode = ProcessModeEnum.Disabled;
         _bound = false;
         BindPendingScene();
+    }
+
+    /// <summary>
+    /// Promotion names are display data owned by the text catalog, so the host has to hand the pool to the session;
+    /// without it the four creation triggers stay deliberately inert rather than inventing names. Every replacement
+    /// path — startup, load, new game and control hand-over — reaches the session through here.
+    /// </summary>
+    private void ConfigureTraineeNames(GameSession session)
+    {
+        if (session.Snapshot.Simulation.Boundary != San9.Core.Simulation.SimulationBoundary.Stable)
+        {
+            GD.PushWarning("会话未在稳定边界，小兵提拔的姓名池暂未注入。");
+            return;
+        }
+        session.ConfigureTraineeNames(Content.Text);
     }
 
     private void LoadCompanionSettings()
@@ -136,12 +157,33 @@ public partial class SessionUiHost : Node
 
     private void CompleteSwitch()
     {
+        UnbindOfficerAssets();
         _sessionUi?.Free();
         _session = _pending!;
         Selection = new(Session);
         RecordsLog = new();
         _sessionUi = new Node { Name = "SessionUi" }; AddChild(_sessionUi);
         var backdropHost = new Node(); _sessionUi.AddChild(backdropHost);
+        // 小兵出师会把人写进会话定义，而不是资料集。HUD 的武将列表、出征选人、内政选人都拿这一份文本目录，
+        // 所以运行期新增的 created.{id}.name 必须在这里并进来；只给培养页合并会让这些列表抛出 Missing text。
+        var installedPortraits = Content.Portraits.Select(portrait => portrait.Image.Id).ToHashSet(StringComparer.Ordinal);
+        var display = KinshipPortraits.ForDisplay(Session.Definitions, installedPortraits);
+        var texts = display.AddText(Content.Text);
+        var portraits = display.AddPortraits(Content.Skin.Roles);
+        var skin = Content.Skin with { Roles = portraits };
+        Textures.UpdateRoles(portraits);
+        _refreshOfficerAssets = () =>
+        {
+            var current = KinshipPortraits.ForDisplay(Session.Definitions, installedPortraits);
+            var updated = current.AddText(Content.Text);
+            foreach (var (key, value) in updated.Entries) texts.Entries[key] = value;
+            foreach (var (id, profile) in updated.MessagePeople) texts.MessagePeople[id] = profile;
+            var roles = current.AddPortraits(Content.Skin.Roles);
+            portraits.Clear();
+            foreach (var (role, asset) in roles) portraits[role] = asset;
+            Textures.UpdateRoles(portraits);
+        };
+        Session.OfficerDefinitionsChanged += _refreshOfficerAssets;
         var overlayHost = StrategyOverlayHost.Create();
         var media = new SceneMoviePlayer
         {
@@ -155,8 +197,9 @@ public partial class SessionUiHost : Node
             ResumeStrategy = _pendingKind == SessionReplacementKind.ControlChange,
             CommandPresentation = Content.Presentation, ContentRoot = Content.ContentRoot,
             SaveStore = SaveStore,
+            DataPaths = DataPaths,
             StrategyReady = SavePendingCheckpoint,
-            SaveSummary = note => SaveSlotSummaryFactory.Create(Session, Definition, Content.Text, Content.Skin.Roles, note),
+            SaveSummary = note => SaveSlotSummaryFactory.Create(Session, Definition, texts, portraits, note),
             ActivateSession = next => Activate(next, SessionReplacementKind.Load),
             ReturnToOpening = ReturnToOpening, LoadGame = LoadSlot,
             ControlDelegated = () => Activate(Session, SessionReplacementKind.ControlChange),
@@ -171,22 +214,43 @@ public partial class SessionUiHost : Node
                 if (World.Day is not null && draft.FormationAppearanceEnabled != _companionSettings.FormationAppearanceEnabled)
                     throw new InvalidOperationException("当前地图演出尚未结束，暂不能切换阵型外观。");
                 _companionStore.Save(draft);
-                if (Session.Companion != draft.Rules) Session.ConfigureCompanion(draft.Rules);
+                var rules = draft.Rules with { SuppressSearchChoiceEvents = ReadSettings().SuppressSearchChoiceEvents };
+                if (Session.Companion != rules) Session.ConfigureCompanion(rules);
                 World.ConfigureFormationAppearance(draft.FormationAppearanceEnabled);
                 _companionSettings = draft;
             },
             ApplySettings = draft =>
             {
                 ApplySettings(draft);
+                if (Session.Companion.SuppressSearchChoiceEvents != draft.SuppressSearchChoiceEvents)
+                    Session.ConfigureCompanion(Session.Companion with { SuppressSearchChoiceEvents = draft.SuppressSearchChoiceEvents });
+                World.ConfigureMapDrag(draft.MapDrag);
                 Music.SetEnabled(draft.MusicEnabled);
             },
             BackdropHost = backdropHost, World = World, Selection = Selection, Session = Session, RecordsLog = RecordsLog,
-            Texts = Content.Text, Skin = Content.Skin, Textures = Textures
+            Texts = texts, Skin = skin, Textures = Textures
         };
         _sessionUi.AddChild(overlayHost);
         overlayHost.AddBackground(Hud);
         _sessionUi.AddChild(Hud);
+        // The promotion entry owns its own notice line and polls the session, so it is attached after the HUD is in
+        // the tree; the merged catalog keeps the built-in promotion copy under whatever the package carries.
+        Hud.AddChild(new TraineeHudEntry
+        {
+            Session = Session, Catalog = texts, Tactics = [.. Content.Scenario.Information.Tactics],
+            // 战法习得只播内容包自己的战斗演出：同一份已绑定剧本战法 id 的 presentation 与声音表。
+            Battle = Content.Presentation.Battle, Sounds = Content.Presentation.Sounds,
+            ContentRoot = Content.ContentRoot,
+            Service = Textures,
+            Overlay = overlayHost, Anchor = Hud, Name = "TraineeEntry"
+        });
+        Hud.AddChild(new KinshipHudEntry
+        {
+            Session = Session, Catalog = texts, Service = Textures,
+            Overlay = overlayHost, Anchor = Hud, Name = "KinshipEntry"
+        });
         _sessionUi.MoveChild(overlayHost, _sessionUi.GetChildCount() - 1);
+#if !SAN9_EXPORT_IMPORTER
         if (_debugPanel is null)
         {
             _debugPanel = new DebugPanel { World = World, Host = this };
@@ -194,11 +258,15 @@ public partial class SessionUiHost : Node
         }
         var debug = _debugPanel;
         MoveChild(debug, GetChildCount() - 1);
-        World.IsInspectionBlocked = p => IsSwitching || (debug.Visible && debug.GetRect().HasPoint(p));
+        bool DebugCovers(Vector2 p) => debug.Visible && debug.GetRect().HasPoint(p);
+#else
+        static bool DebugCovers(Vector2 _) => false;
+#endif
+        World.IsInspectionBlocked = p => IsSwitching || DebugCovers(p);
         World.IsInputBlocked = p => IsSwitching || Hud.Overview.IsOpen ||
-            (debug.Visible && debug.GetRect().HasPoint(p)) || Hud.IsBlockedPoint(p) || Hud.IsSpeechPoint(p);
+            DebugCovers(p) || Hud.IsBlockedPoint(p) || Hud.IsSpeechPoint(p);
         World.IsNavigationBlocked = p => IsSwitching ||
-            (debug.Visible && debug.GetRect().HasPoint(p)) || Hud.IsNavigationBlocked(p) || Hud.IsSpeechPoint(p);
+            DebugCovers(p) || Hud.IsNavigationBlocked(p) || Hud.IsSpeechPoint(p);
         World.CanNavigate = () => !IsSwitching && Hud.CanNavigateMap;
         World.CanIssueOrders = () => !IsSwitching && Hud.CanIssueOrders;
         _pending = null;
@@ -234,7 +302,8 @@ public partial class SessionUiHost : Node
         var token = _lifetime.Token;
         try
         {
-            long? sequence = await _autoSaves.Enqueue(session, view => SaveSlotSummaryFactory.Create(view, Definition, Content.Text, Content.Skin.Roles, "旬开始自动存档"));
+            long? sequence = await _autoSaves.Enqueue(session, view => SaveSlotSummaryFactory.Create(view, Definition,
+                session.Definitions.AddText(Content.Text), session.Definitions.AddPortraits(Content.Skin.Roles), "旬开始自动存档"));
             if (sequence is null || token.IsCancellationRequested || !ReferenceEquals(session, Session)) return;
             session.MarkSaved(sequence.Value);
         }
@@ -248,8 +317,16 @@ public partial class SessionUiHost : Node
         }
     }
 
+    private void UnbindOfficerAssets()
+    {
+        if (_session is not null && _refreshOfficerAssets is not null)
+            _session.OfficerDefinitionsChanged -= _refreshOfficerAssets;
+        _refreshOfficerAssets = null;
+    }
+
     public override void _ExitTree()
     {
+        UnbindOfficerAssets();
         _lifetime.Cancel(); _lifetime.Dispose();
         World.EdgeScrollModeChanged -= RememberEdgeScrollMode;
         _pending = null;

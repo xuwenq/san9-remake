@@ -39,6 +39,8 @@
 
 将第一条中的 `--ui-smoke` 换为 `--information-smoke` 或 `--runtime-smoke` 可复现对应场景。截图需要图形渲染；无图形模式不能作为 GPU 画面验收。字体入口在无图形模式下仅做逻辑检查，不输出 PNG。`--map-quit` 让世界场景完成所有检查与截图后退出。
 
+美术包换图核对另有临时工具 `local/tools/illustration-smoke/`：先 `python local/tools/illustration-smoke/install.py` 注入 `--illustration-smoke` 与两个 partial 文件，编译后按该目录 README 的命令逐张截图，结束后 `python local/tools/illustration-smoke/uninstall.py` 还原源码。它只服务导入验证，不属于补丁集，也不列入上表的常驻入口。判据是 stdout 的 `ILLUSTRATION_SCREENS_OK` 与 9 张角色图（8 个 `g_still` 事件加 `g_stilpk` 的 `event-consolidation`）；覆盖只到插图在真实旁白页的渲染，不触发探索或势力灭亡事件链。
+
 输出统一放在忽略的 `local/generated/verification/` 下，原位覆盖，不为每次开发保留副本。默认包下，字体输出位于 `verification/text/`；情报未指定截图路径时输出至 `verification/information/`，不写入工作目录。指定截图路径时，界面变体、导航、运行态前后及情报页面图片写在其同级目录。
 
 ## 使用边界

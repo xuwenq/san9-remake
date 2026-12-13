@@ -27,8 +27,7 @@ public static class PlayerRuleFiles
 
     private static T Parse<T>(byte[] bytes)
     {
-        var value = JsonSerializer.Deserialize<T>(bytes, ScenarioContentFiles.DataJsonOptions)
-            ?? throw new InvalidDataException("玩家规则资料为空。");
+        var value = PackageFiles.ReadContent<T>(bytes, ScenarioContentFiles.DataJsonOptions);
         ContentStructure.Validate(value);
         return value;
     }

@@ -31,6 +31,20 @@ public sealed class PortraitViewTests
     }
 
     [Theory]
+    [InlineData(PortraitView.Face, 243, 304)]
+    [InlineData(PortraitView.Bust, 405, 456)]
+    public void NonSquareMotherImageKeepsTheNativeCropAspect(PortraitView view, int width, int height)
+    {
+        var image = new ImageAsset("portrait/9", "portrait.png", 608, 968, 3);
+        var portrait = new PortraitDefinition(9, image, new(0, 0), new(0, 0));
+
+        var crop = portrait.GetView(view);
+
+        Assert.Equal((width, height), (crop.Width, crop.Height));
+        Assert.Same(image.File, crop.File);
+    }
+
+    [Theory]
     [InlineData(240, 38, 0, 160, 180, 70, 30, 96, 120)]
     [InlineData(512, 81, 0, 341, 384, 149, 64, 205, 256)]
     [InlineData(960, 152, 0, 640, 720, 280, 120, 384, 480)]

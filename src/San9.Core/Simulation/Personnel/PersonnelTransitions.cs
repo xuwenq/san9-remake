@@ -55,7 +55,10 @@ internal static class PersonnelTransitions
         RecruitmentRules.SetLoyalty(world, personId, recipient, loyalty, reason, events);
         world.Replace(BeginStatus(world.Officers[personId], person.IsServing ? OfficerStatus.Serving : person.Status,
             world.Clock.Year) with { OwnerId = recipient });
-        events.Add(new PersonAffiliationChangedEvent(world.Clock, personId, person.OwnerId, recipient, place));
+        events.Add(new PersonAffiliationChangedEvent(world.Clock, personId, person.OwnerId, recipient, place)
+        {
+            IsDefection = reason is "unit-defected" or "settlement-defected" or "personnel-recruited"
+        });
     }
 
     internal static void Capture(WorldMutation world, int personId, int? settlementId, int? unitId,
@@ -122,7 +125,10 @@ internal static class PersonnelTransitions
         {
             OwnerId = forceId, SettlementId = destinationId, RegionId = null, UnitId = null
         });
-        events.Add(new PersonAffiliationChangedEvent(world.Clock, personId, person.OwnerId, forceId, destinationId));
+        events.Add(new PersonAffiliationChangedEvent(world.Clock, personId, person.OwnerId, forceId, destinationId)
+        {
+            IsDefection = person.IsServing && person.OwnerId is int previousOwner && previousOwner != forceId
+        });
     }
 
     internal static void Move(WorldMutation world, PersistentTask task, List<DomainEvent> events, PersonnelRulebook places, bool afterDailyCommands)

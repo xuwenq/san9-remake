@@ -16,6 +16,7 @@ public partial class EndingView : FixedPage
     public TextCatalog Texts { get; init; } = null!;
     public CommandPresentation Presentation { get; init; } = null!;
     public string ContentRoot { get; init; } = "";
+    public Settings.DialogueStyle DialogueStyle { get; init; } = Settings.DialogueStyle.Full;
     public Func<Settings.MessageSpeed> ReadMessageSpeed { get; init; } = () => Settings.MessageSpeed.Normal;
     public bool SoundEnabled { get; init; }
     public ISceneMedia Media { get; init; } = null!;
@@ -86,7 +87,7 @@ public partial class EndingView : FixedPage
         Textures = Textures,
         Sounds = Presentation.Sounds,
         ContentRoot = ContentRoot,
-        SoundEnabled = SoundEnabled, ReadMessageSpeed = ReadMessageSpeed,
+        SoundEnabled = SoundEnabled, ReadMessageSpeed = ReadMessageSpeed, DialogueStyle = DialogueStyle,
         IllustrationFadeSeconds = 1,
         Closed = next
     });

@@ -30,6 +30,27 @@ internal static class AttackRequestDiplomacy
             Member(owner) && (Member(requester) || Member(requested)));
     }
 
+    internal static bool AiRequestStillLocal(WorldMutation world, PersistentTask task, SimulationRules rules)
+    {
+        if (task.AttackRequest is not { } mission ||
+            !world.Simulation.Controls.Any(c => c.ForceId == mission.TargetForceId && c.Kind == ControllerKind.Player))
+            return true;
+        bool automated = world.Simulation.Controls.Any(c => c.Kind == ControllerKind.Automatic &&
+            c.ForceId == task.ForceId && c.ControllerId == task.ControllerId) ||
+            world.Corps.Values.Any(c => c.OwnerId == task.ForceId && CorpsControl.ControllerId(c.Id) == task.ControllerId);
+        if (!automated) return true;
+        if (!world.Settlements.TryGetValue(mission.TargetSettlementId, out var target)) return false;
+        if (rules.Military is not { } map || !map.TryPlace(target, out var targetPlace) ||
+            map.RegionAt(targetPlace.Position) is not int region) return true;
+        var neighbors = map.TerritoryConnections(world.Settlements.Values)
+            .Where(connection => connection.FromRegionId == region).Select(connection => connection.ToRegionId).ToHashSet();
+        if (neighbors.Count == 0) return true;
+        bool Adjacent(int forceId) => world.Settlements.Values.Any(place => place.OwnerId == forceId &&
+            !place.IsDormant && !place.IsDestroyed && map.TryPlace(place, out var location) &&
+            map.RegionAt(location.Position) is int neighbor && neighbors.Contains(neighbor));
+        return Adjacent(task.ForceId) && Adjacent(mission.TargetForceId);
+    }
+
     internal static bool Duplicate(WorldMutation world, int requester, int requested, int target) =>
         world.Simulation.AttackRequests.Any(r => r.RequesterForceId == requester && r.RequestedForceId == requested && r.TargetSettlementId == target);
 
@@ -197,6 +218,7 @@ internal sealed class AttackRequestRule(SimulationRules rules) : TaskRule
         { TargetOfficerId: null, SuccessRoll: >= 0 and < 100, ReturnLeg: null,
           UnitStrategy: null, Burn: null, Seize: null, Gossip: null } && DiplomacyJourney.HasValidSchedule(task);
     internal override bool Validate(WorldMutation world, PersistentTask task) => HasValidPayload(task) &&
+        AttackRequestDiplomacy.AiRequestStillLocal(world, task, rules) &&
         AttackRequestDiplomacy.Target(world, task.ForceId, task.AttackRequest!.TargetForceId, task.AttackRequest.TargetSettlementId) &&
         (AttackRequestDiplomacy.Duplicate(world, task.ForceId, task.AttackRequest.TargetForceId, task.AttackRequest.TargetSettlementId) ||
             task.AttackRequest.Offer is not { } offer || AttackRequestDiplomacy.OfferValid(world, task, offer, rules));

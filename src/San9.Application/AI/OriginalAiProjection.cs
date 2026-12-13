@@ -156,7 +156,7 @@ internal sealed class OriginalAiProjection(SimulationEngine engine, ScenarioInit
         return inputs = new(corps.OwnerId, corps.Treasury.Money, corps.Treasury.Food, SalaryDemand(world, corps, salaries, root, units, settlementCorps), foodNeed, recruitmentAllowed,
             places.Select(s => new OriginalDomesticSite(DomesticObservation.Settlement(s, corps.Id, corps.Treasury.Money, corps.Treasury.Food,
                 available[s.Id].Select(o => o.Id).ToImmutableArray()), s.Kind == SettlementKind.City,
-                geography.HasFrontierInCity(s.Id, corps.OwnerId), geography.Priority(s.Id, corps.OwnerId))).ToImmutableArray(), ownAbilities);
+                geography.HasFrontierInCity(s.Id, corps.OwnerId), geography.Priority(s.Id, corps.OwnerId))).ToImmutableArray(), ownAbilities) { RationDays = foodDays };
     }
 
     internal DomesticSettlementObservation? Observe(int id)
@@ -189,7 +189,8 @@ internal sealed class OriginalAiProjection(SimulationEngine engine, ScenarioInit
                 officer.SettlementId is int home ? accounts.GetValueOrDefault(home, root) : root;
             if (account == corps.Id) payroll += officer.OfficeId is int office ? salaries[office] : 1;
         }
-        int days = 90 - ((world.Clock.Month - 1) % 3 * 30 + (world.Clock.Day - 1) / 10 * 10);
-        return payroll * (days / 10);
+        return payroll * SalaryPeriods(world.Clock);
     }
+
+    internal static int SalaryPeriods(GameClock clock) => 9 - (clock.Month - 1) % 3 * 3 - (clock.Day - 1) / 10;
 }

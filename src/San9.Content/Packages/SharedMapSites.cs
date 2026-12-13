@@ -57,7 +57,7 @@ public sealed record SharedMapSites(Dictionary<int, MapSite> Sites, Dictionary<s
             foreach (var field in new[] { "militaryPlaces", "unbuiltPlaces" })
                 foreach (var item in node[field]!.AsArray())
                     item!["position"] = JsonSerializer.SerializeToNode(MapCoordinates.Center(Require(item!).Cell), ScenarioContentFiles.DataJsonOptions);
-        var value = node.Deserialize<T>(ScenarioContentFiles.DataJsonOptions) ?? throw new InvalidDataException("Empty scenario.");
+        var value = PackageFiles.ReadContent<T>(JsonSerializer.SerializeToElement(node), ScenarioContentFiles.DataJsonOptions);
         ContentStructure.Validate(value);
         return value;
     }

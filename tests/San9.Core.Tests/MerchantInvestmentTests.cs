@@ -12,15 +12,28 @@ public sealed class MerchantInvestmentTests
         12, 50, 1000, 100, 5, 20, 3, 2, 4, 5) { Id = "merchant", Consumption = EventConsumption.None };
     private static SimulationRules Rules => new() { Personnel = new([new(1, new(0, 0)), new(2, new(0, 0)), new(3, new(0, 0))], searchEvents: [Definition]) };
     private static ulong Seed(int roll) => TestSeeds.StateForRoll(roll);
-    private static (WorldMutation World, PersistentTask Task) Create(int eligibilityRoll = 0, int investmentRoll = 0)
+    private static (WorldMutation World, PersistentTask Task) Create(int eligibilityRoll = 0, int investmentRoll = 0, bool suppress = false)
     {
         var world = WorldState.Create(new(190, 2, 1), 1,
             [new(1, 51) { BaseTrust = 51, LeaderId = 1 }, new(2, 51) { BaseTrust = 51 }],
             [new(1, 1, 0, 100, 100, 0, 0, 0, 100, 0, 100)],
             [new(1, 1, 1, new(0, 0, 0, 0), false) { Status = OfficerStatus.Ruler }, new(3, 1, 1, new(0, 0, 99, 0), false)],
-            controls: [new("player", 1, ControllerKind.Player), new("other", 2, ControllerKind.Player)], foodExchangeRate: 7, corps: [new San9.Core.Domain.CorpsState(1, 1, 1, new(5000, 100)) { IsRoot = true }, new San9.Core.Domain.CorpsState(2, 2, null, new(5000, 100)) { IsRoot = true }]).BeginMutation();
+            controls: [new("player", 1, ControllerKind.Player), new("other", 2, ControllerKind.Player)], foodExchangeRate: 7, corps: [new San9.Core.Domain.CorpsState(1, 1, 1, new(5000, 100)) { IsRoot = true }, new San9.Core.Domain.CorpsState(2, 2, null, new(5000, 100)) { IsRoot = true }]).BeginMutation(companion: CompanionSettings.Default with { SuppressSearchChoiceEvents = suppress });
         world.SetSimulation(world.Simulation with { RandomStreams = [new("event-search-eligibility", Seed(eligibilityRoll)), new("event-merchant-investment", Seed(investmentRoll))] });
         return (world, new(Guid.NewGuid(), "personnel-search", "player", 1, 3, 1, world.Clock, world.Clock, 0, 0) { Journey = new(1, null, 0) });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SuppressionSkipsTheMerchantBeforeItsEligibilityRoll(bool suppress)
+    {
+        var (world, task) = Create(suppress: suppress);
+        ulong seed = world.Simulation.RandomStreams.Single(s => s.Name == "event-search-eligibility").State;
+        Assert.Equal(!suppress, SearchEvents.Prepare(world, task, Rules, [], out var encounter));
+        Assert.Equal(!suppress, encounter is MerchantInvestmentEncounter);
+        Assert.Equal(suppress, seed == world.Simulation.RandomStreams.Single(s => s.Name == "event-search-eligibility").State);
+        Assert.False(SearchEvents.RequiresChoice(new HealingSearchEventDefinition(99, [], 1)));
     }
 
     [Theory]

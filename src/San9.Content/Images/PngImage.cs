@@ -4,7 +4,7 @@ using System.Text;
 
 namespace San9.Content.Images;
 
-// Package PNG contract: lossless, 8-bit, non-interlaced, filter 0, RGB/RGBA/gray.
+// Package PNG contract: lossless, 8-bit, non-interlaced, standard row filters, RGB/RGBA/gray.
 public sealed record PngImage(int Width, int Height, int Channels, byte[] Pixels)
 {
     private static readonly byte[] Signature = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -69,11 +69,40 @@ public sealed record PngImage(int Width, int Height, int Channels, byte[] Pixels
         byte[] pixels = new byte[checked(w * h * channels)];
         for (int y = 0; y < h; y++)
         {
-            if (z.ReadByte() != 0) throw new InvalidDataException("Unsupported PNG filter.");
-            z.ReadExactly(pixels.AsSpan(y * w * channels, w * channels));
+            int filter = z.ReadByte();
+            if (filter is < 0 or > 4) throw new InvalidDataException("Unsupported PNG filter.");
+            int stride = w * channels;
+            var row = pixels.AsSpan(y * stride, stride);
+            z.ReadExactly(row);
+            if (filter == 0) continue;
+            ReadOnlySpan<byte> previous = y == 0 ? [] : pixels.AsSpan((y - 1) * stride, stride);
+            for (int x = 0; x < row.Length; x++)
+            {
+                int left = x >= channels ? row[x - channels] : 0;
+                int above = previous.IsEmpty ? 0 : previous[x];
+                int upperLeft = previous.IsEmpty || x < channels ? 0 : previous[x - channels];
+                int predictor = filter switch
+                {
+                    1 => left,
+                    2 => above,
+                    3 => (left + above) / 2,
+                    _ => Paeth(left, above, upperLeft)
+                };
+                row[x] = unchecked((byte)(row[x] + predictor));
+            }
         }
         if (z.ReadByte() != -1) throw new InvalidDataException("Excess PNG pixels.");
         return new(w, h, channels, pixels);
+    }
+
+    private static int Paeth(int left, int above, int upperLeft)
+    {
+        int estimate = left + above - upperLeft;
+        int leftDistance = Math.Abs(estimate - left);
+        int aboveDistance = Math.Abs(estimate - above);
+        int upperLeftDistance = Math.Abs(estimate - upperLeft);
+        if (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance) return left;
+        return aboveDistance <= upperLeftDistance ? above : upperLeft;
     }
 
     private void Validate()

@@ -12,7 +12,13 @@ public partial class StrategyOverlayHost : Control
 
     public InteractionLocks Workflows { get; } = new();
 
-    public void AddWorkflow(Control view, InteractionBlock blocked = InteractionBlock.Orders)
+    public void AddWorkflow(Control view, InteractionBlock blocked = InteractionBlock.Orders) =>
+        AddNow(view, blocked);
+
+    internal void AddPriorityWorkflow(Control view, InteractionBlock blocked = InteractionBlock.Orders) =>
+        AddNow(view, blocked | InteractionBlock.Continuation | InteractionBlock.Playback);
+
+    private void AddNow(Control view, InteractionBlock blocked)
     {
         var lease = Workflows.Acquire(blocked);
         void Release() { view.TreeExiting -= Release; lease.Dispose(); }
@@ -22,4 +28,5 @@ public partial class StrategyOverlayHost : Control
     }
 
     public bool HasModal => _modals.HasModal;
+    internal bool IsTopModal(Control view) => _modals.IsTop(view);
 }

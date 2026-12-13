@@ -52,7 +52,11 @@ public sealed record RecruitmentResolvedEvent(GameClock Clock, int OfficerId, in
 }
 public sealed record RecruitmentOccurrence(int ForceId, OfficerStatus PreviousStatus, PersonOccurrence Target,
     bool TransferredUnit, bool TransferredPlace, int? DetainingForceId);
-public sealed record PersonAffiliationChangedEvent(GameClock Clock, int OfficerId, int? PreviousForceId, int? ForceId, int PlaceId) : DomainEvent;
+public sealed record PersonAffiliationChangedEvent(GameClock Clock, int OfficerId, int? PreviousForceId, int? ForceId, int PlaceId) : DomainEvent
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsDefection { get; init; }
+}
 public sealed record OfficerMovedEvent(GameClock Clock, int OfficerId, int OriginId, int DestinationId,
     PersonnelArrivalOccurrence Arrival) : DomainEvent;
 public sealed record ForceRelationChangedEvent(GameClock Clock, int FirstId, int SecondId, int Previous, int Current, [property: System.Text.Json.Serialization.JsonRequired] bool Notify) : DomainEvent;
@@ -363,6 +367,7 @@ internal sealed class PersonnelMissionRule(SimulationRules simulationRules, stri
         else
         {
             if (Direct(world, task) && ThreeVisits.Search(world, task, simulationRules.ThreeVisits, rules, economy, events)) return null;
+            // 2026-12-06 用户裁决：山阳公是历史主线事件，不受探索抑制开关影响。
             if (Direct(world, task) && ShanyangGong.Eligible(world, task, simulationRules))
                 return task with { SearchEncounter = new ShanyangGongEncounter() };
             if (Direct(world, task) && SearchEvents.Prepare(world, task, simulationRules, events, out var special))
@@ -371,6 +376,7 @@ internal sealed class PersonnelMissionRule(SimulationRules simulationRules, stri
                 PersonnelReturns.Start(world, task, rules, events, true);
                 return null;
             }
+            // 2026-12-06 用户裁决：发现武将必须弹框，不受探索抑制开关影响（不再静默 accept:false）。
             var candidate = SelectPerson(world, task, out long score);
             if (candidate is not null) return task with { SearchEncounter = new PersonSearchEncounter(candidate.Id) };
             ResolveOtherSearchResults(world, task, score, events);

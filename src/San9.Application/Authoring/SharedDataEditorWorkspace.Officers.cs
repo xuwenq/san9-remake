@@ -53,19 +53,18 @@ public sealed partial class SharedDataEditorWorkspace
         var draft = Definitions;
         var people = OfficerCatalog;
         var source = copyFrom is int original ? GetOfficer(original) : null;
-        int maximum = Officers.Select(p => p.Id).DefaultIfEmpty(-1).Max();
-        await foreach (var reference in ReadOfficerReferencesAsync(token: token)) maximum = Math.Max(maximum, reference.Id);
-        long next = Math.Max(_baseOfficerIdentityFloor, Math.Max(OfficerCatalog.NextOfficerId, (long)maximum + 1));
-        if (next > int.MaxValue) throw new InvalidDataException("无法分配新的武将身份。");
+        var reserved = Officers.Select(p => p.Id).Concat(_baseOfficerIds).ToHashSet();
+        await foreach (var reference in ReadOfficerReferencesAsync(token: token)) reserved.Add(reference.Id);
+        int id = OfficerIdentityRanges.Next(OfficerIdentityRanges.Authored, people.NextOfficerId, reserved)
+            ?? throw new InvalidDataException("无法分配新的自建武将身份。");
         EnsureCatalogDraft(draft, people, token);
-        int id = (int)next;
         var person = source is null ? OfficerDefaults.Create(id) : source with
         {
             Id = id, Name = source.Name + "副本", NameKey = $"authored.officer.{id}",
             CourtesyNameKey = source.CourtesyName is null ? null : $"authored.officer.{id}.courtesy",
             BiographyKey = source.Biography is null ? null : $"authored.officer.{id}.biography"
         };
-        OfficerCatalog = OfficerCatalog with { Officers = [.. Officers, person], NextOfficerId = next + 1 };
+        OfficerCatalog = OfficerCatalog with { Officers = [.. Officers, person], NextOfficerId = (long)id + 1 };
         _officerBaselines.Add(id, person); UpdateOfficerChange(id);
         return person;
     }

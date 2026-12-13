@@ -33,6 +33,7 @@ public partial class OpeningSetupDialog : ModalView
     private OpeningCityPicker? _cityPicker;
     private GameDialog? _message;
     private readonly HashSet<int> _people = [];
+    private readonly HashSet<string> _notified = [];
     private Dictionary<int, OfficerDefaults> _officers = null!;
 
     public override void _Ready()
@@ -158,7 +159,7 @@ public partial class OpeningSetupDialog : ModalView
     private void CloseMessage() { RemoveChild(_message!); _message!.QueueFree(); _message = null; }
     private void Apply(Action action)
     {
-        try { action(); Changed(); }
+        try { action(); Changed(); NotifyDroppedTactics(); }
         catch (InvalidDataException error)
         {
             _message = new GameDialog { Textures = _skin, Size = Size };
@@ -166,6 +167,16 @@ public partial class OpeningSetupDialog : ModalView
             _message.Closed += () => { CloseMessage(); if (!CreateForces) ChoosePeople(); };
             AddChild(_message);
         }
+    }
+    /// <summary>Surfaces what the composer dropped because this scenario does not define it; each notice shows once.</summary>
+    private void NotifyDroppedTactics()
+    {
+        string[] pending = Draft.Composition.Notices.Where(notice => _notified.Add(notice)).ToArray();
+        if (pending.Length == 0 || _message is not null) return;
+        _message = new GameDialog { Textures = _skin, Size = Size };
+        _message.SetNotice(string.Join('\n', pending));
+        _message.Closed += CloseMessage;
+        AddChild(_message);
     }
     private string CityName(int id) => Draft.Text.Resolve(Draft.Source.Settlements.Single(s => s.Id == id).NameKey);
     private static Vector2 Point(ScenarioPreviewPoint p) => new(p.X, p.Y);

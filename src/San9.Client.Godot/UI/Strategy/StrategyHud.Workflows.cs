@@ -28,7 +28,7 @@ public partial class StrategyHud
         _appointmentFlow = new() { Services = services }; AddChild(_appointmentFlow);
         _facilityFlow = new() { Services = services }; AddChild(_facilityFlow);
         _demolitionFlow = new() { Services = services }; AddChild(_demolitionFlow);
-        _missionFlow = new() { Services = services }; AddChild(_missionFlow);
+        _missionFlow = new() { Services = services, PresentAdvice = (owner, messages) => _presentation.OpenCommandAdvice(owner, owner.Draft.View, messages) }; AddChild(_missionFlow);
         _corpsFlow = new() { Services = services }; AddChild(_corpsFlow);
     }
     private void ClearCommandSelection()

@@ -34,8 +34,41 @@ internal sealed class ScenarioSessionDefinition
     }
 
     internal ScenarioInitialState Content { get; }
-    internal SessionDefinitions Definitions { get; }
+    // A session never withdraws an identity, so an appended definition stays valid for every later projection and save.
+    internal SessionDefinitions Definitions { get; private set; }
     internal ImmutableArray<int> InitialPlayerForceIds { get; }
+
+    /// <summary>Registers a person created after the session started.</summary>
+    internal void Append(OfficerDefaults person) => Assign(person, replace: false);
+
+    /// <summary>Replaces the display identity of a candidate that was rerolled while still waiting.</summary>
+    internal void Replace(OfficerDefaults person) => Assign(person, replace: true);
+
+    private void Assign(OfficerDefaults person, bool replace)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        bool exists = Definitions.Officers.Any(p => p.Id == person.Id);
+        if (exists != replace)
+            throw new ArgumentException(replace ? "Unknown officer identity." : "Officer identity is already defined.");
+        var officers = exists ? Definitions.Officers.Select(p => p.Id == person.Id ? person : p)
+            : Definitions.Officers.Append(person);
+        var identity = SessionDefinitions.Identity(person);
+        var identities = exists ? Definitions.Identities.Select(p => p.Id == person.Id ? identity : p)
+            : Definitions.Identities.Append(identity);
+        // OfficerIds is the persisted identity set; Officers is the resolved projection rebuilt on load.
+        var ids = exists ? Definitions.OfficerIds
+            : Definitions.OfficerIds.Append(person.Id).Order().ToImmutableArray();
+        var next = Definitions with
+        {
+            OfficerIds = ids,
+            Identities = ImmutableArray.CreateRange(identities.OrderBy(p => p.Id).ToArray()),
+            Officers = ImmutableArray.CreateRange(officers.OrderBy(p => p.Id).ToArray())
+        };
+        next.Validate(Content);
+        Definitions = next;
+    }
+
+
 
     internal static ScenarioInitialState ActivatePlayerForces(ScenarioInitialState definition, IReadOnlyCollection<int> playerForceIds)
     {
@@ -77,14 +110,15 @@ internal sealed class ScenarioSessionDefinition
         return new StrategySnapshotSource(Content, Rules, Definitions).Project(world);
     }
     internal WorldState CreateWorld(ulong seed, int computerDamageBonusPercent = 0, bool battleDeathsEnabled = false,
-        ControllerKind playerForceController = ControllerKind.Player, NewGameSettings? settings = null) => WorldState.Create(new(Content.Year, Content.Month, Content.Day), seed,
+        ControllerKind playerForceController = ControllerKind.Player, NewGameSettings? settings = null, Func<int, AiKind>? aiKindSelector = null) => WorldState.Create(new(Content.Year, Content.Month, Content.Day), seed,
         Forces(),
         BarbarianStartup.CreateSettlements(Forces(), Settlements(), Content.Officers.Select(o => o.State)),
-        Content.Officers.Select(o => o.CreateState(Content.Year)), Content.Units, Content.Information.Corps,
+        OpeningBrotherhoods.CreateOfficers(Content), Content.Units, Content.Information.Corps,
         InitialTreasures(), Content.Information.Relations,
         Content.Forces.Where(f => !f.IsDormant).OrderBy(f => _playerForces.Contains(f.Id) ? 0 : 1).ThenBy(f => f.Id)
             .Select(f => new ControlSeat(_playerForces.Contains(f.Id) && playerForceController == ControllerKind.Player ? "player" : $"ai:{f.Id}", f.Id,
-                _playerForces.Contains(f.Id) ? playerForceController : ControllerKind.Automatic)), computerDamageBonusPercent, Content.Alliance,
+                _playerForces.Contains(f.Id) ? playerForceController : ControllerKind.Automatic)
+                { AiKind = aiKindSelector?.Invoke(f.Id) ?? AiKind.Original }), computerDamageBonusPercent, Content.Alliance,
         Content.AttackRequests.Select(r => new AttackRequestState(r.RequestedForceId, r.RequesterForceId, r.TargetSettlementId,
             Content.Settlements.Single(s => s.Id == r.TargetSettlementId).OwnerId!.Value, r.RemainingXun)), Content.AnnualAppearancesEnabled, Content.NaturalDeathsEnabled, Content.FreeOfficerMigrationEnabled, battleDeathsEnabled, Content.OfficeRequestsEnabled, Content.ConsumedEventKeys, Content.ForceConsolidationEnabled, Content.ForceEmergenceEnabled, Content.CityIndependenceEnabled, Content.ImperialCourtEnded, Content.ThreeVisitsStarted, Content.FoodExchangeRate, Content.SettlementDefectionsEnabled, Content.UnitDefectionsEnabled,
         settings ?? new NewGameSettings { Difficulty = Content.OriginalAi.Advanced ? GameDifficulty.Advanced : GameDifficulty.Beginner }, OfficerStartingPlaces(), _playerForces,

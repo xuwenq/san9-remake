@@ -69,7 +69,7 @@ public static class CombatMath
         if (attacker.Soldiers == 0 || defender.Soldiers == 0) return 0;
         var attack = BigInteger.Max(1, usesRockfallPower ? RockfallPower(attacker) : FormationPower(attacker, attackCoefficient, 25));
         var defense = BigInteger.Max(1, FormationPower(defender, defenseCoefficient, 15) +
-            (long)durability * (increaseDurabilityDefense ? 3 : 2) / 5);
+            (long)durability * (increaseDurabilityDefense ? 3 : 2) / 10);
         var margin = BigInteger.Max(0, attack - defense + 900);
         var a = BigInteger.Max(1, margin * margin / 2000);
         ulong b = ((ulong)attacker.Soldiers + defender.Soldiers) / 70 + 400;

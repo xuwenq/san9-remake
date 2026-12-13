@@ -150,7 +150,7 @@ public partial class MapWorld : Node2D
         PreviewSeasonOverride = season;
         BeginLoad(DesiredSeason);
     }
-    private string DesiredSeason => PresentationSeason ?? PreviewSeasonOverride ?? CalendarSeason.ForMonth(View.Month);
+    private string DesiredSeason => PreviewSeasonOverride ?? PresentationSeason ?? CalendarSeason.ForMonth(View.Month);
 
     public void ConfigureFormationAppearance(bool enabled)
     {
@@ -209,12 +209,12 @@ public partial class MapWorld : Node2D
             }
         }
         if (_selectionGesture.Start is not null && (!NavigationAvailable || TargetPicked is not null ||
-            CanIssueOrders?.Invoke() == false || Input.IsMouseButtonPressed(MouseButton.Middle) ||
-            !Input.IsMouseButtonPressed(MouseButton.Left))) _selectionGesture.Cancel();
+            CanIssueOrders?.Invoke() == false || Input.IsMouseButtonPressed(DragBindings.Pan) ||
+            !Input.IsMouseButtonPressed(DragBindings.Select))) _selectionGesture.Cancel();
         _animationMilliseconds += delta * 1000;
         _unitPositionClock.Advance(delta, Day);
         long start = Stopwatch.GetTimestamp();
-        if (!Input.IsMouseButtonPressed(MouseButton.Middle)) _mapDrag.Cancel();
+        if (!Input.IsMouseButtonPressed(DragBindings.Pan)) _mapDrag.Cancel();
         SynchronizeSeason();
         if (_loading is { IsCompleted: true } completed)
         {
@@ -378,37 +378,27 @@ public partial class MapWorld : Node2D
             if (!GetViewportRect().HasPoint(button.Position)) return;
             if (!CanPickAt(button.Position)) { _mapDrag.Cancel(); return; }
             if (IsInputBlocked?.Invoke(button.Position) == true) { _mapDrag.Cancel(); return; }
+            if (button.ButtonIndex == DragBindings.Pan)
+            {
+                if (button.Pressed)
+                {
+                    _dragAppend = button.ShiftPressed;
+                    _mapDrag.Press(new(button.Position.X, button.Position.Y));
+                }
+                GetViewport().SetInputAsHandled(); return;
+            }
             if (button.ButtonIndex is MouseButton.Left or MouseButton.Right && TargetPicked is { } pick)
             {
                 if (button.Pressed)
                 {
                     if (button.ButtonIndex == MouseButton.Right) pick(null);
-                    else if (CanPickAt(button.Position))
-                    {
-                        if (SitePicked is { } sitePick)
-                        {
-                            if (ConstructionHit(button.Position).Cell is { } cell) sitePick(cell);
-                        }
-                        else if (ObjectsAtViewport(button.Position) is { Count: > 0 } hits)
-                            PickObject(button.Position, hits, TargetAllowed, () => TargetPicked == pick, target => pick(target));
-                        else
-                        {
-                            var point = ViewportToWorld(button.Position);
-                            if (MapGeometry.TrySquare(point.X, point.Y, out int x, out int y, _map!.Width, _map.Height)) WaypointPicked?.Invoke(new(x, y));
-                        }
-                    }
+                    else PickCommandTarget(button.Position, pick);
                 }
                 GetViewport().SetInputAsHandled(); return;
             }
             if (button.ButtonIndex is MouseButton.Left or MouseButton.Right && CanIssueOrders?.Invoke() == false)
             { GetViewport().SetInputAsHandled(); return; }
-            if (button.ButtonIndex == MouseButton.Middle)
-            {
-                if (button.Pressed) _mapDrag.Press(new(button.Position.X, button.Position.Y));
-                else _mapDrag.Cancel();
-                GetViewport().SetInputAsHandled();
-            }
-            else if (button.Pressed && button.ButtonIndex == MouseButton.Right)
+            if (button.Pressed && button.ButtonIndex == MouseButton.Right)
             {
                 _mapDrag.Cancel();
                 if (ObjectsAtViewport(button.Position) is { Count: > 0 } hits)
@@ -422,27 +412,37 @@ public partial class MapWorld : Node2D
             }
             else if (button.Pressed && button.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
             {
-                if (_mapDrag.IsHeld || Input.IsMouseButtonPressed(MouseButton.Middle))
+                if (_mapDrag.IsHeld || Input.IsMouseButtonPressed(DragBindings.Pan))
                 { GetViewport().SetInputAsHandled(); return; }
                 var offset = button.Position - ViewportSize / 2;
                 float zoom = Math.Clamp(RequestedZoom * (button.ButtonIndex == MouseButton.WheelUp ? 1.2f : 1 / 1.2f), .25f, 2);
                 var center = RequestedPosition + offset / RequestedZoom - offset / zoom;
                 RequestView(new(center.X, center.Y, zoom)); GetViewport().SetInputAsHandled();
             }
-            else if (button.Pressed && button.ButtonIndex == MouseButton.Left)
+            else if (button.Pressed && button.ButtonIndex == DragBindings.Select)
             {
                 _selectionGesture.Press(new(button.Position.X, button.Position.Y), button.ShiftPressed);
                 GetViewport().SetInputAsHandled();
             }
         }
-        else if (input is InputEventMouseMotion motion && _mapDrag.IsHeld)
+    }
+
+    private void PickCommandTarget(Vector2 position, Action<MapObjectTarget?> pick)
+    {
+        if (SitePicked is { } sitePick)
         {
-            if (IsInputBlocked?.Invoke(motion.Position) == true) { _mapDrag.Cancel(); return; }
-            var movement = _mapDrag.Move(new(motion.Position.X, motion.Position.Y));
-            if (movement != default) MoveWorld(-movement.X / RequestedZoom, -movement.Y / RequestedZoom);
-            GetViewport().SetInputAsHandled();
+            if (ConstructionHit(position).Cell is { } cell) sitePick(cell);
+        }
+        else if (ObjectsAtViewport(position) is { Count: > 0 } hits)
+            PickObject(position, hits, TargetAllowed, () => TargetPicked == pick, target => pick(target));
+        else
+        {
+            var point = ViewportToWorld(position);
+            if (MapGeometry.TrySquare(point.X, point.Y, out int x, out int y, _map!.Width, _map.Height))
+                WaypointPicked?.Invoke(new(x, y));
         }
     }
+
     public override void _ExitTree()
     {
         GetWindow().MouseExited -= ResetNavigation;

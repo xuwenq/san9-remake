@@ -26,6 +26,17 @@ public sealed record TacticRule(int Id, int? Category, TacticEffect Effect, int 
     [JsonRequired] public int? ContactRange { get; init; }
     [JsonRequired] public TacticTargetTerrain TargetTerrain { get; init; }
     [JsonRequired] public FacilityAttackModifier? FacilityAttack { get; init; }
+    /// <summary>Highest training tier in every officer tactic family, including ties.</summary>
+    public static ImmutableHashSet<int> HighestTrainingTier(IEnumerable<TacticRule> tactics) =>
+        tactics.Where(tactic => tactic.IsOfficerTactic)
+            .GroupBy(tactic => tactic.Category)
+            .Where(group => group.Select(tactic => tactic.TrainingRequirement).Distinct().Skip(1).Any())
+            .SelectMany(group =>
+            {
+                int highest = group.Max(tactic => tactic.TrainingRequirement);
+                return group.Where(tactic => tactic.TrainingRequirement == highest);
+            }).Select(tactic => tactic.Id).ToImmutableHashSet();
+
     internal void Validate(IReadOnlyDictionary<int, FormationRule> formations)
     {
         if (SnipingProficiencyCategory is < 0 or > 8 || SnipingProficiencyCategory is not null && Effect != TacticEffect.Martial)

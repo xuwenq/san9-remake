@@ -7,8 +7,24 @@ namespace San9.Application.AI;
 
 internal sealed partial class OriginalAiMilitary
 {
+    // 实验开关：SAN9_AI_ATTACK_MORALE=75 把主动出兵的士气门槛从 90 降到 75（不设或越界则保持 90）。
+    private static readonly int AttackMorale =
+        int.TryParse(System.Environment.GetEnvironmentVariable("SAN9_AI_ATTACK_MORALE"), out int attackMorale) &&
+        attackMorale is > 0 and < 90 ? attackMorale : 90;
+    // 实验开关：SAN9_AI_SKIP_UNWINNABLE=100 表示"实际可派出的总兵力不到守军的 100% 就不打"（默认 0 关闭）。
+    private static readonly int SkipUnwinnable =
+        int.TryParse(System.Environment.GetEnvironmentVariable("SAN9_AI_SKIP_UNWINNABLE"), out int skipUnwinnable) &&
+        skipUnwinnable is > 0 and <= 300 ? skipUnwinnable : 0;
     private long Defense(SettlementState target) => target.Soldiers + World.Units.Where(u => FieldUnit(u) &&
         !u.HasEnteredDailyCycle && u.ServicePlaceId == target.Id).Sum(u => (long)u.Soldiers);
+    // Influence-map score: friendly nearby mass vs enemy defence. Higher = softer target / stronger local pressure.
+    // Deterministic, read-only. Used only when influenceWeighted is enabled.
+    private double InfluenceScore(SettlementState target)
+    {
+        long friendly = Related(target.Id).Where(s => s.OwnerId == Owner).Sum(s => (long)s.Soldiers);
+        long enemy = Defense(target);
+        return (friendly + 1.0) / (enemy + 1.0);
+    }
     private long Demand(SettlementState target) => target.OwnerId is not null
         ? (long)target.Soldiers * (1000 - Math.Max(0, 200 - target.Durability)) / 1000
         : Related(target.Id).Where(s => s.OwnerId != Owner).Select(s => (long)s.Soldiers).DefaultIfEmpty(0).Sum() /
@@ -25,7 +41,8 @@ internal sealed partial class OriginalAiMilitary
             .Concat(Geography.Neighbors(target.Id).Where(p => neighbors.Contains(p.CityId))
                 .Select(p => places.GetValueOrDefault(p.Id)).OfType<SettlementState>())
             .DistinctBy(s => s.Id);
-        return candidates.Where(s => s.Soldiers > 0 && s.Morale >= 90 && HasClearAttackRoute(s, target)).ToArray();
+        int morale = Campaign.Sortie ? AttackMorale : 90;
+        return candidates.Where(s => s.Soldiers > 0 && s.Morale >= morale && HasClearAttackRoute(s, target)).ToArray();
     }
 
     private bool HasClearAttackRoute(SettlementState source, SettlementState target) =>
@@ -90,13 +107,29 @@ internal sealed partial class OriginalAiMilitary
             var source = candidates.Single(s => s.Id == id);
             var people = CommandersAt(id);
             int index = counts[id];
-            if (index >= people.Length - 1) { remaining.Remove(id); continue; }
+            if (index >= people.Length - 1)
+            {
+                Trace($"alloc-stop target={target.Id} src={id} reason=commanders people={people.Length} index={index}");
+                remaining.Remove(id); continue;
+            }
             long amount = Math.Min(remaining[id] - Reserve(source), Capacity(people[index]));
-            if (amount < MinimumAttack(source)) { remaining.Remove(id); continue; }
+            // Enhanced-only (R1.5): a single commander may carry far more than the target actually demands.
+            // Cap at the unmet need while keeping the original minimum, so the Strength gate is still satisfied
+            // and surplus troops stay in the settlement. Deterministic: no extra random draw.
+            if (demandCapped && need > MinimumAttack(source)) amount = Math.Min(amount, need);
+            if (amount < MinimumAttack(source))
+            {
+                Trace($"alloc-stop target={target.Id} src={id} reason=min room={remaining[id] - Reserve(source)} " +
+                    $"cap={Capacity(people[index])} people={people.Length} reserve={Reserve(source)}");
+                remaining.Remove(id); continue;
+            }
             output.Add(new(id, (uint)amount)); need -= amount; remaining[id] -= amount; counts[id]++;
             if (request) remaining.Remove(id);
             if (!request && need < 0) break;
         }
+        Trace($"plan target={target.Id} def={Defense(target)} need={2 * Demand(target)} " +
+            $"picked={string.Join(",", output.Select(a => a.SourceId + ":" + a.Soldiers))} " +
+            $"cand={string.Join(",", candidates.Select(c => c.Id + ":" + c.Soldiers + "/" + Reserve(c) + "/" + CommandersAt(c.Id).Length))}");
         return output.ToArray();
     }
 
@@ -106,15 +139,27 @@ internal sealed partial class OriginalAiMilitary
         var obligation = World.Simulation.AttackRequests.FirstOrDefault(r => r.RequestedForceId == Owner && r.RemainingXun > 0);
         if (request && (obligation is null || !World.Forces.Any(f => f.Id == obligation.RequesterForceId && !f.IsEliminated))) return;
         var group = state.Forces.FirstOrDefault(f => f.ForceId == Owner)?.Group ?? OriginalAiGroup.Unassigned;
-        var cities = WorkSources.Where(s => s.Soldiers > 0 && s.Morale >= (request ? 70 : 90) && People(s.Id).Length > 0)
+        var cities = WorkSources.Where(s => s.Soldiers > 0 && s.Morale >= (request ? 70 : AttackMorale) && People(s.Id).Length > 0)
             .GroupBy(s => City(s.Id)).OrderByDescending(g => g.Sum(s => (long)s.Soldiers)).Select(g => g.Key).ToArray();
+        HashSet<int>? assessedSorties = !request && Campaign.Sortie ? [] : null;
         if (request) cities = cities.Take(1).ToArray();
+        else if (Campaign.Targets && CampaignPlan?.RallyId is int rally)
+        {
+            cities = cities.OrderByDescending(id => id == City(rally)).ToArray();
+            if (TraceForce is not null)
+                Trace($"campaign day={World.Clock.DayNumber} home={rally} target={CampaignPlan.TargetId} goal={CampaignPlan.RallyGoal} guard={CampaignPlan.Reserve(rally)} wait={CampaignPlan.Waiting.Count}");
+        }
         foreach (int city in cities)
         {
             if (!More) break;
             var all = World.Settlements.Where(s => Target(s) && Near(city, s.Id)).ToArray();
             IEnumerable<SettlementState> targets;
             if (request) targets = World.Settlements.Where(s => Target(s) && s.Id == obligation!.TargetSettlementId);
+            else if (Campaign.Targets &&
+                Corps.Delegation is not (CaptureSettlementDelegation or DefeatForceDelegation) &&
+                World.Simulation.Alliance?.MemberForceIds.Contains(Owner) != true &&
+                obligation is null)
+                targets = OpportunityTargets(all, city, strategy);
             else if (Force.IsBarbarian)
                 targets = all.Where(s => s.OwnerId is not null && (s.Kind == SettlementKind.City
                     ? random.Percent((int)Math.Pow(Math.Max(0, 89 - (World.Relations.FirstOrDefault(r =>
@@ -124,10 +169,16 @@ internal sealed partial class OriginalAiMilitary
             {
                 bool Desired(SettlementState s) => s.OwnerId == strategy.TargetForceId && strategy.TargetForceId is not null;
                 targets = all.Where(s => s.Id == strategy.TargetSettlementId)
-                    .Concat(all.Where(s => s.Kind == SettlementKind.City && Desired(s)).OrderBy(s => Related(s.Id).Where(Target).Sum(Defense)))
-                    .Concat(all.Where(s => s.Kind == SettlementKind.City && s.OwnerId is not null && !Desired(s)).OrderBy(s => Related(s.Id).Where(Target).Sum(Defense)))
+                    .Concat(influenceWeighted
+                        ? all.Where(s => s.Kind == SettlementKind.City && Desired(s)).OrderByDescending(InfluenceScore)
+                        : all.Where(s => s.Kind == SettlementKind.City && Desired(s)).OrderBy(s => Related(s.Id).Where(Target).Sum(Defense)))
+                    .Concat(influenceWeighted
+                        ? all.Where(s => s.Kind == SettlementKind.City && s.OwnerId is not null && !Desired(s)).OrderByDescending(InfluenceScore)
+                        : all.Where(s => s.Kind == SettlementKind.City && s.OwnerId is not null && !Desired(s)).OrderBy(s => Related(s.Id).Where(Target).Sum(Defense)))
                     .Concat(all.Where(s => s.Kind == SettlementKind.City && s.OwnerId is null))
-                    .Concat(all.Where(s => s.Kind != SettlementKind.City).OrderBy(Defense));
+                    .Concat(citiesOnly
+                        ? Enumerable.Empty<SettlementState>()
+                        : all.Where(s => s.Kind != SettlementKind.City).OrderBy(Defense));
             }
             var evaluated = new HashSet<int>();
             foreach (var originalTarget in targets.DistinctBy(s => s.Id).ToArray())
@@ -137,7 +188,7 @@ internal sealed partial class OriginalAiMilitary
                 var target = World.Settlements.FirstOrDefault(s => s.Id == originalTarget.Id && Target(s));
                 if (target is null) continue;
                 var sources = WorkSources.Where(s => (request ? Near(s.Id, target.Id) : City(s.Id) == city) && s.Soldiers >= (request ? 10000 : 1) &&
-                    s.Morale >= (request ? 70 : 90) && People(s.Id).Length >= (request ? 2 : 1)).OrderByDescending(s => s.Soldiers).ToArray();
+                    s.Morale >= (request ? 70 : AttackMorale) && People(s.Id).Length >= (request ? 2 : 1)).OrderByDescending(s => s.Soldiers).ToArray();
                 // City requests may reinforce an existing attack; other buildings reject an existing friendly assignment.
                 if (request && sources.Length > 0 && target.Kind != SettlementKind.City && World.Units.Any(u =>
                     FieldUnit(u) && u.OwnerId == Owner && u.EffectiveOrder?.SettlementId == target.Id)) return;
@@ -150,10 +201,27 @@ internal sealed partial class OriginalAiMilitary
                     routeSource = sources[0];
                     target = AttackTargetAlongRoute(routeSource, target, out routeRegions);
                     if (target is null) continue;
+                    // A city target can be retargeted to a facility on the route (P19/245:
+                    // TargetSettlement 176 -> send target=176 kind=tower). Enhanced city-only
+                    // must reject that after the route rewrite, not only in the candidate list.
+                    if (citiesOnly && !request && target.Kind != SettlementKind.City) continue;
                     if (!evaluated.Add(target.Id)) continue;
                     sources = AttackSources(target);
                 }
-                if (sources.Length == 0 || !request && !Strength(target, sources, group)) continue;
+                if (assessedSorties is not null)
+                {
+                    if (sources.Length > 0 && assessedSorties.Add(target.Id) && LaunchSortie(target, originalTarget.Id, sources, out bool occupation) && !occupation)
+                        break;
+                    continue;
+                }
+                if (sources.Length == 0 || !request && !Strength(target, sources, group))
+                {
+                    Trace($"skip day={World.Clock.DayNumber} target={target.Id} kind={(target.Kind == SettlementKind.City ? "city" : "tower")} owner={target.OwnerId} " +
+                        $"def={Defense(target)} usable={(sources.Length == 0 ? 0 : AttackUsableStrength(sources, target, group))} sources={sources.Length} " +
+                        $"own={(sources.Length == 0 ? 0 : sources[0].Soldiers)} res={(sources.Length == 0 ? 0 : Reserve(sources[0]))} " +
+                        $"pres={(sources.Length == 0 ? 0 : Pressure(sources[0].Id).Sum(u => (long)u.Soldiers))}");
+                    continue;
+                }
                 if (routeSource is not null && AlternateConstructionRegion(routeSource, routeRegions) is int region)
                 {
                     Construct(city, group, region);
@@ -161,6 +229,17 @@ internal sealed partial class OriginalAiMilitary
                 }
                 var allocations = Allocate(target, sources, request);
                 if (allocations.Length == 0) continue;
+                if (SkipUnwinnable > 0 && !request)
+                {
+                    // 用 Allocate 的真实结果（已扣保留量、已按带兵上限截断）判断能否打，而不是纸面兵力。
+                    long real = allocations.Sum(a => (long)a.Soldiers);
+                    long need = Defense(target) * SkipUnwinnable / 100;
+                    if (real < need)
+                    {
+                        Trace($"drop target={target.Id} reason=unwinnable def={Defense(target)} real={real} need={need}");
+                        continue;
+                    }
+                }
                 long assigned = 0;
                 foreach (var allocation in allocations)
                 {
@@ -175,7 +254,12 @@ internal sealed partial class OriginalAiMilitary
                     uint soldiers = (uint)Math.Max(0, Math.Min(allocation.Soldiers, Math.Min(source.Soldiers - Reserve(source), Capacity(people[0]))));
                     if (soldiers < MinimumAttack(source)) { Send(null); continue; }
                     var command = Deployment(source, people, soldiers, new(MilitaryOrderKind.AttackSettlement, null, target.Id), target, null, false);
-                    if (Send(command)) assigned += command!.Soldiers;
+                    if (Send(command))
+                    {
+                        assigned += command!.Soldiers;
+                        Trace($"send day={World.Clock.DayNumber} target={target.Id} kind={(target.Kind == SettlementKind.City ? "city" : "tower")} " +
+                            $"owner={target.OwnerId} def={Defense(target)} soldiers={command.Soldiers} reserve={Reserve(source)}");
+                    }
                 }
                 break;
             }
@@ -227,9 +311,12 @@ internal sealed partial class OriginalAiMilitary
         return random.Percent(25 * intermediate.Length) ? candidate : null;
     }
 
+    // 实验开关：SAN9_AI_PROTECT_RULER=1 时，出兵带队不包含君主（君主被俘=整势力投降，见 findings）。
+    internal static readonly bool ProtectRuler =
+        System.Environment.GetEnvironmentVariable("SAN9_AI_PROTECT_RULER") is "1" or "true";
     private OfficerState[] AttackPeople(int home, bool request)
     {
-        var ordered = Commanders(People(home));
+        var ordered = Commanders(ProtectRuler ? People(home).Where(p => p.Id != Force.LeaderId) : People(home));
         if (ordered.Length < 2) return [];
         var selected = new List<OfficerState> { ordered[0] };
         foreach (var p in ordered.Skip(1).Take((ordered.Length - 1) / 2))

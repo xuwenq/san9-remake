@@ -23,8 +23,10 @@ internal static class OfficerAppearance
             bool inheritService = relative?.IsServing == true || relative?.Status == OfficerStatus.Captive;
             if (relative is null || relative.Status == OfficerStatus.Dead)
             {
-                var relatives = world.Officers.Values.Where(p => p.Id != person.Id && person.BloodlineId is int bloodline &&
-                    p.BloodlineId == bloodline && (p.IsServing || p.Status == OfficerStatus.Free))
+                var relatives = world.Officers.Values.Where(p => p.Id != person.Id &&
+                    (p.IsServing || p.Status == OfficerStatus.Free) &&
+                    (person.BloodlineId is int bloodline && p.BloodlineId == bloodline ||
+                     OfficerRelations.HasRelation(person, p)))
                     .OrderBy(p => p.BirthYear).ThenBy(p => p.Id).ToArray();
                 relative = relatives.FirstOrDefault(p => p.Status == OfficerStatus.Ruler) ?? relatives.FirstOrDefault();
                 inheritService = relative?.Status == OfficerStatus.Ruler;

@@ -138,6 +138,13 @@ public abstract class MilitaryTargets
         EditingPolicies = true; Error = null; return true;
     }
     public void ReturnToTargets() => EditingPolicies = false;
+    /// <summary>Applies a remembered policy set before the player edits it; refused once policy editing started.</summary>
+    public void SeedPolicies(UnitPolicies policies)
+    {
+        if (EditingPolicies) return;
+        Policies = policies;
+        if (Selected is { } target) UpdateRoute(Plan(target, WaypointPosition));
+    }
     public virtual void SetPolicies(UnitPolicies policies)
     {
         if (!EditingPolicies) return;

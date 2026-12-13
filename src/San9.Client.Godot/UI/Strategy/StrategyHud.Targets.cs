@@ -21,10 +21,11 @@ public partial class StrategyHud
         _flow.Submitted += PresentMilitaryCommand;
         OverlayHost.AddChild(_flow);
         _personnelFlow = new() { World = World, Preferences = Preferences, Session = Session, Texts = Texts, Service = Textures,
-            Textures = _textures, OverlayHost = OverlayHost, Definition = CommandPresentation.Personnel };
+            Textures = _textures, OverlayHost = OverlayHost, Definition = CommandPresentation.Personnel,
+            PresentAdvice = (owner, messages) => _presentation.OpenCommandAdvice(owner, owner.Draft.View, messages) };
         _personnelFlow.Changed += RefreshMilitaryCommand;
         _personnelFlow.Notice += message => { _notice.SetNotice(message); _notice.Show(); };
-        _personnelFlow.Narrate += (messages, view, sound) => _presentation.OpenNarration(messages, view, initialSound: sound);
+        _personnelFlow.NarrateDeparture += (messages, view, sound) => _presentation.OpenNarration(messages, view, initialSound: sound);
         AddChild(_personnelFlow);
         _targetTitle = LabelAt(CommandText.Resolve(Texts, "select.object"), new(61, 12), new(104, 32), 24, HorizontalAlignment.Left);
         _text.Apply(_targetTitle, new(24, new Color("f8f8b0"), GameTextEffect.Outline, new Color("780000")));

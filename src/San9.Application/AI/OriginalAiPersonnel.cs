@@ -10,6 +10,10 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
     OriginalAiGeography geography, CommandContext context, OriginalAiRandom random,
     Func<GameCommand, bool> submit)
 {
+    // 实验开关：SAN9_AI_OFFICE_FILL=1 时，把容量 >1 万的官位也纳入填充（原先三处 Fill 都不覆盖它们）。
+    // 未设或其它值时行为与改动前完全一致。
+    private static readonly bool OfficeFillHighCapacity =
+        System.Environment.GetEnvironmentVariable("SAN9_AI_OFFICE_FILL") == "1";
     private WorldSnapshot World => engine.Snapshot;
     // Reuse each projection while its immutable input collections remain unchanged.
     // Commands still refresh current records, abilities and task availability before the next candidate.
@@ -55,7 +59,7 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
     private ForceState Force { get { Refresh(); return _force; } }
     private OfficerState? Ruler { get { Refresh(); return _ruler; } }
     private OfficerAbilities Ability(OfficerState p) { Refresh(); return _abilities[p.Id]; }
-    private long ServiceYears(OfficerState p) => p.StatusStartYear is int year ? (long)World.Clock.Year - year + 1 : 0;
+    private long ServiceYears(OfficerState p) => p.StatusStartYear is int year && World.Clock.Year >= year ? (long)World.Clock.Year - year + 1 : 0;
     private ImmutableArray<OfficerState> Own { get { Refresh(); return _own; } }
     private ImmutableArray<SettlementState> Places { get { Refresh(); return _places; } }
     private bool Available(OfficerState p)
@@ -85,7 +89,8 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
         OriginalAiWork.MoveOfficers or OriginalAiWork.Search or OriginalAiWork.RecruitLocal or OriginalAiWork.RecruitEnemy;
 
     internal OriginalAiWorkReport Run(OriginalAiWork work, int limit, OriginalAiState state,
-        IReadOnlyDictionary<int, long> quotas)
+        IReadOnlyDictionary<int, long> quotas, bool enhancedOffices = false, long rewardReserve = 2000,
+        bool enhancedTalent = false, EnhancedCampaignPlan? campaignPlan = null)
     {
         int used = 0, submitted = 0, rejected = 0, empty = 0;
         OriginalAiWorkReport Report(OriginalAiWorkEnd end = OriginalAiWorkEnd.NoCandidates) =>
@@ -109,14 +114,14 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
                 if (adviser is not null && adviser.Id != current?.Id) Send(Command((id, f, seq) => new AppointAdviserCommand(id, f, seq, adviser.Id)));
                 break;
             case OriginalAiWork.Offices:
-                var assignments = Offices();
+                var assignments = Offices(enhancedOffices, enhancedTalent);
                 if (!assignments.IsEmpty) Send(Command((id, f, seq) => new AssignOfficesCommand(id, f, seq, assignments)));
                 break;
             case OriginalAiWork.Reward:
                 // The source task emits one batch. Each public reward still pays its own root account.
-                int budget = (int)Math.Min(20, Math.Max(0, ((long)Corps.Treasury.Money - 2000) / 100));
+                int budget = (int)Math.Min(20, Math.Max(0, ((long)Corps.Treasury.Money - rewardReserve) / 100));
                 foreach (var p in Own.Where(p => p.Loyalty < 100 && !p.RewardedThisXun)
-                    .OrderByDescending(p => RewardScore(p)).ToArray())
+                    .OrderByDescending(p => enhancedTalent ? RetentionPriority(p) : RewardScore(p)).ToArray())
                 {
                     if (used >= budget) break;
                     var command = Command((id, f, seq) => new RewardOfficerCommand(id, f, seq, p.Id));
@@ -138,7 +143,8 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
             case OriginalAiWork.ConfiscateTreasure:
                 var holder = World.Officers.Where(p => !p.IsDormant && p.Id != Ruler?.Id &&
                     (p.IsServing && p.OwnerId == Owner && p.Loyalty <= 50 || ConfiscatableCaptive(p)) &&
-                    !(p.BloodlineId is int family && family == Ruler?.BloodlineId) && Holdings(p.Id).Count() >= 2)
+                    !(p.BloodlineId is int family && family == Ruler?.BloodlineId) && Holdings(p.Id).Count() >= 2 &&
+                    (!enhancedTalent || !(p.IsServing ? Maximum(Ability(p)) >= 80 : KeepForRecruitment(p, Threshold(p)))))
                     .OrderByDescending(p => p.OwnerId == Owner ? 255 - p.Loyalty : 255 + p.Loyalty).FirstOrDefault();
                 if (holder is null) break;
                 var confiscatable = Holdings(holder.Id).Where(t => engine.GetTreasureDefinition(t.Id) is { } d && !d.FavoredOwnerIds.Contains(holder.Id))
@@ -151,7 +157,7 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
                 }
                 break;
             case OriginalAiWork.MoveOfficers:
-                foreach (var plan in Moves(quotas))
+                foreach (var plan in CampaignMoves(quotas, campaignPlan))
                 {
                     if (used >= limit) break;
                     if (plan is { } move) Send(Command((id, f, seq) => new MoveOfficersCommand(id, f, seq, move.People, move.Destination)));
@@ -163,26 +169,31 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
             case OriginalAiWork.RecruitLocal:
             case OriginalAiWork.RecruitEnemy:
                 var ownGroup = state.Forces.Single(f => f.ForceId == Owner).Group;
-                if (ownGroup == OriginalAiGroup.ReducedActivity && random.Percent(50))
+                if (!enhancedTalent && ownGroup == OriginalAiGroup.ReducedActivity && random.Percent(50))
                     return Report(OriginalAiWorkEnd.ProbabilityFailed);
                 var strategy = state.Corps.Single(c => c.CorpsId == corpsId);
                 int? opponent = strategy.TargetForceId ?? World.Settlements.FirstOrDefault(s => s.Id == strategy.TargetSettlementId)?.OwnerId;
                 if (work == OriginalAiWork.RecruitEnemy)
                 {
-                    if (opponent is not int enemy || !OriginalAiStrategy.IsOpponent(World, Owner, enemy)) return Report(OriginalAiWorkEnd.PreparationFailed);
-                    if (state.Forces.Any(f => f.ForceId == opponent && f.Group == OriginalAiGroup.Favored) && random.Percent(75))
+                    bool validEnemy = opponent is int enemy && OriginalAiStrategy.IsOpponent(World, Owner, enemy);
+                    if (!validEnemy && (!enhancedTalent || Corps.Delegation is not GeneralDelegation))
+                        return Report(OriginalAiWorkEnd.PreparationFailed);
+                    if (!enhancedTalent && validEnemy && state.Forces.Any(f => f.ForceId == opponent && f.Group == OriginalAiGroup.Favored) && random.Percent(75))
                         return Report(OriginalAiWorkEnd.ProbabilityFailed);
                 }
                 // A source with an available actor necessarily has a nonempty physical member list.
                 var actors = Actors(work == OriginalAiWork.RecruitLocal ? 35 : 45).Select(p => p.Id).ToList();
-                var targets = World.Officers.Where(p => !p.IsDormant && p.IsVisible && (work == OriginalAiWork.RecruitEnemy
+                var targets = enhancedTalent
+                    ? CampaignRecruitTargets(work, state, opponent)
+                    : World.Officers.Where(p => !p.IsDormant && p.IsVisible && (work == OriginalAiWork.RecruitEnemy
                         ? p.OwnerId == opponent && p.Status is OfficerStatus.Governor or OfficerStatus.Strategist or OfficerStatus.Serving && p.Loyalty <= 90
                         : p.Status == OfficerStatus.Free || Detained(p)))
                     .OrderBy(p => work == OriginalAiWork.RecruitEnemy ? p.Loyalty : -Maximum(Ability(p))).Select(p => p.Id).ToList();
                 while (used < limit && targets.Count != 0 && actors.Count != 0)
                 {
                     (int Actor, int Target)? pair = null;
-                    foreach (int target in targets)
+                    if (enhancedTalent) pair = CampaignRecruitPair(actors, targets, work, opponent);
+                    else foreach (int target in targets)
                     {
                         var feasible = actors.Select(actor =>
                         {
@@ -216,7 +227,7 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
     internal static int Maximum(OfficerAbilities a) => Math.Max(Math.Max(a.War, a.Intelligence), Math.Max(a.Politics, a.Leadership));
     private static long Sum(OfficerAbilities a) => (long)a.War + a.Intelligence + a.Politics + a.Leadership;
 
-    private ImmutableArray<OfficeAssignment> Offices()
+    private ImmutableArray<OfficeAssignment> Offices(bool enhanced, bool enhancedTalent)
     {
         if (Ruler is not { } ruler) return [];
         var people = Own.Where(p => p.Id != ruler.Id && p.UnitId is null && p.SettlementId is not null &&
@@ -226,6 +237,7 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
         foreach (var p in Own.Where(p => !candidatesById.ContainsKey(p.Id)))
             if (p.OfficeId is int office) available.Remove(office);
         var offices = content.Information.Offices.Where(o => available.Contains(o.Id)).OrderByDescending(o => o.GovernorPriority).ToList();
+        if (enhanced) return CampaignOffices(people, offices, enhancedTalent);
         var assigned = new Dictionary<int, int?>();
         var remaining = people.Select(p => p.Id).ToHashSet();
         long SeniorityScore(OfficerState p) => ServiceYears(p) + (p.Loyalty >= 150 ? 5 : 0);
@@ -249,6 +261,14 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
             Fill(offices.OrderByDescending(o => o.CommandCapacity == 10000 ? o.GovernorPriority : -1).TakeWhile(o => o.CommandCapacity <= 10000),
                 people.OrderByDescending(p => Ability(p).Intelligence + Ability(p).Politics + SeniorityScore(p)),
                 p => Math.Max(Ability(p).Intelligence, Ability(p).Politics) >= 70);
+        // 高容量官位（15k–58k）此前不进入任何 Fill 分支：上面第三处按容量 <=1 万截断，
+        // 前两处又被 FillBeforeOrdinaryOffices / AbilityBonuses==default 过滤掉。
+        // 结果是最能打的人反而只有 1 万带兵。这里按容量从大到小补填，交给武力+统率最高、
+        // 且不在出征途中的武将；要求发薪之后仍留 4000 现金，避免为了官位把军费吃空。
+        if (OfficeFillHighCapacity && Corps.Treasury.Money > payroll + 4000)
+            Fill(offices.Where(o => o.CommandCapacity > 10000).OrderByDescending(o => o.CommandCapacity),
+                people.OrderByDescending(p => Ability(p).War + Ability(p).Leadership),
+                p => Math.Max(Ability(p).War, Ability(p).Leadership) >= 60);
         var occupied = assigned.Values.OfType<int>().ToHashSet();
         foreach (var person in people.Where(p => remaining.Contains(p.Id) && p.OfficeId is not null))
             if (!available.Contains(person.OfficeId!.Value) || !occupied.Add(person.OfficeId.Value))
@@ -271,6 +291,29 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
         var sources = places.Where(s => surplus[s.Id] > 0 && engine.CanStartSettlementWork(s.Id)).ToList();
         if (sources.Count == 0 && !places.Any(s => counts.GetValueOrDefault(s.Id) > 1 && engine.CanStartSettlementWork(s.Id))) yield break;
         var destinations = places.Where(s => surplus[s.Id] < 0).OrderBy(s => surplus[s.Id]).ToArray();
+        // 实验开关：SAN9_AI_PROTECT_RULER=1 时，先把在前线的君主撤回后方，且不把君主派往前线（默认关）。
+        if (OriginalAiMilitary.ProtectRuler && Ruler is { } ruler && ruler.SettlementId is int rulerHome)
+        {
+            int Incoming(int place) => World.Units.Count(u => u.EffectiveOrder is
+                { Kind: MilitaryOrderKind.AttackSettlement, SettlementId: int target } && target == place);
+            // 实验开关：SAN9_AI_RULER_SHIELD=1 时，把"撤到非前线城"放宽成"撤到最安全的城"（默认关）。
+            bool shield = System.Environment.GetEnvironmentVariable("SAN9_AI_RULER_SHIELD") is "1" or "true";
+            bool unsafeNow = geography.Frontier(rulerHome, Owner) || (shield && Incoming(rulerHome) > 0);
+            if (unsafeNow)
+            {
+                var candidates = places.Where(s => s.Id != rulerHome && s.Kind == SettlementKind.City &&
+                        s.CanHostPersons && engine.CanStartSettlementWork(s.Id))
+                    .Select(s => (Place: s, Incoming: Incoming(s.Id), Safe: !geography.Frontier(s.Id, Owner)))
+                    .ToArray();
+                var safe = candidates.Where(c => c.Safe && c.Incoming == 0).OrderByDescending(c => c.Place.Soldiers)
+                        .Select(c => c.Place).FirstOrDefault()
+                    ?? (shield
+                        ? candidates.OrderBy(c => c.Incoming).ThenByDescending(c => c.Place.Soldiers)
+                            .Select(c => c.Place).FirstOrDefault()
+                        : null);
+                if (safe is not null) yield return ([ruler.Id], safe.Id);
+            }
+        }
         foreach (var destination in destinations)
         {
             var available = Own.Where(p => Available(p) && engine.CanStartSettlementWork(p.SettlementId!.Value)).ToLookup(p => p.SettlementId!.Value);
@@ -287,6 +330,10 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
             long Score(OfficerState p) => frontier && destination.Kind != SettlementKind.City ? Ability(p).War - Ability(p).Politics + 115L :
                 !frontier && destination.Kind == SettlementKind.City ? Capacity(p) + Ability(p).War - Ability(p).Politics + 115 : Capacity(p) + Maximum(Ability(p));
             people = geography.Priority(source.Id, Owner) ? people.OrderBy(p => Sum(Ability(p))) : people.OrderByDescending(p => Sum(Ability(p)));
+            if (OriginalAiMilitary.ProtectRuler && Ruler is { } protectedRuler && frontier)
+                people = people.Where(p => p.Id != protectedRuler.Id);
+            if (OriginalAiMilitary.ProtectRuler && Ruler is { } fallbackRuler)
+                people = people.Where(p => p.Id != fallbackRuler.Id);
             people = fallback ? people.OrderByDescending(p => -(content.Information.Offices.FirstOrDefault(o => o.Id == p.OfficeId)?.GovernorPriority ?? 0) + 2L * Ability(p).Politics - Ability(p).War)
                 : frontier ? people.OrderByDescending(Score) : people.OrderBy(Score);
             int count = fallback ? 1 : (int)Math.Min(10, Math.Min(surplus[source.Id], -surplus[destination.Id]));
@@ -309,13 +356,15 @@ internal sealed partial class OriginalAiPersonnel(SimulationEngine engine, Scena
         threshold < 1 && relation <= 39 && Maximum(abilities) <= 89 && affinity > 40 || threshold >= 1 && relation < 10
             ? PrisonerDisposition.Execute : PrisonerDisposition.Retain;
 
-    internal OriginalPrisonerProgress PreparePrisoners()
+    internal OriginalPrisonerProgress PreparePrisoners(bool enhancedTalent = false)
     {
         var execute = new List<int>();
         var release = new List<int>();
         foreach (var p in World.Officers.Where(p => !p.IsDormant && Detained(p)).OrderBy(p => Sum(Ability(p))))
         {
-            var disposition = Disposition(Threshold(p), Relation(p.OwnerId), Ruler is { } ruler ? PersonnelRulebook.AffinityDistance(p, ruler) : 0, Ability(p));
+            int threshold = Threshold(p);
+            if (enhancedTalent && KeepForRecruitment(p, threshold)) continue;
+            var disposition = Disposition(threshold, Relation(p.OwnerId), Ruler is { } ruler ? PersonnelRulebook.AffinityDistance(p, ruler) : 0, Ability(p));
             if (disposition == PrisonerDisposition.Execute &&
                 !PrisonerExecutionRules.IsProhibited(engine.Companion, World.Simulation, Owner,
                     World.Forces.Any(f => f.Id == p.OwnerId && f.LeaderId == p.Id))) execute.Add(p.Id);

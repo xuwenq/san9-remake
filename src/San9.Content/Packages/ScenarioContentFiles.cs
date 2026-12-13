@@ -198,10 +198,9 @@ public static class ScenarioContentFiles
         await using var stream = File.OpenRead(usePlayerManifest ? PlayerDefinitionFiles.ActivePath(path, player) : baselinePath);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: token);
         if (!document.RootElement.TryGetProperty("schemaVersion", out var version)
-            || !version.TryGetInt32(out int number) || number != ScenarioContent.CurrentSchemaVersion)
+            || !version.TryGetInt32(out int number) || number is not (LegacyScenarioContent.ManifestVersion or ScenarioContent.CurrentSchemaVersion))
             throw new InvalidDataException("Unsupported scenario content version; reconvert the package.");
-        var manifest = document.Deserialize<ScenarioContentManifest>(PackageFiles.JsonOptions)
-            ?? throw new InvalidDataException("Empty scenario manifest.");
+        var manifest = PackageFiles.ReadContent<ScenarioContentManifest>(document.RootElement, PackageFiles.JsonOptions);
         ContentStructure.Validate(manifest);
         if (usePlayerManifest && manifest.Locations is null && !string.Equals(stream.Name, Path.GetFullPath(baselinePath), StringComparison.OrdinalIgnoreCase))
         {

@@ -70,7 +70,7 @@ internal sealed partial class OriginalAiMilitary
     }
 
     private (int Land, int? Naval)? Equipment(OfficerState[] people, IReadOnlyDictionary<int, int?> tactics,
-        SettlementState? building, UnitState? target, Route route, bool deployment, bool fallback)
+        SettlementState? building, UnitState? target, Route route, bool deployment, bool fallback, SortieApproach approach, int? preferredLand)
     {
         var land = AvailableFormations(people, false, Corps.Treasury.Money);
         FormationRule? Role(OriginalAiFormationRole role) => Policy.Formations.TryGetValue(role, out int id) ? land.FirstOrDefault(f => f.Id == id) : null;
@@ -86,6 +86,11 @@ internal sealed partial class OriginalAiMilitary
         else if (Force.IsBarbarian)
         {
             selected = land.FirstOrDefault(f => !f.IsCommon);
+            if (selected is null) return null;
+        }
+        else if (approach != SortieApproach.Standard)
+        {
+            selected = land.FirstOrDefault(f => f.Id == preferredLand);
             if (selected is null) return null;
         }
         else if (deployment)
@@ -107,7 +112,7 @@ internal sealed partial class OriginalAiMilitary
             else
             {
                 bool siege = route.Obstacle;
-                if (!siege && building is not null && First(OriginalAiFormationRole.Elephant, OriginalAiFormationRole.Ram, OriginalAiFormationRole.Catapult) is not null)
+                if (approach == SortieApproach.Standard && !siege && building is not null && First(OriginalAiFormationRole.Elephant, OriginalAiFormationRole.Ram, OriginalAiFormationRole.Catapult) is not null)
                     foreach (var u in World.Units.Where(u => FieldUnit(u) && u.HasEnteredDailyCycle &&
                         ProjectedOrder(u) is { Kind: MilitaryOrderKind.AttackSettlement, SettlementId: var targetId } &&
                         targetId == building.Id && Policy.Formations.Any(p =>
@@ -137,7 +142,7 @@ internal sealed partial class OriginalAiMilitary
     }
 
     private DeployUnitCommand? Deployment(SettlementState source, OfficerState[] people, uint soldiers, MilitaryOrder order,
-        SettlementState? building, UnitState? target, bool deployment, bool fallback = false, int delay = 0)
+        SettlementState? building, UnitState? target, bool deployment, bool fallback = false, int delay = 0, SortieApproach approach = SortieApproach.Standard, SortieParty? party = null)
     {
         var basic = Basic(people, fallback);
         if (basic is null) return null;
@@ -149,20 +154,24 @@ internal sealed partial class OriginalAiMilitary
         var assigned = new List<int>();
         foreach (var p in people)
         {
-            int? tactic = Tactic(p, assigned, target, initial.Slow, deployment, fallback, harbor);
+            int? tactic = approach == SortieApproach.Standard
+                ? Tactic(p, assigned, target, initial.Slow, deployment, fallback, harbor)
+                : party?.Tactics?[p.Id];
             tactics.Add(p.Id, tactic); if (tactic is int id) assigned.Add(id);
         }
-        var equipment = Equipment(people, tactics, building, target, initial, deployment, fallback);
+        var equipment = Equipment(people, tactics, building, target, initial, deployment, fallback, approach, party?.Formation.Id);
         if (equipment is not { } pair) return null;
         if (!CanReachFrom(source, pair.Land, pair.Naval, order, Policies(fallback))) return null;
         var commander = Governance.SelectCommander(people, Abilities)!;
         soldiers = Math.Min(Capacity(commander), Math.Min(soldiers, rules.Formations[pair.Land].SoldierCapacity));
         if (pair.Naval is int naval) soldiers = Math.Min(soldiers, rules.Formations[naval].SoldierCapacity);
-        uint minimum = fallback ? 1u : deployment ? 8000u : MinimumAttack(source);
+        uint minimum = fallback || approach == SortieApproach.Occupy ? 1u : deployment ? 8000u : MinimumAttack(source);
         if (soldiers < minimum) return null;
-        var ordered = people.OrderByDescending(p => Ability(p).War).ToArray();
-        int start = Force.IsBarbarian ? 0 : Math.Clamp(Math.Max(0, 85 - Ability(ordered[0]).War) / 20, 0, 5 - ordered.Length);
         var formation = rules.Formations[pair.Land];
+        var ordered = party is not null ? people : people.OrderByDescending(p => Ability(p).War).ToArray();
+        int start = Force.IsBarbarian || party is not null ? 0 : Math.Clamp(Math.Max(0, 85 - Ability(ordered[0]).War) / 20, 0, 5 - ordered.Length);
+        if (party is not null && !formation.Positions.IsEmpty)
+            formation = formation with { Positions = formation.Positions.OrderBy(p => p.Rank).ToImmutableArray() };
         var positions = ordered.Select((p, i) => (p.Id, Position: fallback ? SupportPosition(formation) : formation.Positions.IsEmpty
             ? new FormationPosition(i, (BattleRank)Math.Min(2, (start + i) / 2))
             : formation.Positions[Math.Min(start + i, formation.Positions.Length - 1)]))
