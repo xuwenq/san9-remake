@@ -40,13 +40,15 @@ public abstract partial class SettingsView : ModalView
         var panelSize = new Vector2(LabelWidth + ColumnCount * 96 + 63, 140 + rows * RowSpacing);
         _panel = new(new(MathF.Floor((Size.X - panelSize.X) / 2), (Size.Y - panelSize.Y) / 2), panelSize);
         LabelAt(Title, new(13, 12), new(184, 48), 24, this);
+        int tabWidth = tabs.Length > 3 ? 108 : 128;
+        int tabStep = tabs.Length > 3 ? 112 : 132;
         for (int i = 0; i < tabs.Length; i++)
         {
             int tab = i;
             var button = new EnvironmentOptionButton
             {
                 Textures = Textures, Title = tabs[tab], Selected = tab == SelectedTab,
-                Position = _panel.Position + new Vector2(22 + tab * 132, FirstRowY), Size = new(128, 40)
+                Position = _panel.Position + new Vector2(22 + tab * tabStep, FirstRowY), Size = new(tabWidth, 40)
             };
             button.Pressed += () => ChangeTab(tab);
             AddChild(button);

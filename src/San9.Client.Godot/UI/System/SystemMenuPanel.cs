@@ -80,7 +80,14 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         {
             Textures = _textures, Initial = Session.Snapshot.Simulation,
             InitialSettings = ReadSettings(), ApplySettings = ApplySettings,
-            ApplyWorld = settings => Session.Apply(Session.Request(settings)), Closed = Close
+            ApplyWorld = settings => Session.Apply(Session.Request(settings)),
+            AiForces = Session.Snapshot.Forces
+                .Where(force => !force.IsDormant && !force.IsEliminated && !force.IsBarbarian && seats.ContainsKey(force.Id))
+                .OrderBy(force => force.Id)
+                .Select(force => (force.Id, Texts.Resolve(forces[force.Id].NameKey), seats[force.Id].AiKind))
+                .ToArray(),
+            ApplyAiKind = operation => Session.Apply(Session.Request(operation)),
+            Closed = Close
         });
     }
     public void OpenCompanionSettings()
