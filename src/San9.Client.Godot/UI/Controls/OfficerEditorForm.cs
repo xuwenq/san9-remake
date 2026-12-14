@@ -21,10 +21,10 @@ internal static class OfficerEditorForm
         page.AddThemeConstantOverride("separation", 12);
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 18); page.AddChild(row);
         var avatar = ContentEditorControls.Section(row, "头像");
-        avatar.CustomMinimumSize = new(216, 0); avatar.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+        avatar.CustomMinimumSize = new(330, 0); avatar.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         var portrait = new PanelContainer();
         portrait.AddThemeStyleboxOverride("panel", ContentEditorStyle.Surface("151c24", "465260", 6)); avatar.AddChild(portrait);
-        portrait.AddChild(OfficerPortraitPicker.Preview(textures, p.PortraitKey, new(200, 300)));
+        portrait.AddChild(OfficerPortraitPicker.Preview(textures, p.PortraitKey, new(300, 450)));
         if (p.PortraitKey is { } portraitKey && textures is not null &&
             textures.Portraits.TryGetValue(portraitKey, out var selectedPortrait) && selectedPortrait.DisplayName is { } portraitName)
             avatar.AddChild(new Label { Text = portraitName, TooltipText = portraitName,
@@ -72,6 +72,23 @@ internal static class OfficerEditorForm
         relationships(life);
         Number(life, "寿命档", p.LifespanTier, 0, v => edit(x => x with { LifespanTier = v }));
         ContentEditorControls.TextArea(details, "列传", p.Biography, v => edit(x => x with { Biography = v }), "OfficerBiography");
+        NarrowFields(details);
+    }
+
+    // Officer page only: shrink the right-column input/select boxes so they don't stretch across the pane.
+    private static void NarrowFields(Node node)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is SpinBox or LineEdit or OptionButton)
+            {
+                var field = (Control)child;
+                field.CustomMinimumSize = new(100, field.CustomMinimumSize.Y);
+                field.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            }
+            else if (child is GridContainer grid) grid.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            NarrowFields(child);
+        }
     }
 
     public static void BuildTraining(VBoxContainer page, Func<OfficerEditorValues> read,
