@@ -22,7 +22,7 @@ try
         "prepare-content" => ["--game-dir", "--output", "--ffmpeg", "--audio", "--music", "--effects", "--movies", "--original-text-edits"],
         "import-audio" or "import-movies" => ["--game-dir", "--output", "--group"],
         "upgrade-portrait-anchors" => ["--texture-package", "--portrait-pack"],
-        "import-content" => ["--game-dir", "--output", "--rebuild", "--original-text-edits"],
+        "import-content" => ["--game-dir", "--output", "--rebuild", "--original-text-edits", "--traditional"],
         "import-textures" => ["--game-dir", "--output", "--rebuild"],
         "verify-content" => ["--content-root"],
         "verify-startup" => ["--content-root", "--scenario"],
@@ -87,6 +87,13 @@ try
     }
     else if (args[0] == "import-content")
     {
+        // --traditional true：跳过 T2S，保留原版繁体（产出台/繁内容包）；默认 false 转简体。
+        San9.Importer.San9PkTc101.Text.SimplifiedChineseText.Enabled =
+            options.GetValueOrDefault("--traditional", "false") switch
+            {
+                "true" => false, "false" => true,
+                _ => throw new ArgumentException("--traditional must be true or false.")
+            };
         if (options.TryGetValue("--rebuild", out var unit) && unit is not ("opening" or "worlds" or "command-text"))
             throw new ArgumentException("Content rebuild unit must be opening, worlds or command-text.");
         if (unit == "command-text")

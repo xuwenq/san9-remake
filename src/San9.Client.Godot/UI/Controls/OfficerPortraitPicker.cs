@@ -16,10 +16,17 @@ internal static class OfficerPortraitPicker
         label.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); blank.AddChild(label); return blank;
     }
 
-    internal static void Show(Node owner, TextureService service, string? current, Action<string> selected)
+    internal static void Show(Node owner, TextureService service, string? current, Action<string> selected,
+        Func<IReadOnlyDictionary<string, IReadOnlyList<string>>>? portraitNames = null)
     {
         var portraits = service.Portraits.Values.OrderBy(p => p.Id).ToArray();
         if (portraits.Length == 0) return;
+        var owners = portraitNames?.Invoke() ?? new Dictionary<string, IReadOnlyList<string>>();
+        // Show the portrait number plus the names of the officers currently using it, e.g. "2(关羽、关胜)".
+        string LabelText(PortraitDefinition portrait) =>
+            owners.TryGetValue(portrait.Image.Id, out var list) && list.Count > 0
+                ? $"{portrait.Id}({string.Join("、", list)})"
+                : portrait.DisplayName is { } display ? $"{portrait.Id} {display}" : portrait.Id.ToString();
         const int pageSize = 24;
         var dialog = new AcceptDialog { Title = "选择头像", OkButtonText = "取消", Exclusive = true };
         var column = new VBoxContainer(); column.AddThemeConstantOverride("separation", 10); dialog.AddChild(column);
@@ -34,12 +41,12 @@ internal static class OfficerPortraitPicker
         void Refresh()
         {
             foreach (var child in grid.GetChildren()) { grid.RemoveChild(child); child.QueueFree(); }
-            var matching = portraits.Where(p => (p.DisplayName ?? p.Id.ToString()).Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+            var matching = portraits.Where(p => LabelText(p).Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
             navigation.SetPage(navigation.PageIndex, (matching.Length + pageSize - 1) / pageSize, $"{matching.Length} 个头像");
             foreach (var portrait in matching.Skip(navigation.PageIndex * pageSize).Take(pageSize))
             {
                 var button = new Button { CustomMinimumSize = new(88, 136), ToggleMode = true,
-                    ButtonPressed = portrait.Image.Id == current, TooltipText = portrait.DisplayName ?? portrait.Id.ToString() };
+                    ButtonPressed = portrait.Image.Id == current, TooltipText = LabelText(portrait) };
                 CompanionPanelStyle.Toggle(button);
                 grid.AddChild(button);
                 var content = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -47,8 +54,12 @@ internal static class OfficerPortraitPicker
                 content.OffsetLeft = content.OffsetTop = 4; content.OffsetRight = content.OffsetBottom = -4;
                 button.AddChild(content);
                 content.AddChild(Preview(service, portrait.Image.Id, new(80, 100), PortraitView.Face));
-                content.AddChild(new Label { Text = portrait.DisplayName ?? portrait.Id.ToString(), TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, HorizontalAlignment = HorizontalAlignment.Center,
-                    MouseFilter = Control.MouseFilterEnum.Ignore });
+                var caption = new Label { Text = LabelText(portrait), TooltipText = LabelText(portrait),
+                    TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, HorizontalAlignment = HorizontalAlignment.Center,
+                    MouseFilter = Control.MouseFilterEnum.Ignore };
+                // Names can be long; shrink the font so the row stays legible inside the 88px cell.
+                caption.AddThemeFontSizeOverride("font_size", 11);
+                content.AddChild(caption);
                 button.Pressed += () =>
                 {
                     selected(portrait.Image.Id); dialog.QueueFree();

@@ -6,7 +6,7 @@ using San9.Content.Text;
 namespace San9.Importer.San9PkTc101.Text;
 
 /// <summary>Target-script rules; the canonical source remains unchanged.</summary>
-internal static class SimplifiedChineseText
+public static class SimplifiedChineseText
 {
     private static readonly ThreadLocal<Opencc> Converter = new(() => new(OpenccConfig.T2S));
     private static readonly Regex PreservedNameCharacters = new("[綝顗勑紞璝騄儁濬寗乾昇麴鍾]", RegexOptions.CultureInvariant);
@@ -20,8 +20,12 @@ internal static class SimplifiedChineseText
     private static readonly HashSet<int> AuthorshipMessages =
         [7671, 7676, 7677, 7679, 7681, 7683, 7684, 7685, 7686, 7689, 7701, 7706, 7707, 7709, 7711, 7716, 7719];
 
+    /// <summary>全局开关：false 时跳过 T2S，保留原版繁体（供繁体版内容导入使用）。</summary>
+    public static bool Enabled { get; set; } = true;
+
     public static MessageDefinition Convert(MessageDefinition canonical, string catalog, int? messageId, bool originalTextEdits = true)
     {
+        if (!Enabled) return canonical;
         if (!originalTextEdits) return MessageTextRuns.Map(canonical, text => Converter.Value!.Convert(text));
         int start = catalog switch { "messages" => 1678, "base-messages" => 1610, _ => -1 };
         bool personField = start >= 0 && messageId is int id && id >= start && id < start + 2800 && (id - start) % 4 < 3;

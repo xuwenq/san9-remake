@@ -14,16 +14,17 @@ internal static class OfficerEditorForm
 
     public static void BuildBasic(Node dialogOwner, VBoxContainer page, Func<OfficerEditorValues> read,
         Action<Func<OfficerEditorValues, OfficerEditorValues>> edit, TextureService? textures,
-        Action<Node> flags, Action<Node> relationships, Action rebuild)
+        Action<Node> flags, Action<Node> relationships, Action rebuild,
+        Func<IReadOnlyDictionary<string, IReadOnlyList<string>>>? portraitNames = null)
     {
         var p = read();
         page.AddThemeConstantOverride("separation", 12);
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 18); page.AddChild(row);
         var avatar = ContentEditorControls.Section(row, "头像");
-        avatar.CustomMinimumSize = new(160, 0); avatar.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+        avatar.CustomMinimumSize = new(184, 0); avatar.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         var portrait = new PanelContainer();
         portrait.AddThemeStyleboxOverride("panel", ContentEditorStyle.Surface("151c24", "465260", 6)); avatar.AddChild(portrait);
-        portrait.AddChild(OfficerPortraitPicker.Preview(textures, p.PortraitKey, new(148, 148)));
+        portrait.AddChild(OfficerPortraitPicker.Preview(textures, p.PortraitKey, new(168, 252)));
         if (p.PortraitKey is { } portraitKey && textures is not null &&
             textures.Portraits.TryGetValue(portraitKey, out var selectedPortrait) && selectedPortrait.DisplayName is { } portraitName)
             avatar.AddChild(new Label { Text = portraitName, TooltipText = portraitName,
@@ -34,14 +35,16 @@ internal static class OfficerEditorForm
         {
             if (textures is null) return;
             OfficerPortraitPicker.Show(dialogOwner, textures, read().PortraitKey, key =>
-            { edit(v => v with { PortraitKey = key }); rebuild(); });
+            { edit(v => v with { PortraitKey = key }); rebuild(); }, portraitNames);
         }, "ChoosePortrait");
         choose.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         choose.Disabled = textures is null || textures.Portraits.Count == 0;
         ContentEditorControls.ActionButton(actions, "清除", () =>
         { edit(v => v with { PortraitKey = null }); rebuild(); }, "ClearPortrait");
         flags(avatar);
-        var details = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        // Only the officer page: keep the identity/ability column at its content width so the input/select
+        // boxes stop stretching across the whole pane, leaving room for the larger 2:3 portrait.
+        var details = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin };
         details.AddThemeConstantOverride("separation", 10); row.AddChild(details);
         var identity = ContentEditorControls.ProfileGrid(details, "身份");
         OfficerEditorFields.Names(identity, p.Surname, p.GivenName, p.CourtesyName,

@@ -34,7 +34,7 @@ internal static class FullDialogueArt
 
     // The mist fades in from y≈480 but only becomes visible around y≈506; anchor the portrait's bottom
     // inside the opaque band (536+ShiftY) so the figure reads as standing in the mist, not on its edge.
-    private const float PortraitHeight = 543f;
+    private const float PortraitHeight = 461.55f; // 85% of the original 543; the portrait shrinks, its bottom stays put.
     private const float PortraitBottom = 536f + ShiftY;
     // The name column sits at the mist's left third (glyph ink at x≈165); its first line tops out level with the body text.
     private const float CaptionLeft = 242.5f;
@@ -44,7 +44,7 @@ internal static class FullDialogueArt
     // the reading width stays 490 to keep the same wraps.
     private const float TextLeft = 421f - 48f; // 军师对话框正文整体左移两个汉字（24px 字号 × 2）
     private const float TextTop = 594f;
-    private const float TextWidth = 490f;
+    private const float TextWidth = 430f;
     private static readonly Vector2 NextOrigin = new(780, 666 + ShiftY);
 
     internal static int? SpeakerForce(StrategySnapshot view, int speakerId) =>
@@ -117,7 +117,7 @@ internal static class FullDialogueArt
         if (role is null || !textures.Assets.TryGetValue(role, out var asset)) return null;
 
         var native = new Vector2(asset.Width, asset.Height);
-        var size = native * Mathf.Min(390 / native.X, PortraitHeight / native.Y);
+        var size = native * Mathf.Min(331.5f / native.X, PortraitHeight / native.Y);
         // The widest shoulders sit behind the mist. Soften the edges of the source crop, especially the bottom.
         portrait.Position = new((1024 - size.X) / 2, PortraitBottom - size.Y);
         portrait.Size = size;

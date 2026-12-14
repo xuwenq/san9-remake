@@ -27,6 +27,12 @@ public partial class OfficerEditorPage : SharedCatalogEditorPage
             OfficerFlagField.Refresh(_flagPreview, PortraitService, Flags, updated.FlagGlyph);
     }
 
+    // Portrait key -> names of the officers currently using it, for the portrait picker captions.
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> PortraitNames() =>
+        Workspace.Officers.Where(p => p.PortraitKey is not null)
+            .GroupBy(p => p.PortraitKey!)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Select(p => p.Name).ToList());
+
     protected override void BuildForm(int id)
     {
         var tabs = new TabContainer { Name = "OfficerPages", SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -44,7 +50,7 @@ public partial class OfficerEditorPage : SharedCatalogEditorPage
             {
                 case 0:
                     OfficerEditorForm.BuildBasic(tabs, body, Read, edit, PortraitService,
-                        parent => BuildFlags(parent, id), parent => BuildRelationships(parent, id), Rebuild);
+                        parent => BuildFlags(parent, id), parent => BuildRelationships(parent, id), Rebuild, PortraitNames);
                     break;
                 case 1:
                     var tactics = Workspace.Tactics.Where(t => t.IsOfficerTactic)

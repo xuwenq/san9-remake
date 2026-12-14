@@ -23,6 +23,8 @@ public sealed record CompanionSettings
     public bool RememberSortiePolicies { get; init; } = true;
     [JsonRequired] public bool DisableComputerForceConsolidation { get; init; }
     [JsonRequired] public bool DisableComputerRewardTimingRestrictions { get; init; }
+    /// <summary>开启后，等待中的小兵候选跳过激活概率闸门（必提拔）。</summary>
+    public bool TraineeAlwaysActivate { get; init; }
     [JsonRequired] public bool DisablePlayerPrisonerExecution { get; init; }
     [JsonRequired] public bool DisableComputerPrisonerExecution { get; init; }
     [JsonRequired] public int ComputerRevenuePercent { get; init; } = 100;

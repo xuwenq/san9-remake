@@ -305,6 +305,8 @@ public partial class CommandNarration : FixedPage
         if (Meeting is { Active: true, IsReady: false } meeting)
         { meeting.SkipAnimation(); return; }
         if(_illustration is { IsReady:false }) return;
+        // 立绘尚未解码/上传完成时，手动点击先不翻页，避免翻过去只有空框（自动播放已同样挡）。
+        if(_speakerArt is { IsReady:false }) return;
         _pageTimer.Reset();
         if (IsMapSpeech) DismissMapSpeech?.Invoke(Messages[_index].MapSpeech!);
         else if (_message.Advance())

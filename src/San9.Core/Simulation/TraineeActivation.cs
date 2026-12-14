@@ -47,7 +47,9 @@ internal static class TraineeActivation
             string name = StreamName(record.ForceId);
             var random = new TraineeRandom(world.RandomStreamState(name));
             int chance = Chance(PromotedCount(world, record.ForceId), Persons(world, record.ForceId));
-            bool activated = random.R(100) < chance;
+            // 先掷骰再判定，保证开启"必定激活"时随机流仍照常推进（确定性/存档重放不受影响）。
+            int roll = random.R(100);
+            bool activated = world.Companion.TraineeAlwaysActivate || roll < chance;
             world.SetRandomStreamState(name, random.State);
             if (!activated) continue;
             world.ReplaceTrainee(record with
