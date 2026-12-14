@@ -69,7 +69,14 @@ public sealed record PortraitDefinition(int Id, ImageAsset Image, PortraitAnchor
 
     public void Validate()
     {
-        Image.Validate(); BustAnchor.Validate(PortraitView.Bust); FaceAnchor.Validate(PortraitView.Face);
+        Image.Validate(); BustAnchor.Validate(PortraitView.Bust);
+        // The face crop is aspect-adjusted and scaled by FaceScale, so validate the anchor against that exact size.
+        var (fw, fh) = PortraitGeometry.Size(PortraitView.Face, Image.Width, Image.Height);
+        fw *= FaceScale; fh *= FaceScale;
+        if (!double.IsFinite(FaceAnchor.X) || !double.IsFinite(FaceAnchor.Y) ||
+            FaceAnchor.X < 0 || FaceAnchor.Y < 0 ||
+            FaceAnchor.X + fw > 1 + 1e-9 || FaceAnchor.Y + fh > 1 + 1e-9)
+            throw new InvalidDataException("Invalid normalized portrait anchor.");
         if (Id < 0 || Image.Width <= 0 || Image.Height <= 0) throw new InvalidDataException("Invalid portrait image.");
     }
     public PortraitAnchor Anchor(PortraitView view) => view switch
