@@ -64,6 +64,9 @@ public sealed record PortraitDefinition(int Id, ImageAsset Image, PortraitAnchor
 {
     [System.Text.Json.Serialization.JsonIgnore] public string? DisplayName { get; init; }
 
+    /// <summary>Optional per-portrait zoom for the face crop (1 = canonical 96x120 size). Lets small-head art fill the avatar.</summary>
+    public double FaceScale { get; init; } = 1;
+
     public void Validate()
     {
         Image.Validate(); BustAnchor.Validate(PortraitView.Bust); FaceAnchor.Validate(PortraitView.Face);
@@ -107,6 +110,7 @@ public sealed record PortraitDefinition(int Id, ImageAsset Image, PortraitAnchor
     {
         if (view == PortraitView.Full) return Image;
         var anchor = Anchor(view); var (width, height) = PortraitGeometry.Size(view, Image.Width, Image.Height);
+        if (view == PortraitView.Face && FaceScale != 1) { width *= FaceScale; height *= FaceScale; }
         int left = (int)Math.Round(anchor.X * Image.Width), top = (int)Math.Round(anchor.Y * Image.Height);
         int right = (int)Math.Round((anchor.X + width) * Image.Width), bottom = (int)Math.Round((anchor.Y + height) * Image.Height);
         return new($"{Image.Id}/{view.ToString().ToLowerInvariant()}", Image.File,
