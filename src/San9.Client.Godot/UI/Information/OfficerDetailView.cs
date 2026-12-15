@@ -182,11 +182,15 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
             if(_data.TraitLines.Length>0)
             {
                 Label("武将特性",new(166,532,104,24),16,HorizontalAlignment.Center);
-                const int traitWidth=248;
-                float traitY=562;
+                // 用 VBoxContainer 自动按实际换行结果排版，避免手动估算多行高度导致文字重叠。
+                var traitsBox=new VBoxContainer{Position=new(94,562),Size=new(248,166),MouseFilter=MouseFilterEnum.Ignore};
+                traitsBox.AddThemeConstantOverride("separation",2);
+                _body.AddChild(traitsBox);
                 foreach(string line in _data.TraitLines)
                 {
-                    var traitLabel=Label(line,new(94,traitY,traitWidth,22),16,HorizontalAlignment.Left,color:new Color("f0d890"));
+                    var traitLabel=new Label{Text=line,AutowrapMode=TextServer.AutowrapMode.WordSmart,ClipText=false,
+                        SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Ignore};
+                    _text.Apply(traitLabel,GameTextStyles.CatalogRow with{FontSize=16,Foreground=new Color("f0d890")});
                     if(traitLabel.LabelSettings is { } traitSettings)
                     {
                         // 多行文本需正常行距；默认样式为贴合单行字格的负行距，会让换行文字互相重叠。
@@ -194,12 +198,7 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                         multiline.LineSpacing=0;
                         traitLabel.LabelSettings=multiline;
                     }
-                    traitLabel.ClipText=false;
-                    traitLabel.AutowrapMode=TextServer.AutowrapMode.WordSmart;
-                    float height=traitLabel.LabelSettings is { Font: { } traitFont }
-                        ? traitFont.GetMultilineStringSize(line,HorizontalAlignment.Left,traitWidth,16).Y : 22;
-                    traitLabel.Size=new(traitWidth,Math.Max(22,height));
-                    traitY+=traitLabel.Size.Y+3;
+                    traitsBox.AddChild(traitLabel);
                 }
             }
         }
