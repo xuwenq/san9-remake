@@ -1,6 +1,7 @@
 using Godot;
 using San9.Application.Presentation;
 using San9.Content.Text;
+using San9.Core.Domain;
 
 namespace San9.Client.Godot;
 
@@ -11,6 +12,9 @@ public sealed class MapHoverPresenter(MapWorld world, TextCatalog texts, MapHove
     private MapObjectTarget? _information;
     private StrategySnapshot? _view;
     private MapInformationContext _context;
+    private MapCell? _regionCell;
+    private StrategySnapshot? _regionView;
+    private object? _regionPackage;
     public bool RegionVisible { get; private set; }
 
     public void Clear()
@@ -19,6 +23,7 @@ public sealed class MapHoverPresenter(MapWorld world, TextCatalog texts, MapHove
         card.ShowInfo(null, Vector2.Zero);
         _information = null;
         _view = null;
+        _regionCell = null; _regionView = null; _regionPackage = null;
         SetRegionVisible(false);
     }
 
@@ -38,16 +43,25 @@ public sealed class MapHoverPresenter(MapWorld world, TextCatalog texts, MapHove
         }
         if (feedback.Region is { } cell && world.Package is { } package)
         {
-            var info = RegionHoverInfo.Resolve(package, cell, view, texts);
-            regionName.Text = info.Region;
-            cityName.Text = info.City;
+            if (_regionCell != cell || !ReferenceEquals(_regionView, view) || !ReferenceEquals(_regionPackage, package))
+            {
+                var info = RegionHoverInfo.Resolve(package, cell, view, texts);
+                regionName.Text = info.Region;
+                cityName.Text = info.City;
+                _regionCell = cell; _regionView = view; _regionPackage = package;
+            }
             SetRegionVisible(true);
         }
-        else SetRegionVisible(false);
+        else
+        {
+            _regionCell = null; _regionView = null; _regionPackage = null;
+            SetRegionVisible(false);
+        }
     }
 
     private void SetRegionVisible(bool visible)
     {
+        if (RegionVisible == visible) return;
         RegionVisible = visible;
         foreach (var label in regionLabels) label.Visible = visible;
     }

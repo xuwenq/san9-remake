@@ -68,10 +68,12 @@ internal static class SeizeStrategies
             DecisionThreshold(world, officerId, targetId), item, people);
     }
 
-    internal static int DecisionThreshold(WorldMutation world, int officerId, int targetId) => StrategyMath.SeizeMoneyThreshold(
-        world.Abilities(world.Officers[officerId]).War,
-        LeadershipMaintenance.Commander(world, targetId) is { } commander ? world.Abilities(commander).Leadership : 0,
-        world.Settlements[targetId].Soldiers);
+    internal static int DecisionThreshold(WorldMutation world, int officerId, int targetId) =>
+        OfficerPersonalizationRules.HasFlag(world.Companion, officerId, OfficerTraitFlags.Seize) ? 100 :
+        StrategyMath.SeizeMoneyThreshold(
+            world.Abilities(world.Officers[officerId]).War,
+            LeadershipMaintenance.Commander(world, targetId) is { } commander ? world.Abilities(commander).Leadership : 0,
+            world.Settlements[targetId].Soldiers);
 
     internal static CommandAdvice Advice(WorldMutation world, int forceId, int officerId, int targetId,
         SimulationRules rules)

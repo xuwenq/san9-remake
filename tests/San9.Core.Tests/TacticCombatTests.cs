@@ -230,7 +230,7 @@ public sealed class TacticCombatTests
     private static SimulationEngine Engine(int members = 1, bool water = false, bool settlement = false,
         int power = 13, bool equipped = true, int injury = 0, int cooldown = 0, bool allowedFacility = true, bool counter = false,
         int primaryProficiency = 0, int linkedProficiency = 0, ulong seed = 42, int linkMultiplier = 2, TacticLinkRules? links = null,
-        int? vulnerableCategory = null, int defenderProficiency = 0, CityInfluenceRule? influence = null, int opportunityChance = 100, int computerBonus = 0, bool normalPower = false, bool waterLearning = false, bool differentCommander = false, WorldSnapshot? restoredState = null, bool distinctLinkedTactic = false)
+        int? vulnerableCategory = null, int defenderProficiency = 0, CityInfluenceRule? influence = null, int opportunityChance = 100, int computerBonus = 0, bool normalPower = false, bool waterLearning = false, bool differentCommander = false, WorldSnapshot? restoredState = null, bool distinctLinkedTactic = false, CompanionSettings? companion = null)
     {
         var combat = normalPower ? new CombatProfile(10, 10, 0, 10, 50) : new CombatProfile(0, 0, 0, 1000, 50);
         var mode = water ? TravelMode.Water : TravelMode.Land;
@@ -284,12 +284,18 @@ public sealed class TacticCombatTests
             [new(1, 100) { LeaderId = 11 }, new(2, 100) { LeaderId = 21 }],
             [new(1, 1, 100, 100, 100, 100, 0, 0, 100, 0, 100), new(2, 2, 1000, 100, 100, 100, 0, 0, 100, 0, 100)],
             officers, units: units, controls: [new("player", 1, ControllerKind.Player)], computerDamageBonusPercent: computerBonus, corps: [new San9.Core.Domain.CorpsState(1, 1, 11, new(10000, 10000)) { IsRoot = true }, new San9.Core.Domain.CorpsState(2, 2, 21, new(10000, 10000)) { IsRoot = true }]);
-        if (restoredState is not null) return new SimulationEngine(WorldState.Restore(restoredState), EconomyRulebook.Empty, PersonnelRulebook.Empty, TreasureRulebook.Empty, military: rules);
+        if (restoredState is not null)
+        {
+            var restored = new SimulationEngine(WorldState.Restore(restoredState), EconomyRulebook.Empty, PersonnelRulebook.Empty, TreasureRulebook.Empty, military: rules);
+            if (companion is not null) restored.ConfigureCompanion(companion);
+            return restored;
+        }
         var engine = new SimulationEngine(world, EconomyRulebook.Empty, PersonnelRulebook.Empty, TreasureRulebook.Empty, military: rules);
         var order = settlement ? new MilitaryOrder(MilitaryOrderKind.AttackSettlement, null, 2) :
             new MilitaryOrder(MilitaryOrderKind.AttackUnit, null, null) { UnitId = 1 };
         Assert.True(engine.Execute(Player, new OrderUnitCommand(Guid.NewGuid(), 1, 0, 0, order)).Submission.Accepted);
         engine.EndControl(Player);
+        if (companion is not null) engine.ConfigureCompanion(companion);
         return engine;
     }
 
@@ -459,5 +465,77 @@ public sealed class TacticCombatTests
     public void TacticWithoutFacilityQualificationDoesNotAffectGarrison()
     {
         Assert.Empty(Engine(settlement: true, power: 10000, allowedFacility: false).AdvanceXun().Events.OfType<TacticActivatedEvent>());
+    }
+
+    private static CompanionSettings Personalization(int officerId, OfficerPersonalization personalization) =>
+        CompanionSettings.Default with
+        {
+            OfficerPersonalities = ImmutableDictionary<int, OfficerPersonalization>.Empty.Add(officerId, personalization)
+        };
+
+    [Fact]
+    public void PersonalizationOpportunitySeizesEvenAtZeroChance()
+    {
+        Assert.Empty(Engine(opportunityChance: 0).AdvanceXun().Events.OfType<TacticActivatedEvent>());
+        var cheat = Personalization(11, OfficerPersonalization.Default with { AlwaysSeizeOpportunity = true });
+        Assert.NotEmpty(Engine(opportunityChance: 0, companion: cheat).AdvanceXun().Events.OfType<TacticActivatedEvent>());
+    }
+
+    [Fact]
+    public void PersonalizationResistanceHonorsDefensePriority()
+    {
+        Assert.Equal(1, Engine(defenderProficiency: 1000).AdvanceXun().Events.OfType<TacticActivatedEvent>().First().Effect);
+        var attacker = Personalization(11, OfficerPersonalization.Default with { NeverResisted = true });
+        Assert.Equal(10, Engine(defenderProficiency: 1000, companion: attacker).AdvanceXun().Events.OfType<TacticActivatedEvent>().First().Effect);
+        var both = CompanionSettings.Default with
+        {
+            OfficerPersonalities = ImmutableDictionary<int, OfficerPersonalization>.Empty
+                .Add(11, OfficerPersonalization.Default with { NeverResisted = true })
+                .Add(21, OfficerPersonalization.Default with { AlwaysResist = true })
+        };
+        Assert.Equal(1, Engine(defenderProficiency: 1000, companion: both).AdvanceXun().Events.OfType<TacticActivatedEvent>().First().Effect);
+    }
+
+    [Fact]
+    public void PersonalizationForcesLinkDoubleAndScalesDamage()
+    {
+        Assert.Single(Engine(members: 2, seed: 29).AdvanceXun().Events.OfType<TacticActivatedEvent>().First().Participants);
+        var linked = Engine(members: 2, seed: 29,
+            companion: Personalization(11, OfficerPersonalization.Default with { AlwaysLink = true }))
+            .AdvanceXun().Events.OfType<TacticActivatedEvent>().First();
+        Assert.Equal(2, linked.Participants.Length);
+        Assert.True(Engine(companion: Personalization(11, OfficerPersonalization.Default with { ForceDouble = true }))
+            .AdvanceXun().Events.OfType<TacticActivatedEvent>().First().Doubled);
+        var normal = Engine().AdvanceXun().Events.OfType<BattleDamageEvent>().First(e => e.TacticId is not null);
+        var boosted = Engine(companion: Personalization(11, OfficerPersonalization.Default with { PowerMultiplier = 2 }))
+            .AdvanceXun().Events.OfType<BattleDamageEvent>().First(e => e.TacticId is not null);
+        Assert.Equal(2 * normal.SoldierLoss, boosted.SoldierLoss);
+    }
+
+    [Fact]
+    public void PersonalizationTacticIntervalOverrideChangesCooldown()
+    {
+        int baseline = Engine().AdvanceXun().Events.OfType<TacticActivatedEvent>().Count();
+        var cheated = Engine(companion: Personalization(11, OfficerPersonalization.Default with
+            { TacticIntervals = ImmutableDictionary<int, int>.Empty.Add(9000, 0) })).AdvanceXun();
+        Assert.True(cheated.Events.OfType<TacticActivatedEvent>().Count() > baseline);
+    }
+
+    [Fact]
+    public void PersonalizationTraitDrivesCombatEffects()
+    {
+        var traits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty.Add("test", new OfficerTraitDefinition("test", "测试")
+        {
+            CategoryIntervalDeltas = ImmutableDictionary<int, int>.Empty.Add(0, -1),
+            Flags = [OfficerTraitFlags.ForceDouble]
+        });
+        var companion = CompanionSettings.Default with
+        {
+            OfficerTraits = traits,
+            OfficerPersonalities = ImmutableDictionary<int, OfficerPersonalization>.Empty.Add(11,
+                OfficerPersonalization.Default with { TraitIds = ["test"] })
+        };
+        var activation = Engine(companion: companion).AdvanceXun().Events.OfType<TacticActivatedEvent>().First();
+        Assert.True(activation.Doubled);
     }
 }

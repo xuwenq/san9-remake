@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Godot;
 using San9.Application;
 using San9.Application.Presentation;
@@ -43,6 +44,7 @@ public partial class SessionUiHost : Node
     private GameSession? _pending;
     private SessionReplacementKind _pendingKind;
     private CompanionSettingsStore _companionStore = null!;
+    private OfficerTraitStore _officerTraitStore = null!;
     private CompanionConfiguration _companionSettings = CompanionConfiguration.Default;
 #if !SAN9_EXPORT_IMPORTER
     private DebugPanel? _debugPanel;
@@ -62,6 +64,7 @@ public partial class SessionUiHost : Node
         _autoSaveNotice.AddThemeColorOverride("font_outline_color", Colors.Black);
         AddChild(_autoSaveNotice);
         _companionStore = new(DataPaths.CompanionSettings);
+        _officerTraitStore = new(DataPaths.OfficerTraits);
         LoadCompanionSettings();
         Music.SetEnabled(ReadSettings().MusicEnabled);
         World.SetEdgeScrollMode(Preferences.Current.EdgeScrollMode);
@@ -103,6 +106,14 @@ public partial class SessionUiHost : Node
 
     private void LoadCompanionSettings()
     {
+        ImmutableDictionary<string, OfficerTraitDefinition> traits;
+        try { traits = _officerTraitStore.Load(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or
+            System.Text.DecoderFallbackException or InvalidDataException or ArgumentException)
+        {
+            traits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty;
+            GD.PushWarning($"特性定义读取失败，已忽略特性：{error.Message}");
+        }
         try { _companionSettings = _companionStore.Load(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or
             System.Text.DecoderFallbackException or InvalidDataException)
@@ -110,6 +121,8 @@ public partial class SessionUiHost : Node
             _companionSettings = CompanionConfiguration.Default;
             GD.PushWarning($"优化伴侣配置读取失败，已使用默认值：{error.Message}");
         }
+        _companionSettings = _companionSettings with
+            { Rules = _companionSettings.Rules with { OfficerTraits = traits } };
     }
 
     private void BindPendingScene()

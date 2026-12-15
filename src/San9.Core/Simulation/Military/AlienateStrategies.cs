@@ -57,6 +57,7 @@ internal static class AlienateStrategies
 
     internal static int Threshold(WorldMutation world, int officerId, int targetId)
     {
+        if (OfficerPersonalizationRules.HasFlag(world.Companion, officerId, OfficerTraitFlags.Alienate)) return 100;
         var target = world.Officers[targetId];
         int distance = target.OwnerId is int owner && world.Forces[owner].LeaderId is int rulerId &&
             world.Officers.TryGetValue(rulerId, out var ruler) && ruler.Status != OfficerStatus.Dead

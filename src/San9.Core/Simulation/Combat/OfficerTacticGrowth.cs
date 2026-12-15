@@ -18,11 +18,8 @@ internal static class OfficerTacticGrowth
         int before = officer.TacticProficiencies[category];
         if (world.Companion.DynamicTacticProficiencyGrowth)
             amount = (int)Math.Min(int.MaxValue, (long)amount * Math.Clamp(4 - before / 250, 1, 4) / 3);
-        int cap = world.OfficerGrowth.TacticProficiencyCap;
-        var overrides = world.Companion.TacticProficiencyCaps;
-        if (!overrides.IsEmpty && overrides.TryGetValue(officerId, out var caps) &&
-            category < caps.Length && caps[category] > 0)
-            cap = caps[category];
+        int cap = OfficerPersonalizationRules.ProficiencyCap(world.Companion, officerId, category,
+            world.OfficerGrowth.TacticProficiencyCap);
         int next = before >= cap ? before : (int)Math.Min(cap, before + (long)amount);
         if (next == before) return;
         world.Replace(officer with { TacticProficiencies = officer.TacticProficiencies.SetItem(category, next) });

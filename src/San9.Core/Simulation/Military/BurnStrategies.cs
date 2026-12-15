@@ -44,10 +44,16 @@ internal static class BurnStrategies
             ? CommandRejection.None : CommandRejection.InvalidTask;
     }
 
-    internal static int Threshold(WorldMutation world, int officer, int target) => StrategyMath.BurnThreshold(
-        world.Abilities(world.Officers[officer]).War,
-        LeadershipMaintenance.Commander(world, target) is { } commander ? world.Abilities(commander).Leadership : 0,
-        world.Settlements[target].Durability);
+    internal static int Threshold(WorldMutation world, int officer, int target)
+    {
+        int durability = world.Settlements[target].Durability;
+        if (durability <= 100) return 0;
+        if (OfficerPersonalizationRules.HasFlag(world.Companion, officer, OfficerTraitFlags.Burn)) return 100;
+        return StrategyMath.BurnThreshold(
+            world.Abilities(world.Officers[officer]).War,
+            LeadershipMaintenance.Commander(world, target) is { } commander ? world.Abilities(commander).Leadership : 0,
+            durability);
+    }
 
     internal static CommandAdvice Advice(WorldMutation world, int force, int officer, int target, SimulationRules rules)
     {

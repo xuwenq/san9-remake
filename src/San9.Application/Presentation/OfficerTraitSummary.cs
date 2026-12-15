@@ -1,0 +1,97 @@
+using San9.Core.Domain;
+
+namespace San9.Application.Presentation;
+
+
+/// <summary>Builds human-readable trait lines for the officer detail tactics page, e.g.
+/// "飞将：骑兵、弓骑熟练度上限【1600】，兵法发动间隔【8】天".</summary>
+public static class OfficerTraitSummary
+{
+    public static string[] Lines(StrategySnapshot view, int officerId)
+    {
+        var traits = OfficerPersonalizationRules.Traits(view.Companion, officerId).ToArray();
+        if (traits.Length == 0) return [];
+        return traits.Select(trait => Line(view, trait)).ToArray();
+    }
+
+    /// <summary>One-line description of a trait definition (used by the personalization editor and the detail page).</summary>
+    public static string Describe(StrategySnapshot view, OfficerTraitDefinition trait) => Line(view, trait);
+
+    private static string Line(StrategySnapshot view, OfficerTraitDefinition trait)
+    {
+        var parts = new List<string>();
+        foreach (var group in trait.ProficiencyCaps.GroupBy(pair => pair.Value).OrderByDescending(group => group.Key))
+        {
+            string names = string.Join("、", group.Select(pair => CategoryName(pair.Key)).Where(name => name.Length > 0));
+            if (names.Length > 0) parts.Add($"{names}熟练度上限【{group.Key}】");
+        }
+        parts.AddRange(IntervalParts(view, trait));
+        foreach (string flag in trait.Flags)
+        {
+            string label = FlagLabel(flag);
+            if (label.Length > 0) parts.Add(label);
+        }
+        if (trait.PowerMultiplier != 1) parts.Add($"兵法威力×{trait.PowerMultiplier:0.##}");
+        if (parts.Count == 0 && trait.Description.Length > 0) parts.Add(trait.Description);
+        return parts.Count == 0 ? trait.Name : $"{trait.Name}：{string.Join("，", parts)}";
+    }
+
+    private static IEnumerable<string> IntervalParts(StrategySnapshot view, OfficerTraitDefinition trait)
+    {
+        var rules = view.MilitaryRules?.Tactics;
+        if (rules is null) yield break;
+        var entries = new List<(string Name, int? Effective, int Delta)>();
+        foreach (var (category, delta) in trait.CategoryIntervalDeltas.OrderBy(pair => pair.Key))
+        {
+            var bases = rules.Values.Where(rule => rule.Category == category)
+                .Select(rule => rule.MinimumInterval).Distinct().ToArray();
+            if (bases.Length == 0) continue;
+            string name = CategoryName(category);
+            entries.Add(bases.Length == 1 ? (name, Math.Max(0, bases[0] + delta), delta) : (name, null, delta));
+        }
+        if (entries.Count > 0 && entries.All(entry => entry.Effective is not null) &&
+            entries.Select(entry => entry.Effective).Distinct().Count() == 1)
+        {
+            yield return $"兵法发动间隔【{entries[0].Effective}】天";
+        }
+        else
+        {
+            foreach (var (name, effective, delta) in entries)
+                yield return effective is int value
+                    ? $"{name}兵法发动间隔【{value}】天"
+                    : $"{name}兵法发动间隔{delta:+0;-0}天";
+        }
+        foreach (var (tacticId, delta) in trait.TacticIntervalDeltas.OrderBy(pair => pair.Key))
+        {
+            if (!rules.TryGetValue(tacticId, out var rule)) continue;
+            yield return $"{TacticName(view, tacticId)}发动间隔【{Math.Max(0, rule.MinimumInterval + delta)}】天";
+        }
+    }
+
+    private static string CategoryName(int category) =>
+        category >= 0 && category < OfficerCatalog.TacticCategories.Count ? OfficerCatalog.TacticCategories[category] : "";
+
+    private static string TacticName(StrategySnapshot view, int tacticId) =>
+        view.Information.Tactics.FirstOrDefault(tactic => tactic.Id == tacticId)?.Name ?? $"#{tacticId}";
+
+    private static string FlagLabel(string flag) => flag switch
+    {
+        OfficerTraitFlags.Alienate => "离间必定成功",
+        OfficerTraitFlags.Burn => "烧夷必定成功",
+        OfficerTraitFlags.Seize => "夺取必定成功",
+        OfficerTraitFlags.Gossip => "流言必定成功",
+        OfficerTraitFlags.FalseReport => "伪报必定成功",
+        OfficerTraitFlags.Disorder => "扰乱必定成功",
+        OfficerTraitFlags.Inspire => "激励必定成功",
+        OfficerTraitFlags.Reinforce => "救援必定成功",
+        OfficerTraitFlags.PreventFalseReport => "防止伪报",
+        OfficerTraitFlags.PreventDisorder => "防止扰乱",
+        OfficerTraitFlags.AlwaysSeizeOpportunity => "兵法发动机会必把握",
+        OfficerTraitFlags.NeverResisted => "兵法不被抵挡",
+        OfficerTraitFlags.AlwaysResist => "一定抵挡敌方兵法",
+        OfficerTraitFlags.AlwaysLink => "兵法联动必定成功",
+        OfficerTraitFlags.ForceDouble => "兵法威力一定加倍",
+        OfficerTraitFlags.BlockOpponentSpecial => "单挑阻止对手必杀",
+        _ => ""
+    };
+}

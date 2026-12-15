@@ -15,6 +15,18 @@ internal static class CompanionPanelStyle
             theme.SetColor("font_outline_color", type, Colors.Transparent);
             theme.SetConstant("outline_size", type, 0);
         }
+        foreach (string type in new[] { "CheckBox", "CheckButton", "SpinBox", "OptionButton", "MenuButton", "PopupMenu" })
+        {
+            theme.SetColor("font_color", type, new("e8edf3"));
+            theme.SetColor("font_hover_color", type, Colors.White);
+            theme.SetColor("font_pressed_color", type, Colors.White);
+            theme.SetColor("font_focus_color", type, new("e8edf3"));
+            theme.SetColor("font_hover_pressed_color", type, Colors.White);
+            theme.SetColor("font_disabled_color", type, new("738093"));
+            theme.SetColor("font_shadow_color", type, Colors.Transparent);
+            theme.SetColor("font_outline_color", type, Colors.Transparent);
+            theme.SetConstant("outline_size", type, 0);
+        }
         theme.SetStylebox("panel", "PanelContainer", Surface("1b212a", "46515f", 10));
         theme.SetStylebox("normal", "Button", Surface("2a333f", "465260", 6, 14, 8));
         theme.SetStylebox("hover", "Button", Surface("354151", "66778a", 6, 14, 8));

@@ -34,13 +34,17 @@ public partial class PageSurface : Control
     public override void _Process(double delta)
     {
         bool inherited = false;
-        for (Node? parent = _content.GetParent(); parent is not null; parent = parent.GetParent())
+        for (Node? parent = _content.GetParent(); parent is not null && !inherited; parent = parent.GetParent())
         {
-            if (parent is OverlayPage page && page.BackgroundColor.A > 0) inherited = true;
-            foreach (var surface in parent.GetChildren(includeInternal: true).OfType<PageSurface>())
-                if (surface.IsVisibleInTree() && surface._color.A > 0) inherited = true;
+            if (parent is OverlayPage page && page.BackgroundColor.A > 0) { inherited = true; break; }
+            int count = parent.GetChildCount(true);
+            for (int index = 0; index < count; index++)
+                if (parent.GetChild(index, true) is PageSurface surface && surface != this &&
+                    surface.IsVisibleInTree() && surface._color.A > 0)
+                { inherited = true; break; }
         }
-        _background.Color = _color.A < 1 && inherited ? Colors.Transparent : _color;
+        Color color = _color.A < 1 && inherited ? Colors.Transparent : _color;
+        if (_background.Color != color) _background.Color = color;
     }
     public override void _ExitTree()
     {

@@ -61,6 +61,16 @@ public partial class StrategyHud : Control
     private TextureButton _functionsButton = null!;
     private StrategyOverviewPanel _overviewPanel = null!;
     private bool _built;
+    private object? _minimapTargets;
+    private MapObjectTarget? _minimapSource;
+    private object? _minimapUnitIds;
+    private bool _minimapMenuVisible;
+    private MapObjectTarget[]? _minimapSources;
+    private (Vector2 Mouse, bool PointerInside, StrategyInteraction Interaction, bool Loading, Rect2 Bounds, long ViewRevision,
+        long StateRevision, bool Overview, bool Selecting, bool SidebarMoving, bool BattleActive, bool RosterVisible,
+        bool Picker, bool Command, bool UnitGroup, MapObjectTarget? CommandTarget, MapObjectTarget? PreviewTarget,
+        TurnScreen? Screen, bool IsStrategy, bool TraineeSpeech, bool InspectionBlocked, bool Speech)? _lastHoverKey;
+    private MapHoverFeedback? _lastHoverFeedback;
     private MapHoverPresenter _hoverFeedback = null!;
     private long _stateRevision = -1;
     private readonly Dictionary<string,Label> _resourceValues = [];
@@ -346,6 +356,13 @@ public partial class StrategyHud : Control
         OverlayHost.IsInsideTree() && OverlayHost.HasModal || _notice?.Visible == true,
         OverlayHost.Workflows.Blocked, SidebarMoving, _battle?.IsSceneActive == true || HasMapPopup,
         _presentation?.HasQueuedNarration == true, Session.View.PlayerForceId is not null);
+    private TraineeHudEntry? _traineeEntry;
+    private bool _traineeEntryResolved;
+    private bool HasTraineeSpeech()
+    {
+        if (!_traineeEntryResolved) { _traineeEntryResolved = true; _traineeEntry = GetNodeOrNull<TraineeHudEntry>("TraineeEntry"); }
+        return _traineeEntry?.HasSpeechPresentation == true;
+    }
     private bool IsMapInteractionBlocked => !Interaction.CanUseMap;
     public bool CanNavigateMap => Interaction.CanNavigate;
     private bool HasMapPopup => _commandMenu?.Visible == true || _mapContext?.Visible == true || _objectPicker?.Visible == true;
@@ -616,11 +633,23 @@ public partial class StrategyHud : Control
     {
         if (!_built) return;
         var interaction = Interaction;
+        bool pointerInside = !_pointerOutsideWindow && GetViewportRect().HasPoint(mouse);
+        bool inspectionBlocked = World.IsInspectionBlocked?.Invoke(mouse) == true;
+        bool speech = IsSpeechPoint(mouse);
+        var key = (mouse, pointerInside, interaction, World.IsLoading, World.PresentedViewportBounds, World.ViewRevision,
+            Session.Snapshot.Revision, Overview.IsOpen, SelectingTargets, SidebarMoving, _battle?.IsSceneActive == true,
+            _rosterList.Visible, _objectPicker?.Visible == true, _commandMenu?.Visible == true, _unitGroupList?.Visible == true,
+            _commandTarget, _unitGroupList?.PreviewTarget, Turn?.Screen, Turn?.IsStrategy == true, HasTraineeSpeech(),
+            inspectionBlocked, speech);
+        if (_lastHoverKey is { } lastKey && lastKey.Equals(key) && _lastHoverFeedback is { } cached)
+        {
+            _hoverFeedback.Apply(cached, Scenario, interaction.InformationContext, mouse);
+            return;
+        }
         MapObjectTarget? hovered = null;
         San9.Core.Domain.MapCell? region = null;
-        bool pointerInside = !_pointerOutsideWindow && GetViewportRect().HasPoint(mouse);
-        if (pointerInside && interaction.CanInspectMap && World.IsInspectionBlocked?.Invoke(mouse) != true &&
-            !World.IsLoading && World.PresentedViewportBounds.HasPoint(mouse) && !IsCoveredPoint(mouse) && !IsSpeechPoint(mouse))
+        if (pointerInside && interaction.CanInspectMap && !inspectionBlocked &&
+            !World.IsLoading && World.PresentedViewportBounds.HasPoint(mouse) && !IsCoveredPoint(mouse) && !speech)
         {
             if (Overview.IsOpen)
             {
@@ -640,6 +669,8 @@ public partial class StrategyHud : Control
             _commandMenu?.Visible == true ? new(_commandTarget) : null,
             _unitGroupList?.Visible == true && HudRect(_unitGroupList).HasPoint(mouse) ? new(_unitGroupList.PreviewTarget) : null,
             hovered, region);
+        _lastHoverKey = key;
+        _lastHoverFeedback = feedback;
         _hoverFeedback.Apply(feedback, Scenario, interaction.InformationContext, mouse);
     }
     public override void _Process(double delta)
@@ -660,9 +691,19 @@ public partial class StrategyHud : Control
         }
         if (_built)
         {
+            var targets = _flow.Targets;
             var source = _flow.Source ?? _patrolFlow.Source ?? _facilityFlow.Source ?? _demolitionFlow.Source ?? _appointmentFlow.Source ?? _personnelFlow.Source ?? _commandReturn?.Target ?? (_commandMenu!.Visible ? _commandTarget : null);
-            _minimap!.SetCommandSources(_flow.Targets?.Sources.Select(t => new MapObjectTarget(t.Id, t.IsUnit)).ToArray() ?? (source is { } single ? [single] :
-                _unitGroup.UnitIds.Select(id => new MapObjectTarget(id, true)).ToArray()));
+            var unitIds = _unitGroup.UnitIds;
+            bool menuVisible = _commandMenu!.Visible;
+            if (_minimapSources is null || !ReferenceEquals(_minimapTargets, targets) ||
+                !Equals(_minimapSource, source) || !ReferenceEquals(_minimapUnitIds, unitIds) ||
+                _minimapMenuVisible != menuVisible)
+            {
+                _minimapTargets = targets; _minimapSource = source; _minimapUnitIds = unitIds; _minimapMenuVisible = menuVisible;
+                _minimapSources = targets?.Sources.Select(t => new MapObjectTarget(t.Id, t.IsUnit)).ToArray()
+                    ?? (source is { } single ? [single] : unitIds.Select(id => new MapObjectTarget(id, true)).ToArray());
+            }
+            _minimap!.SetCommandSources(_minimapSources);
             UpdateSidebar(delta);
         }
         UpdateHover(GetGlobalMousePosition());

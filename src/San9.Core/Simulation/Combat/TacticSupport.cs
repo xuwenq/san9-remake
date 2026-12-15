@@ -29,7 +29,9 @@ internal static class TacticSupport
                 .Select(p => new { Officer = p, Tactic = military.Tactics[p.EquippedTacticId!.Value] })
                 .Select(p => new { p.Officer, p.Tactic, Targets = Targets(world, new(source.Id, false), p.Tactic, rules) })
                 .Where(p => p.Targets.Length > 0).ToArray();
-            if (candidates.Length == 0 || !TacticCombat.Roll(world, "military-tactic-support-opportunity",
+            if (candidates.Length == 0) continue;
+            bool cheatSeize = OfficerPersonalizationRules.AnyFlag(world.Companion, members.Select(p => p.Id), OfficerTraitFlags.AlwaysSeizeOpportunity);
+            if (!cheatSeize && !TacticCombat.Roll(world, "military-tactic-support-opportunity",
                 Math.Min(100, (profile.AutomaticOpportunityChance ?? profile.OpportunityChance) +
                     (source.Condition == UnitCondition.HighSpirits ? 5 : 0)))) continue;
             foreach (var candidate in candidates)
@@ -47,7 +49,7 @@ internal static class TacticSupport
         BattleSource? opponent = null, CombatExchangeDamage? damage = null)
     {
         var military = rules.Military!;
-        world.Replace(world.Officers[actor.Id] with { TacticCooldown = CompanionBattleRules.Cooldown(world, source, tactic) });
+        world.Replace(world.Officers[actor.Id] with { TacticCooldown = CompanionBattleRules.Cooldown(world, source, tactic, actor.Id) });
         bool inspireGarrison = tactic.Effect == TacticEffect.Inspire && source.IsSettlement;
         var activation = TacticOccurrence.Capture(world, source,
             new(inspireGarrison ? MilitaryOrderKind.AttackSettlement : MilitaryOrderKind.AttackUnit,

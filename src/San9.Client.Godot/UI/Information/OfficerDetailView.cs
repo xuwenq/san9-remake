@@ -178,6 +178,19 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                 for(int j=0;j<group.Tactics.Length;j++)
                     Label(group.Tactics[j].Name,new(518+72*j,y,68,24),16,HorizontalAlignment.Center,color:new Color(group.Tactics[j].Available?"f0f0f0":"a4a4a4"));
             }
+            // 特性：在立绘下方左下空白区逐行显示（每个特性一行，过长自动换行，尽量用满约 310×155 的区域）。
+            const int traitWidth=304;
+            float traitY=548;
+            foreach(string line in _data.TraitLines)
+            {
+                var traitLabel=Label(line,new(82,traitY,traitWidth,22),16,HorizontalAlignment.Left,color:new Color("f0d890"));
+                traitLabel.ClipText=false;
+                traitLabel.AutowrapMode=TextServer.AutowrapMode.WordSmart;
+                float height=traitLabel.LabelSettings is { Font: { } traitFont }
+                    ? traitFont.GetMultilineStringSize(line,HorizontalAlignment.Left,traitWidth,16).Y : 22;
+                traitLabel.Size=new(traitWidth,Math.Max(22,height));
+                traitY+=traitLabel.Size.Y+3;
+            }
         }
         _status.Selected=State.Page==OfficerDetailPage.Status; _tactics.Selected=State.Page==OfficerDetailPage.Tactics;
         _treasure.Disabled=_data.Treasures.Length==0;

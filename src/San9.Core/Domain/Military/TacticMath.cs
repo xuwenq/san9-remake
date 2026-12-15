@@ -45,10 +45,12 @@ public static class TacticMath
 
     public static MartialTacticDamage MartialDamage(IEnumerable<MartialTacticMember> members, bool doubled,
         int effect, bool abnormalTarget, uint targetSoldiers, CompanionSettings? companion = null,
-        MartialTacticContext context = default)
+        MartialTacticContext context = default, double powerMultiplier = 1)
     {
         ArgumentNullException.ThrowIfNull(members);
         if (effect is not (1 or 10 or 15)) throw new ArgumentOutOfRangeException(nameof(effect));
+        if (double.IsNaN(powerMultiplier) || powerMultiplier <= 0)
+            throw new ArgumentOutOfRangeException(nameof(powerMultiplier));
         companion ??= CompanionSettings.Default;
         companion.Validate();
         ArgumentOutOfRangeException.ThrowIfNegative(context.SourceLeadership);
@@ -74,6 +76,11 @@ public static class TacticMath
         if (context.RangedAgainstGarrison && companion.ReduceRangedTacticDamageAgainstFacilities)
             total = total * Math.Max(1024L, 2048L - context.TargetDurability) / 2048;
         total = total * companion.MartialTacticDamageCoefficient / 10;
+        if (powerMultiplier != 1)
+        {
+            int percent = (int)Math.Round(powerMultiplier * 100, MidpointRounding.AwayFromZero);
+            total = total * percent / 100;
+        }
         uint calculated = Cap(total * effect / 10 * (abnormalTarget ? 13 : 10) / 10, uint.MaxValue);
         return new(calculated, Math.Min(calculated, targetSoldiers));
     }

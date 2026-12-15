@@ -11,7 +11,8 @@ public enum DuelAdvantages
 
 public enum DuelStrikeKind { Parry, Normal, DoubleStrike, FinishingStrike }
 
-public readonly record struct DuelFighter(int Martial, int Personality, int HitPoints, int Injury, DuelAdvantages Advantages = DuelAdvantages.None);
+public readonly record struct DuelFighter(int Martial, int Personality, int HitPoints, int Injury,
+    DuelAdvantages Advantages = DuelAdvantages.None, bool BlocksOpponentSpecial = false);
 public readonly record struct DuelStrikeResult(DuelStrikeKind Kind, int Damage, int DefenderInjury);
 
 public static class DuelStrike
@@ -38,14 +39,15 @@ public static class DuelStrike
         int cap = attacker.Advantages.HasFlag(DuelAdvantages.DominantAttack) && delta >= 20 ? 33 : 22;
         long damage = Math.Min(cap, Math.Max(5, (Score(attacker.Martial) - Score(defender.Martial)) / 3 + 20)) +
             (long)(nextRandom() % (ulong)((100 - attacker.HitPoints) / 20 + 2));
-        if (Chance(Math.Min(8, 4 * delta / 5 + 2 * (4 - attacker.Personality))))
+        bool suppressSpecials = defender.BlocksOpponentSpecial;
+        if (!suppressSpecials && Chance(Math.Min(8, 4 * delta / 5 + 2 * (4 - attacker.Personality))))
         {
             int injury = Math.Min(7, defender.Injury + 1 + (int)(nextRandom() % (delta >= 0 ? 3ul : 2ul)));
             return new(DuelStrikeKind.FinishingStrike,
                 (int)Math.Min(defender.HitPoints, 3 * damage + Math.Max((defender.HitPoints - attacker.HitPoints) / 2, 10)), injury);
         }
         int doubleCap = attacker.Advantages.HasFlag(DuelAdvantages.DominantDoubleStrike) && delta >= 20 ? 24 : 12;
-        bool doubled = Chance(Math.Min(doubleCap, 3 * (4 - attacker.Personality) + delta / 5));
+        bool doubled = !suppressSpecials && Chance(Math.Min(doubleCap, 3 * (4 - attacker.Personality) + delta / 5));
         return new(doubled ? DuelStrikeKind.DoubleStrike : DuelStrikeKind.Normal,
             (int)Math.Min(defender.HitPoints, damage * (doubled ? 2 : 1)), defender.Injury);
     }

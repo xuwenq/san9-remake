@@ -11,11 +11,9 @@ public static class OfficerCatalog
     public static IReadOnlyList<string> TacticCategories { get; } = Array.AsReadOnly(new[]
         { "步兵", "骑兵", "弓骑", "弩兵", "水军", "攻城", "智略", "谋略", "策略" });
 
-    /// <summary>Effective proficiency cap for one officer and tactic system: the per-officer override when set, otherwise the global cap.</summary>
+    /// <summary>Effective proficiency cap for one officer and tactic system: manual override, then trait cap, then the global cap.</summary>
     internal static int ProficiencyCap(StrategySnapshot view, int officerId, int category) =>
-        view.Companion.TacticProficiencyCaps.TryGetValue(officerId, out var caps) &&
-        category >= 0 && category < caps.Length && caps[category] > 0
-            ? caps[category] : view.Rules.OfficerGrowth.TacticProficiencyCap;
+        OfficerPersonalizationRules.ProficiencyCap(view.Companion, officerId, category, view.Rules.OfficerGrowth.TacticProficiencyCap);
     public static IReadOnlyList<CatalogPage> CorePages { get; } = Array.AsReadOnly(new[]
     {
         P("能力", N("leadership", "统率"), N("war", "武力"), N("intelligence", "智力"), N("politics", "政治"), N("learned", "学得", 2), C("health", "健康", 4), N("treasures", "宝物"), C("status", "身分", 4)),

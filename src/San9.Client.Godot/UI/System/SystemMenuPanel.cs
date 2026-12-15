@@ -97,6 +97,11 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         Show();
         ReplacePage(new CompanionSettingsView { Initial = new(Session.Companion, ReadFormationAppearance()),
             OfficerChoices = Session.View.Officers.Select(officer => (officer.Id, Texts.Resolve(officer.NameKey))).ToArray(),
+            TraitChoices = Session.Companion.OfficerTraits.Values
+                .OrderBy(trait => trait.Id, StringComparer.Ordinal)
+                .Select(trait => (trait.Id, trait.Name, OfficerTraitSummary.Describe(Session.View, trait))).ToArray(),
+            TacticChoices = CompanionTacticCatalog.For(Session.View),
+            ProficiencyCapDefault = Session.OfficerGrowth.TacticProficiencyCap,
             SaveAndApply = ApplyCompanionSettings, Closed = Close });
     }
     public async void Open(SaveLoadMode mode)

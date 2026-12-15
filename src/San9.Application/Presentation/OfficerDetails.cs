@@ -59,7 +59,7 @@ public sealed class OfficerDetailState
 public sealed record OfficerDetailData(string Name, string Biography, string PortraitRole, OfficerAbilities RadarAbilities,
     string[] AbilityValues, InformationField[][] Fields, OfficerTacticGroup[] Tactics, int[] Treasures,
     OfficerRelationView[] Relations)
-{ public bool IsDeceased { get; init; } }
+{ public bool IsDeceased { get; init; } public string[] TraitLines { get; init; } = []; }
 public enum OfficerTacticCapTier { Normal, Green, Orange, Red }
 public sealed record OfficerTacticGroup(string Name, int Proficiency, OfficerTactic[] Tactics)
 {
@@ -145,6 +145,6 @@ public static class OfficerDetails
         return new(name, biography, $"information-person-{id}",
             officer.Abilities, abilityValues, FieldIds.Select(column => column.Select(key => values[key]).ToArray()).ToArray(),
             tactics.ToArray(), view.World.Treasures.Where(t => t.HolderId == id).Select(t => t.Id).ToArray(), relations.ToArray())
-        { IsDeceased = person.Status == OfficerStatus.Dead };
+        { IsDeceased = person.Status == OfficerStatus.Dead, TraitLines = OfficerTraitSummary.Lines(view, id) };
     }
 }

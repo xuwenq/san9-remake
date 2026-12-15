@@ -193,7 +193,7 @@ public partial class MapSceneView : Node2D
     {
         _presenter.Pump();
         if (Presented is not { } frame) return;
-        int readyTerrain = frame.Terrain.Keys.Count(frame.Terrain.IsAvailable);
+        int readyTerrain = frame.Terrain.ReadyCount;
         if (readyTerrain != _drawnTerrainCount) QueueRedraw();
         bool hoverChanged = _drawnHover != Hovered || _drawnPersonnelHoverPlace != PersonnelHoverPlace;
         bool resourcesChanged = _drawnAssetRevision != frame.Assets.Revision;

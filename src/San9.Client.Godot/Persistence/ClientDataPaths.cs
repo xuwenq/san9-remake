@@ -9,6 +9,7 @@ public sealed class ClientDataPaths
     public string Settings => Path.Combine(Root, "user-settings.json");
     public string UiPreferences => Path.Combine(Root, "ui-preferences.json");
     public string CompanionSettings => Path.Combine(Root, "companion-settings.json");
+    public string OfficerTraits => Path.Combine(Root, "officer-traits.json");
     public string Profile => Path.Combine(Root, "profile.json");
     public string PortraitPack => Path.Combine(Root, "portrait-packs", "my-portraits");
     public string TreasureIllustrations => Path.Combine(Root, "treasure-illustrations");

@@ -32,7 +32,8 @@ internal static class DuelContest
             DuelFighter Fighter(int id, int hp)
             {
                 var p = world.Officers[id];
-                return new(world.Abilities(p).War, p.Personality, hp, p.Injury, p.DuelAdvantages);
+                return new(world.Abilities(p).War, p.Personality, hp, p.Injury, p.DuelAdvantages,
+                    OfficerPersonalizationRules.HasFlag(world.Companion, id, OfficerTraitFlags.BlockOpponentSpecial));
             }
             var result = DuelStrike.Resolve(Fighter(source, sourceHp), Fighter(target, targetHp), () => world.NextRandom("duel-strike"));
             if (result.DefenderInjury != world.Officers[target].Injury)

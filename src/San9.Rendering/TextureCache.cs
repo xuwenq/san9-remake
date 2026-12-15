@@ -73,43 +73,60 @@ public sealed class TextureCache<T> : IDisposable where T : class
     {
         if (_disposed) return;
         _work.ReclaimCompleted();
-        var watch = Stopwatch.StartNew();
-        foreach (var r in _requests.Values.Where(r => r.Work.Task is { IsCompleted: true }).OrderBy(r => r.Prefetch).ThenBy(r => r.Sequence).ToArray())
+        List<Request>? completed = null, unstarted = null;
+        foreach (var request in _requests.Values)
         {
-            try
-            {
-                var pixels = r.Work.Task!.GetAwaiter().GetResult();
-                if (pixels.Width != r.File.Width || pixels.Height != r.File.Height || pixels.Channels != r.File.Channels)
-                    throw new InvalidDataException($"Decoded texture size differs from reservation: {r.File.Path}");
-                var upload = Stopwatch.StartNew();
-                var resource = _upload(r.File, pixels);
-                double elapsed = upload.Elapsed.TotalMilliseconds;
-                UploadMilliseconds += elapsed; if (elapsed > milliseconds) UploadOverruns++;
-                _resources.Add(r.File, resource, (long)pixels.Width * pixels.Height * pixels.Channels);
-                r.Work.Pin = _resources.Pin(r.File);
-            }
-            catch (Exception error) { r.Error = error; }
-            finally { r.Work.Complete(); }
-            if (watch.Elapsed.TotalMilliseconds >= milliseconds) break;
+            if (request.Work.Task is { IsCompleted: true }) (completed ??= []).Add(request);
+            else if (request.Work.Task is null && request.Error is null && !request.Skipped && !_resources.Contains(request.File))
+                (unstarted ??= []).Add(request);
         }
-        // Scheduling only adds reservations; workers cannot change owner-thread accounting.
-        long pendingBytes = PendingBytes, residentBytes = Bytes;
-        foreach (var r in _requests.Values.Where(r => r.Work.Task is null && r.Error is null && !r.Skipped && !_resources.Contains(r.File)).OrderBy(r => r.Prefetch).ThenBy(r => r.Sequence))
+        if (completed is not null)
         {
-            long bytes = checked((long)r.File.Width * r.File.Height * r.File.Channels);
-            if (r.Prefetch && residentBytes + pendingBytes + bytes > _resources.Budget) { r.Skipped = true; continue; }
-            if (pendingBytes != 0 && pendingBytes + bytes > UploadQueueBudget) continue;
-            pendingBytes += bytes;
-            _work.Start(r.Work, token =>
+            completed.Sort(Compare);
+            var watch = Stopwatch.StartNew();
+            foreach (var r in completed)
             {
-                var timer = Stopwatch.StartNew();
-                var pixels = _load(r.File, token);
-                // Only workers write this counter, protected independently of the main-thread state.
-                lock (_load) DecodeMilliseconds += timer.Elapsed.TotalMilliseconds;
-                return pixels;
-            }, () => r.Prefetch, bytes);
+                try
+                {
+                    var pixels = r.Work.Task!.GetAwaiter().GetResult();
+                    if (pixels.Width != r.File.Width || pixels.Height != r.File.Height || pixels.Channels != r.File.Channels)
+                        throw new InvalidDataException($"Decoded texture size differs from reservation: {r.File.Path}");
+                    var upload = Stopwatch.StartNew();
+                    var resource = _upload(r.File, pixels);
+                    double elapsed = upload.Elapsed.TotalMilliseconds;
+                    UploadMilliseconds += elapsed; if (elapsed > milliseconds) UploadOverruns++;
+                    _resources.Add(r.File, resource, (long)pixels.Width * pixels.Height * pixels.Channels);
+                    r.Work.Pin = _resources.Pin(r.File);
+                }
+                catch (Exception error) { r.Error = error; }
+                finally { r.Work.Complete(); }
+                if (watch.Elapsed.TotalMilliseconds >= milliseconds) break;
+            }
+        }
+        if (unstarted is not null)
+        {
+            // Scheduling only adds reservations; workers cannot change owner-thread accounting.
+            unstarted.Sort(Compare);
+            long pendingBytes = PendingBytes, residentBytes = Bytes;
+            foreach (var r in unstarted)
+            {
+                long bytes = checked((long)r.File.Width * r.File.Height * r.File.Channels);
+                if (r.Prefetch && residentBytes + pendingBytes + bytes > _resources.Budget) { r.Skipped = true; continue; }
+                if (pendingBytes != 0 && pendingBytes + bytes > UploadQueueBudget) continue;
+                pendingBytes += bytes;
+                _work.Start(r.Work, token =>
+                {
+                    var timer = Stopwatch.StartNew();
+                    var pixels = _load(r.File, token);
+                    // Only workers write this counter, protected independently of the main-thread state.
+                    lock (_load) DecodeMilliseconds += timer.Elapsed.TotalMilliseconds;
+                    return pixels;
+                }, () => r.Prefetch, bytes);
+            }
         }
         _resources.Trim();
+        static int Compare(Request left, Request right) =>
+            left.Prefetch == right.Prefetch ? left.Sequence.CompareTo(right.Sequence) : left.Prefetch.CompareTo(right.Prefetch);
     }
     public void Dispose()
     {

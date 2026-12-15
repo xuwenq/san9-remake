@@ -61,7 +61,7 @@ internal static class FacilityCombat
             var targets = TacticSupport.Targets(world, source, selected, rules);
             if (targets.Length == 0) return false;
             var supportActor = TacticActor(world, settlementId, selected);
-            if (supportActor is null || !PassesOpportunity(world, profile, military, counter, settlement.Morale)) return false;
+            if (supportActor is null || !PassesOpportunity(world, profile, military, counter, settlement.Morale, supportActor.Id)) return false;
             TacticSupport.Resolve(world, source, supportActor, selected, targets,
                 IntelligenceTactics.Defenders(world, MilitaryCombat.TargetOrder(source)), rules, events,
                 target?.UnitId is int opponent ? new BattleSource(opponent, false) : null, damage);
@@ -76,7 +76,7 @@ internal static class FacilityCombat
         var tactic = selected.Effect == TacticEffect.TrapSelection ? military.TrapAt(unit.Position) : selected;
         if (tactic is null) return false;
         var actor = TacticActor(world, settlementId, tactic);
-        if (actor is null || !PassesOpportunity(world, profile, military, counter, settlement.Morale)) return false;
+        if (actor is null || !PassesOpportunity(world, profile, military, counter, settlement.Morale, actor.Id)) return false;
         if (tactic.Effect != TacticEffect.Martial)
         {
             int intelligenceEffect = IntelligenceTactics.Effect(world, actor, tactic, target, rules);
@@ -87,7 +87,8 @@ internal static class FacilityCombat
         int effect = TacticCombat.MartialEffect(world, actor, tactic, target, military);
         bool doubled = TacticCombat.Roll(world, "military-tactic-double", 1 + 2 * (proficiency / 100));
         var members = IntelligenceTactics.Defenders(world, MilitaryCombat.TargetOrder(source));
-        world.Replace(world.Officers[actor.Id] with { TacticCooldown = profile.MartialCooldown });
+        int cooldown = OfficerPersonalizationRules.TacticInterval(world.Companion, actor.Id, tactic.Id, tactic.Category, profile.MartialCooldown);
+        world.Replace(world.Officers[actor.Id] with { TacticCooldown = cooldown });
         events.Add(new TacticActivatedEvent(world.Clock, settlementId, true, targetId, false, tactic.Id, [new(actor.Id, tactic.Id)], doubled, effect)
         { Occurrence = TacticOccurrence.Capture(world, source, target, tactic, military, rules.Treasures) });
         var sniping = TacticSniping.Select(world, source, tactic, target, [actor.Id], effect, military);
@@ -106,10 +107,11 @@ internal static class FacilityCombat
     }
 
     // Garrison defensive opportunities use the global entrance before their authored base chance.
-    private static bool PassesOpportunity(WorldMutation world, FacilityTactics profile, MilitaryRulebook military, bool counter, int morale) =>
+    private static bool PassesOpportunity(WorldMutation world, FacilityTactics profile, MilitaryRulebook military, bool counter, int morale, int actorId) =>
         (!counter || TacticCombat.Roll(world, "military-tactic-counter", military.DefensiveTacticChance +
             (world.Companion.MoraleAffectsTacticCounters ? morale - 80 : 0))) &&
-        TacticCombat.Roll(world, "military-facility-tactic-opportunity", profile.OpportunityChance);
+        (OfficerPersonalizationRules.HasFlag(world.Companion, actorId, OfficerTraitFlags.AlwaysSeizeOpportunity) ||
+         TacticCombat.Roll(world, "military-facility-tactic-opportunity", profile.OpportunityChance));
 
     private static OfficerState? TacticActor(WorldMutation world, int settlementId, TacticRule tactic)
     {

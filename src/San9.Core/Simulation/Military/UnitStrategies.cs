@@ -143,15 +143,25 @@ internal static class UnitStrategies
         var members = Members(world, target);
         if (mission.Strategy == UnitStrategyKind.Reinforce)
             return target.Soldiers >= UnitSoldierCapacity.Read(world, target, rules.Governance, rules.Military!)
-                ? 0 : StrategyMath.ReinforcementThreshold(world.Abilities(world.Officers[actorId]).Leadership);
+                ? 0 : OfficerPersonalizationRules.HasFlag(world.Companion, actorId, OfficerTraitFlags.Reinforce)
+                    ? 100 : StrategyMath.ReinforcementThreshold(world.Abilities(world.Officers[actorId]).Leadership);
         int intelligence = world.Abilities(world.Officers[actorId]).Intelligence;
         if (mission.Strategy == UnitStrategyKind.Inspire)
-            return StrategyMath.InspireThreshold(intelligence, Knows(world, world.Officers[actorId].OwnerId!.Value,
-                [world.Officers[actorId]], TacticEffect.Inspire, rules));
+            return OfficerPersonalizationRules.HasFlag(world.Companion, actorId, OfficerTraitFlags.Inspire)
+                ? 100 : StrategyMath.InspireThreshold(intelligence, Knows(world, world.Officers[actorId].OwnerId!.Value,
+                    [world.Officers[actorId]], TacticEffect.Inspire, rules));
         if (Knows(world, target.OwnerId, members, TacticEffect.CounterConfusion, rules) ||
             (mission.Strategy == UnitStrategyKind.FalseReport ? target.Condition is not (UnitCondition.Normal or UnitCondition.NoFormation)
                 : target.Condition != UnitCondition.Normal)) return 0;
+        if (mission.Strategy == UnitStrategyKind.FalseReport &&
+            OfficerPersonalizationRules.AnyFlag(world.Companion, members.Select(p => p.Id), OfficerTraitFlags.PreventFalseReport)) return 0;
+        if (mission.Strategy == UnitStrategyKind.Disorder &&
+            OfficerPersonalizationRules.AnyFlag(world.Companion, members.Select(p => p.Id), OfficerTraitFlags.PreventDisorder)) return 0;
         bool defensive = rules.Military!.Formation(target).HalvesHostileStrategyChance;
+        string cheatFlag = mission.Strategy == UnitStrategyKind.FalseReport
+            ? OfficerTraitFlags.FalseReport : OfficerTraitFlags.Disorder;
+        if (OfficerPersonalizationRules.HasFlag(world.Companion, actorId, cheatFlag))
+            return defensive ? 50 : 100;
         return mission.Strategy == UnitStrategyKind.FalseReport
             ? StrategyMath.FalseReportThreshold(intelligence, members.Max(p => world.Abilities(p).Intelligence), defensive)
             : StrategyMath.DisorderThreshold(intelligence, members.Max(p => world.Abilities(p).Leadership), defensive);

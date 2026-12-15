@@ -13,12 +13,7 @@ public partial class CompanionSettingsView
         Func<CompanionSettings, int> Read, Func<CompanionSettings, int, CompanionSettings> Write,
         string Suffix = "", int? PresetValue = null, bool DomesticOnly = false) : Option(Title, Note);
     private sealed record NumberGroupOption(string Title, string Note, NumericOption[] Fields, int Width) : Option(Title, Note);
-    private sealed record OfficerListOption(string Title, string Note,
-        Func<CompanionSettings, ImmutableArray<int>> Read,
-        Func<CompanionSettings, ImmutableArray<int>, CompanionSettings> Write) : Option(Title, Note);
-    private sealed record TacticCapOption(string Title, string Note,
-        Func<CompanionSettings, ImmutableDictionary<int, ImmutableArray<int>>> Read,
-        Func<CompanionSettings, ImmutableDictionary<int, ImmutableArray<int>>, CompanionSettings> Write) : Option(Title, Note);
+    private sealed record OfficerPersonalizationPageOption() : Option("武将个性化", "");
     private sealed record PlayerAutomationOption() : Option("直属军团自动安排", "");
     private sealed record FormationAppearanceOption() : Option("阵型差异外观",
         "普通八阵使用不同中央兵模，锥行、锋矢与其他阵型区分。关闭面板后生效。");
@@ -133,15 +128,6 @@ public partial class CompanionSettingsView
                     settings => settings.InfiniteLifespan,
                     (settings, value) => settings with { InfiniteLifespan = value }),
             ]),
-            new("指定武将成长",
-            [
-                new NumericOption("成长倍率", "名单内武将的普通能力成长概率乘以该倍数；范围1～100，1为不生效。",
-                    1, 100, settings => settings.GrowthBoostMultiplier,
-                    (settings, value) => settings with { GrowthBoostMultiplier = value }),
-                new OfficerListOption("成长武将名单", "选择享受成长倍率的武将；只影响分档普通成长，不影响事件奖励、训练等直接加点。",
-                    settings => settings.GrowthBoostOfficerIds,
-                    (settings, ids) => settings with { GrowthBoostOfficerIds = ids }),
-            ]),
             new("熟练度成长",
             [
                 new ToggleOption("分档增加兵法熟练度", "精通加成之后，熟练度增量乘以max(1, 4−当前熟练度÷250)÷3。越熟练增长越慢。",
@@ -153,12 +139,6 @@ public partial class CompanionSettingsView
                 new ToggleOption("取消交战每日熟练度增长", "取消陆战和水战交战中的每日自动熟练度增长。兵法发动、训练、攻城等其他成长来源继续按各自规则结算。",
                     settings => settings.DisableDailyCombatProficiencyGain,
                     (settings, value) => settings with { DisableDailyCombatProficiencyGain = value }),
-            ]),
-            new("熟练度上限覆盖",
-            [
-                new TacticCapOption("武将熟练度上限", "为指定武将的各兵法系单独设定熟练度上限，突破全局上限；每项填0表示沿用全局。仅影响熟练度增长封顶，已有超限值不倒扣。",
-                    settings => settings.TacticProficiencyCaps,
-                    (settings, caps) => settings with { TacticProficiencyCaps = caps }),
             ]),
             new("阵亡",
             [
@@ -190,6 +170,10 @@ public partial class CompanionSettingsView
                     settings => settings.DisableComputerPrisonerExecution,
                     (settings, value) => settings with { DisableComputerPrisonerExecution = value }),
             ]),
+        ]),
+        new("武将个性化",
+        [
+            new("武将个性化", [ new OfficerPersonalizationPageOption() ]),
         ]),
         new("兵法",
         [

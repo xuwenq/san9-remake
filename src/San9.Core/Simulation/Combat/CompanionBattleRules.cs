@@ -49,9 +49,12 @@ public static class CompanionBattleRules
         return (int)Math.Clamp(coefficient + delta, 0, int.MaxValue);
     }
 
-    internal static int Cooldown(WorldMutation world, BattleSource source, TacticRule tactic) =>
-        source.IsSettlement && world.Companion.HalveFacilityIntelligenceCooldown && tactic.Effect != TacticEffect.Martial
-            ? tactic.MinimumInterval / 2 : tactic.MinimumInterval;
+    internal static int Cooldown(WorldMutation world, BattleSource source, TacticRule tactic, int actorId)
+    {
+        int baseInterval = source.IsSettlement && world.Companion.HalveFacilityIntelligenceCooldown &&
+            tactic.Effect != TacticEffect.Martial ? tactic.MinimumInterval / 2 : tactic.MinimumInterval;
+        return OfficerPersonalizationRules.TacticInterval(world.Companion, actorId, tactic.Id, tactic.Category, baseInterval);
+    }
 
     internal static void InspireLeader(WorldMutation world, BattleSource source, BattleSource opponent,
         SimulationRules rules, List<DomainEvent> events)

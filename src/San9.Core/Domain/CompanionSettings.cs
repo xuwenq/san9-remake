@@ -48,6 +48,12 @@ public sealed record CompanionSettings
     /// 旧配置缺少该键时为空，不影响加载。</summary>
     public ImmutableDictionary<int, ImmutableArray<int>> TacticProficiencyCaps { get; init; } =
         ImmutableDictionary<int, ImmutableArray<int>>.Empty;
+    /// <summary>武将个性化配置：officerId → 该武将的特性与手动配置。旧配置缺少该键时为空，不影响加载。</summary>
+    public ImmutableDictionary<int, OfficerPersonalization> OfficerPersonalities { get; init; } =
+        ImmutableDictionary<int, OfficerPersonalization>.Empty;
+    /// <summary>特性定义（来自 userdata/officer-traits.json，运行期加载，不写入 companion-settings.json）。</summary>
+    [JsonIgnore] public ImmutableDictionary<string, OfficerTraitDefinition> OfficerTraits { get; init; } =
+        ImmutableDictionary<string, OfficerTraitDefinition>.Empty;
     [JsonRequired] public bool UseFacilityTacticPreset { get; init; }
     [JsonRequired] public bool EnableNavalTacticFallback { get; init; }
     [JsonRequired] public bool SuppressAdvancedNavalTactic { get; init; }
@@ -122,6 +128,19 @@ public sealed record CompanionSettings
             for (int index = 0; index < caps.Length; index++)
                 if (caps[index] < 0)
                     throw new ArgumentOutOfRangeException(nameof(TacticProficiencyCaps), "Tactic proficiency caps must be non-negative.");
+        }
+        foreach (var (officerId, personalization) in OfficerPersonalities)
+        {
+            if (officerId < 0) throw new ArgumentOutOfRangeException(nameof(OfficerPersonalities), "Officer ids must be non-negative.");
+            if (personalization is null) throw new ArgumentNullException(nameof(OfficerPersonalities));
+            personalization.Validate();
+        }
+        foreach (var (traitId, trait) in OfficerTraits)
+        {
+            if (trait is null) throw new ArgumentNullException(nameof(OfficerTraits));
+            trait.Validate();
+            if (!string.Equals(traitId, trait.Id, StringComparison.Ordinal))
+                throw new ArgumentException($"Trait key '{traitId}' does not match trait id '{trait.Id}'.", nameof(OfficerTraits));
         }
         if (MartialTacticDamageCoefficient is < 5 or > 10)
             throw new ArgumentOutOfRangeException(nameof(MartialTacticDamageCoefficient), "Martial tactic damage coefficient must be between 5 and 10.");

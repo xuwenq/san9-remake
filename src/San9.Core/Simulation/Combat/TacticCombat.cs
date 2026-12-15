@@ -57,7 +57,10 @@ internal static class TacticCombat
         }
         int cityBonus = formation.TravelMode == TravelMode.Land && military.HasCityInfluence(unit.OwnerId, unit.Position, world.Settlements.Values)
             ? military.CityInfluence!.LandTacticBonus : 0;
-        return Roll(world, "military-tactic-opportunity", Math.Min(100, profile.OpportunityChance + cityBonus +
+        bool cheatSeize = OfficerPersonalizationRules.AnyFlag(world.Companion,
+            world.ServingUnitMembers(unit.Id).Where(p => p.OwnerId == unit.OwnerId).Select(p => p.Id),
+            OfficerTraitFlags.AlwaysSeizeOpportunity);
+        return cheatSeize || Roll(world, "military-tactic-opportunity", Math.Min(100, profile.OpportunityChance + cityBonus +
             (unit.Condition == UnitCondition.HighSpirits ? 5 : 0))) ? TacticOpportunity.Ready : TacticOpportunity.Missed;
     }
 
@@ -104,7 +107,7 @@ internal static class TacticCombat
             tactic.Effect == TacticEffect.Confusion && (target.UnitId is int unit
                 ? world.Units[unit].Condition is not (UnitCondition.Confused or UnitCondition.Routed)
                 : world.Settlements[target.SettlementId!.Value].ConfusionDaysRemaining == 0));
-        world.Replace(world.Officers[actor.Id] with { TacticCooldown = CompanionBattleRules.Cooldown(world, source, tactic) });
+        world.Replace(world.Officers[actor.Id] with { TacticCooldown = CompanionBattleRules.Cooldown(world, source, tactic, actor.Id) });
         events.Add(new TacticActivatedEvent(world.Clock, source.Id, source.IsSettlement, victim.Id, victim.IsSettlement,
             tactic.Id, [new(actor.Id, tactic.Id)], false, effect)
         { Occurrence = TacticOccurrence.Capture(world, source, target, tactic, rules.Military!, rules.Treasures) });
@@ -189,15 +192,23 @@ internal static class TacticCombat
         foreach (var other in candidates.OrderBy(p => p.Officer.Id).Where(p => p.Officer.Id != primary.Officer.Id && p.Tactic.Effect == TacticEffect.Martial && p.Tactic.Category == primary.Tactic.Category))
         {
             int linkChance = military.LinkRules.Chance(primary.Officer, other.Officer, linkMultiplier, world.Simulation.NewGame.Mode == GameMode.Historical);
-            if (Roll(world, "military-tactic-link", linkChance)) participants.Add(other);
+            bool forcedLink = OfficerPersonalizationRules.HasFlag(world.Companion, primary.Officer.Id, OfficerTraitFlags.AlwaysLink) ||
+                OfficerPersonalizationRules.HasFlag(world.Companion, other.Officer.Id, OfficerTraitFlags.AlwaysLink);
+            if (forcedLink || Roll(world, "military-tactic-link", linkChance)) participants.Add(other);
         }
         int category = primary.Tactic.Category!.Value;
         int proficiency = primary.Officer.TacticProficiencies[category];
         int effect = MartialEffect(world, primary.Officer, primary.Tactic, target, military);
-        bool doubled = Roll(world, "military-tactic-double", 1 + proficiency / 100);
+        bool doubled = OfficerPersonalizationRules.HasFlag(world.Companion, primary.Officer.Id, OfficerTraitFlags.ForceDouble) ||
+            Roll(world, "military-tactic-double", 1 + proficiency / 100);
         foreach (var participant in participants)
-            world.Replace(world.Officers[participant.Officer.Id] with
-            { TacticCooldown = participant.Officer.Id == primary.Officer.Id ? primary.Tactic.MinimumInterval : participant.Tactic.MinimumInterval / 3 });
+        {
+            int baseCooldown = participant.Officer.Id == primary.Officer.Id
+                ? participant.Tactic.MinimumInterval : participant.Tactic.MinimumInterval / 3;
+            int cooldown = OfficerPersonalizationRules.TacticInterval(world.Companion, participant.Officer.Id,
+                participant.Tactic.Id, participant.Tactic.Category, baseCooldown);
+            world.Replace(world.Officers[participant.Officer.Id] with { TacticCooldown = cooldown });
+        }
         events.Add(new TacticActivatedEvent(world.Clock, unit.Id, false, target.UnitId ?? target.SettlementId!.Value,
             target.UnitId is null, primary.Tactic.Id, participants.Select(p => new TacticParticipant(p.Officer.Id, p.Tactic.Id)).ToImmutableArray(), doubled, effect)
         { Occurrence = TacticOccurrence.Capture(world, new(unit.Id, false), target, primary.Tactic, military, rules.Treasures), IsChain = isChain });
@@ -207,7 +218,8 @@ internal static class TacticCombat
             participants.Select(p => p.Officer.Id), effect, military);
         MilitaryCombat.CommitOrdinary(world, new(unit.Id, false),
             new(target.UnitId ?? target.SettlementId!.Value, target.UnitId is null), damage, military, events);
-        int? captured = ResolveMartial(world, new(unit.Id, false), primary.Officer.Id, primary.Tactic, target, damageMembers, doubled, effect, rules, events);
+        double powerMultiplier = OfficerPersonalizationRules.PowerMultiplier(world.Companion, primary.Officer.Id);
+        int? captured = ResolveMartial(world, new(unit.Id, false), primary.Officer.Id, primary.Tactic, target, damageMembers, doubled, effect, rules, events, powerMultiplier);
         var learning = primary.Tactic.Selectable ? primary.Tactic :
             military.Formation(unit).AutomaticTacticLearningId is int related ? military.Tactics[related] : null;
         if (captured is null && !TacticSniping.Apply(world, sniping,
@@ -244,7 +256,8 @@ internal static class TacticCombat
 
     // Returns a defeated settlement for the caller to capture after tactic growth, before source absorption.
     internal static int? ResolveMartial(WorldMutation world, BattleSource source, int actorId, TacticRule tactic, MilitaryOrder target,
-        MartialTacticMember[] members, bool doubled, int effect, SimulationRules rules, List<DomainEvent> events)
+        MartialTacticMember[] members, bool doubled, int effect, SimulationRules rules, List<DomainEvent> events,
+        double powerMultiplier = 1)
     {
         var military = rules.Military!;
         int? rescued = TacticRescue.Select(world, source, tactic, target, effect, military);
@@ -259,7 +272,7 @@ internal static class TacticCombat
         bool ranged = victim.IsSettlement && tactic.Category is 2 or 3 && !(tactic.Category == 3 && siegeTower);
         var context = new MartialTacticContext(source.Soldiers(world), world.Abilities(world.Officers[actorId]).Leadership,
             victim.IsSettlement ? world.Settlements[victim.Id].Durability : 0, ranged);
-        var damage = TacticMath.MartialDamage(members, doubled, effect, abnormal, soldiers, world.Companion, context);
+        var damage = TacticMath.MartialDamage(members, doubled, effect, abnormal, soldiers, world.Companion, context, powerMultiplier);
         int? owner = victim.IsSettlement ? world.Settlements[victim.Id].OwnerId : victim.Owner(world);
         uint calculated = MilitaryCombat.FinalDamage(world, source, owner, damage.Calculated, uint.MaxValue);
         MilitaryCombat.ApplyDamage(world, source, victim, damage.Calculated, military, events, tactic.Id, calculated);
@@ -277,7 +290,11 @@ internal static class TacticCombat
         int category = tactic.Category!.Value;
         if (target.UnitId is int id && world.Units[id].FormationId is int formation &&
             military.Formation(world.Units[id]).MartialTacticVulnerabilities.Contains(category)) return 15;
-        int resistance = Math.Max(0, (IntelligenceTactics.Defenders(world, target)
+        var defenders = IntelligenceTactics.Defenders(world, target);
+        // Defense beats offense: an officer marked as always resisting overrides an attacker marked as never resisted.
+        if (OfficerPersonalizationRules.AnyFlag(world.Companion, defenders.Select(p => p.Id), OfficerTraitFlags.AlwaysResist)) return 1;
+        if (OfficerPersonalizationRules.HasFlag(world.Companion, actor.Id, OfficerTraitFlags.NeverResisted)) return 10;
+        int resistance = Math.Max(0, (defenders
             .Select(p => p.TacticProficiencies[category]).DefaultIfEmpty(0).Max() - actor.TacticProficiencies[category]) / 20);
         return Roll(world, "military-tactic-resistance", resistance) ? 1 : 10;
     }

@@ -79,13 +79,15 @@ internal static class GossipStrategies
     internal static int Threshold(WorldMutation world, int officerId, int firstTargetForceId,
         int secondTargetForceId)
     {
+        bool bothPlayerControlled = PlayerControlled(world, firstTargetForceId) && PlayerControlled(world, secondTargetForceId);
+        if (bothPlayerControlled) return 0;
+        if (OfficerPersonalizationRules.HasFlag(world.Companion, officerId, OfficerTraitFlags.Gossip)) return 100;
         var target = world.Forces[firstTargetForceId];
         int leaderIntelligence = world.Abilities(world.Officers[target.LeaderId!.Value]).Intelligence;
         int? adviserIntelligence = target.AdviserId is int adviser
             ? world.Abilities(world.Officers[adviser]).Intelligence : null;
         return StrategyMath.GossipThreshold(world.Abilities(world.Officers[officerId]).Intelligence,
-            leaderIntelligence, adviserIntelligence,
-            PlayerControlled(world, firstTargetForceId) && PlayerControlled(world, secondTargetForceId));
+            leaderIntelligence, adviserIntelligence, bothPlayerControlled);
     }
 
     internal static CommandAdvice Advice(WorldMutation world, int forceId, int officerId,

@@ -1,0 +1,92 @@
+namespace San9.Core.Domain;
+
+/// <summary>Resolves one officer's effective personalization: manual overrides beat traits, traits beat global defaults.</summary>
+public static class OfficerPersonalizationRules
+{
+    public static OfficerPersonalization Manual(CompanionSettings settings, int officerId) =>
+        settings.OfficerPersonalities.TryGetValue(officerId, out var personalization)
+            ? personalization : OfficerPersonalization.Default;
+
+    public static IEnumerable<OfficerTraitDefinition> Traits(CompanionSettings settings, int officerId)
+    {
+        if (!settings.OfficerPersonalities.TryGetValue(officerId, out var personalization) ||
+            personalization.TraitIds.IsDefaultOrEmpty) yield break;
+        foreach (string id in personalization.TraitIds)
+            if (settings.OfficerTraits.TryGetValue(id, out var trait)) yield return trait;
+    }
+
+    public static bool HasFlag(CompanionSettings settings, int officerId, string flag)
+    {
+        if (settings.OfficerPersonalities.TryGetValue(officerId, out var manual) && ManualFlag(manual, flag)) return true;
+        foreach (var trait in Traits(settings, officerId))
+            if (trait.HasFlag(flag)) return true;
+        return false;
+    }
+
+    public static bool AnyFlag(CompanionSettings settings, IEnumerable<int> officerIds, string flag)
+    {
+        foreach (int officerId in officerIds)
+            if (HasFlag(settings, officerId, flag)) return true;
+        return false;
+    }
+
+    private static bool ManualFlag(OfficerPersonalization manual, string flag) => flag switch
+    {
+        OfficerTraitFlags.Alienate => manual.Alienate,
+        OfficerTraitFlags.Burn => manual.Burn,
+        OfficerTraitFlags.Seize => manual.Seize,
+        OfficerTraitFlags.Gossip => manual.Gossip,
+        OfficerTraitFlags.FalseReport => manual.FalseReport,
+        OfficerTraitFlags.Disorder => manual.Disorder,
+        OfficerTraitFlags.Inspire => manual.Inspire,
+        OfficerTraitFlags.Reinforce => manual.Reinforce,
+        OfficerTraitFlags.PreventFalseReport => manual.PreventFalseReport,
+        OfficerTraitFlags.PreventDisorder => manual.PreventDisorder,
+        OfficerTraitFlags.AlwaysSeizeOpportunity => manual.AlwaysSeizeOpportunity,
+        OfficerTraitFlags.NeverResisted => manual.NeverResisted,
+        OfficerTraitFlags.AlwaysResist => manual.AlwaysResist,
+        OfficerTraitFlags.AlwaysLink => manual.AlwaysLink,
+        OfficerTraitFlags.ForceDouble => manual.ForceDouble,
+        OfficerTraitFlags.BlockOpponentSpecial => manual.BlockOpponentSpecial,
+        _ => false
+    };
+
+    /// <summary>Manual multiplier wins when set (≠1); otherwise the largest trait multiplier; otherwise 1.</summary>
+    public static double PowerMultiplier(CompanionSettings settings, int officerId)
+    {
+        if (settings.OfficerPersonalities.TryGetValue(officerId, out var manual) && manual.PowerMultiplier != 1)
+            return manual.PowerMultiplier;
+        double result = 1;
+        foreach (var trait in Traits(settings, officerId))
+            if (trait.PowerMultiplier > result) result = trait.PowerMultiplier;
+        return result;
+    }
+
+    /// <summary>Manual per-officer cap wins when set; otherwise the largest trait cap; otherwise the global cap.</summary>
+    public static int ProficiencyCap(CompanionSettings settings, int officerId, int category, int globalCap)
+    {
+        if (settings.TacticProficiencyCaps.TryGetValue(officerId, out var caps) &&
+            category >= 0 && category < caps.Length && caps[category] > 0)
+            return caps[category];
+        int? traitCap = null;
+        foreach (var trait in Traits(settings, officerId))
+            if (trait.ProficiencyCaps.TryGetValue(category, out int cap) && (traitCap is null || cap > traitCap))
+                traitCap = cap;
+        return traitCap ?? globalCap;
+    }
+
+    /// <summary>Manual per-tactic interval override wins; otherwise the base interval plus trait deltas, clamped at zero.</summary>
+    public static int TacticInterval(CompanionSettings settings, int officerId, int tacticId, int? category, int baseInterval)
+    {
+        if (settings.OfficerPersonalities.TryGetValue(officerId, out var manual) &&
+            !manual.TacticIntervals.IsEmpty && manual.TacticIntervals.TryGetValue(tacticId, out int manualInterval))
+            return manualInterval;
+        int delta = 0;
+        foreach (var trait in Traits(settings, officerId))
+        {
+            if (trait.TacticIntervalDeltas.TryGetValue(tacticId, out int tacticDelta)) delta += tacticDelta;
+            if (category is int value && trait.CategoryIntervalDeltas.TryGetValue(value, out int categoryDelta)) delta += categoryDelta;
+        }
+        return Math.Max(0, baseInterval + delta);
+    }
+}
