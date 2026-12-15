@@ -52,6 +52,17 @@ public sealed class OfficerTraitStore
         return result.ToImmutable();
     }
 
+    public void Save(IReadOnlyDictionary<string, OfficerTraitDefinition> traits)
+    {
+        ArgumentNullException.ThrowIfNull(traits);
+        var ordered = traits.Values.OrderBy(trait => trait.Id, StringComparer.Ordinal).ToArray();
+        foreach (var trait in ordered) trait.Validate();
+        string? directory = Path.GetDirectoryName(_path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        var document = new TraitDocument { Version = FormatVersion, Traits = ordered };
+        AtomicFile.Write(_path, Utf8.GetBytes(JsonSerializer.Serialize(document, JsonOptions) + "\n"));
+    }
+
     private void WriteDefault()
     {
         var document = new TraitDocument

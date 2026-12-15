@@ -2,7 +2,6 @@ using San9.Core.Domain;
 
 namespace San9.Application.Presentation;
 
-
 /// <summary>Builds human-readable trait lines for the officer detail tactics page, e.g.
 /// "飞将：骑兵、弓骑熟练度上限【1600】，兵法发动间隔【8】天".</summary>
 public static class OfficerTraitSummary
@@ -11,13 +10,15 @@ public static class OfficerTraitSummary
     {
         var traits = OfficerPersonalizationRules.Traits(view.Companion, officerId).ToArray();
         if (traits.Length == 0) return [];
-        return traits.Select(trait => Line(view, trait)).ToArray();
+        var tactics = CompanionTacticCatalog.For(view);
+        return traits.Select(trait => Describe(trait, tactics)).ToArray();
     }
 
     /// <summary>One-line description of a trait definition (used by the personalization editor and the detail page).</summary>
-    public static string Describe(StrategySnapshot view, OfficerTraitDefinition trait) => Line(view, trait);
+    public static string Describe(StrategySnapshot view, OfficerTraitDefinition trait) =>
+        Describe(trait, CompanionTacticCatalog.For(view));
 
-    private static string Line(StrategySnapshot view, OfficerTraitDefinition trait)
+    public static string Describe(OfficerTraitDefinition trait, IReadOnlyList<CompanionTacticChoice> tactics)
     {
         var parts = new List<string>();
         foreach (var group in trait.ProficiencyCaps.GroupBy(pair => pair.Value).OrderByDescending(group => group.Key))
@@ -25,7 +26,7 @@ public static class OfficerTraitSummary
             string names = string.Join("、", group.Select(pair => CategoryName(pair.Key)).Where(name => name.Length > 0));
             if (names.Length > 0) parts.Add($"{names}熟练度上限【{group.Key}】");
         }
-        parts.AddRange(IntervalParts(view, trait));
+        parts.AddRange(IntervalParts(tactics, trait));
         foreach (string flag in trait.Flags)
         {
             string label = FlagLabel(flag);
@@ -36,15 +37,14 @@ public static class OfficerTraitSummary
         return parts.Count == 0 ? trait.Name : $"{trait.Name}：{string.Join("，", parts)}";
     }
 
-    private static IEnumerable<string> IntervalParts(StrategySnapshot view, OfficerTraitDefinition trait)
+    private static IEnumerable<string> IntervalParts(IReadOnlyList<CompanionTacticChoice> tactics, OfficerTraitDefinition trait)
     {
-        var rules = view.MilitaryRules?.Tactics;
-        if (rules is null) yield break;
+        if (tactics.Count == 0) yield break;
         var entries = new List<(string Name, int? Effective, int Delta)>();
         foreach (var (category, delta) in trait.CategoryIntervalDeltas.OrderBy(pair => pair.Key))
         {
-            var bases = rules.Values.Where(rule => rule.Category == category)
-                .Select(rule => rule.MinimumInterval).Distinct().ToArray();
+            var bases = tactics.Where(tactic => tactic.Category == category)
+                .Select(tactic => tactic.MinimumInterval).Distinct().ToArray();
             if (bases.Length == 0) continue;
             string name = CategoryName(category);
             entries.Add(bases.Length == 1 ? (name, Math.Max(0, bases[0] + delta), delta) : (name, null, delta));
@@ -63,18 +63,16 @@ public static class OfficerTraitSummary
         }
         foreach (var (tacticId, delta) in trait.TacticIntervalDeltas.OrderBy(pair => pair.Key))
         {
-            if (!rules.TryGetValue(tacticId, out var rule)) continue;
-            yield return $"{TacticName(view, tacticId)}发动间隔【{Math.Max(0, rule.MinimumInterval + delta)}】天";
+            var tactic = tactics.FirstOrDefault(choice => choice.Id == tacticId);
+            if (tactic is null) continue;
+            yield return $"{tactic.Name}发动间隔【{Math.Max(0, tactic.MinimumInterval + delta)}】天";
         }
     }
 
     private static string CategoryName(int category) =>
         category >= 0 && category < OfficerCatalog.TacticCategories.Count ? OfficerCatalog.TacticCategories[category] : "";
 
-    private static string TacticName(StrategySnapshot view, int tacticId) =>
-        view.Information.Tactics.FirstOrDefault(tactic => tactic.Id == tacticId)?.Name ?? $"#{tacticId}";
-
-    private static string FlagLabel(string flag) => flag switch
+    public static string FlagLabel(string flag) => flag switch
     {
         OfficerTraitFlags.Alienate => "离间必定成功",
         OfficerTraitFlags.Burn => "烧夷必定成功",

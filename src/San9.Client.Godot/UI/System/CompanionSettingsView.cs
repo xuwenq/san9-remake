@@ -14,8 +14,8 @@ public partial class CompanionSettingsView : ModalView
     public Action Closed { get; init; } = null!;
     /// <summary>Officer id/name roster available to per-officer settings; empty when no world is loaded.</summary>
     public IReadOnlyList<(int Id, string Name)> OfficerChoices { get; init; } = [];
-    /// <summary>Trait definitions available for assignment: id, name, and one-line effect summary.</summary>
-    public IReadOnlyList<(string Id, string Name, string Summary)> TraitChoices { get; init; } = [];
+    /// <summary>Path of userdata/officer-traits.json; trait edits persist there.</summary>
+    public string OfficerTraitsPath { get; init; } = "";
     /// <summary>Tactic metadata used by the per-tactic interval override editor.</summary>
     public IReadOnlyList<CompanionTacticChoice> TacticChoices { get; init; } = [];
     /// <summary>Global tactic proficiency cap (content default 1000), used to show effective caps.</summary>
@@ -73,7 +73,7 @@ public partial class CompanionSettingsView : ModalView
         preset.Pressed += ApplyPreset; actions.AddChild(preset);
         var reset = new Button { Text = "原版配置", CustomMinimumSize = new(104, 34),
             TooltipText = "恢复原版对应配置。" };
-        reset.Pressed += () => { RefreshEditors(CompanionSettings.Default); SetFormationAppearance(false); }; actions.AddChild(reset);
+        reset.Pressed += () => { RefreshEditors(CompanionSettings.Default with { OfficerTraits = _settings.OfficerTraits }); SetFormationAppearance(false); }; actions.AddChild(reset);
         var close = new Button { Text = "关闭", CustomMinimumSize = new(96, 34) };
         CompanionPanelStyle.Primary(close);
         close.Pressed += Back; actions.AddChild(close);
@@ -118,6 +118,9 @@ public partial class CompanionSettingsView : ModalView
                     break;
                 case OfficerPersonalizationPageOption personalization:
                     AddOfficerPersonalization(body, personalization);
+                    break;
+                case OfficerTraitPageOption traitPage:
+                    AddOfficerTraits(body, traitPage);
                     break;
             }
         }

@@ -17,6 +17,7 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
     public TextCatalog Texts { get; init; } = null!;
     public SlotSaveStore Store { get; init; } = null!;
     public GameSession Session { get; init; } = null!;
+    public string OfficerTraitsPath { get; init; } = "";
     public MapWorld World { get; init; } = null!;
     public San9.Content.Interface.InterfaceSkin Skin { get; init; } = null!;
     public IReadOnlyDictionary<string, string> ExitMessages { get; init; } = null!;
@@ -96,10 +97,8 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         Browser.Close();
         Show();
         ReplacePage(new CompanionSettingsView { Initial = new(Session.Companion, ReadFormationAppearance()),
-            OfficerChoices = Session.View.Officers.Select(officer => (officer.Id, Texts.Resolve(officer.NameKey))).ToArray(),
-            TraitChoices = Session.Companion.OfficerTraits.Values
-                .OrderBy(trait => trait.Id, StringComparer.Ordinal)
-                .Select(trait => (trait.Id, trait.Name, OfficerTraitSummary.Describe(Session.View, trait))).ToArray(),
+            OfficerChoices = Session.View.Officers.OrderBy(officer => officer.Id).Select(officer => (officer.Id, Texts.Resolve(officer.NameKey))).ToArray(),
+            OfficerTraitsPath = OfficerTraitsPath,
             TacticChoices = CompanionTacticCatalog.For(Session.View),
             ProficiencyCapDefault = Session.OfficerGrowth.TacticProficiencyCap,
             SaveAndApply = ApplyCompanionSettings, Closed = Close });

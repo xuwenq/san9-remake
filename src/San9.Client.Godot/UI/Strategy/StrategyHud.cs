@@ -230,6 +230,7 @@ public partial class StrategyHud : Control
             Texts = Texts,
             Store = SaveStore,
             Session = Session,
+            OfficerTraitsPath = DataPaths?.OfficerTraits ?? "",
             CreateSummary = SaveSummary,
             ExitMessages = CommandPresentation.ExitMenu,
             ActivateSession = ActivateSession,

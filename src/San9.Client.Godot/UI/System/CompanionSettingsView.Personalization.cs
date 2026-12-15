@@ -40,7 +40,7 @@ public partial class CompanionSettingsView
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
         };
         selectorBody.AddChild(scroll);
-        _personalizationOfficerGrid = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _personalizationOfficerGrid = new GridContainer { Columns = 5, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _personalizationOfficerGrid.AddThemeConstantOverride("h_separation", 8);
         _personalizationOfficerGrid.AddThemeConstantOverride("v_separation", 4);
         scroll.AddChild(_personalizationOfficerGrid);
@@ -73,7 +73,7 @@ public partial class CompanionSettingsView
             .Where(choice => (!onlyConfigured || IsOfficerPersonalizationConfigured(choice.Id)) &&
                 $"{choice.Id} {choice.Name}".Contains(query, StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        const int PageSize = 12;
+        const int PageSize = 20;
         int pages = Math.Max(1, (matching.Length + PageSize - 1) / PageSize);
         _personalizationPage = Math.Clamp(_personalizationPage, 0, pages - 1);
         _personalizationPagination.SetPage(_personalizationPage, pages, $"{matching.Length} 名武将");
@@ -122,9 +122,10 @@ public partial class CompanionSettingsView
         clearButton.Pressed += () => ClearOfficerPersonalization(officerId);
         headerRow.AddChild(clearButton);
 
-        var selectedTraits = TraitChoices
-            .Where(choice => !current.TraitIds.IsDefaultOrEmpty && current.TraitIds.IndexOf(choice.Id) >= 0)
-            .Select(choice => choice.Summary).ToArray();
+        var traitDefinitions = _settings.OfficerTraits.Values.OrderBy(trait => trait.Id, StringComparer.Ordinal).ToArray();
+        var selectedTraits = traitDefinitions
+            .Where(trait => !current.TraitIds.IsDefaultOrEmpty && current.TraitIds.IndexOf(trait.Id) >= 0)
+            .Select(trait => OfficerTraitSummary.Describe(trait, TacticChoices)).ToArray();
         if (selectedTraits.Length > 0)
         {
             var summary = new Label
@@ -140,12 +141,13 @@ public partial class CompanionSettingsView
 
         // 特性
         var traitBody = PersonalizationCard(_personalizationEditorHost, "特性（可多选，自动赋予效果）");
-        if (TraitChoices.Count == 0)
-            traitBody.AddChild(Note("未找到特性定义（请检查 userdata\\officer-traits.json）。"));
+        if (traitDefinitions.Length == 0)
+            traitBody.AddChild(Note("未找到特性定义（可在「武将特性」页签新建）。"));
         else
-            foreach (var (traitId, _, summaryText) in TraitChoices)
+            foreach (var trait in traitDefinitions)
             {
-                string id = traitId;
+                string id = trait.Id;
+                string summaryText = OfficerTraitSummary.Describe(trait, TacticChoices);
                 var check = new CheckBox
                 {
                     Text = summaryText, ButtonPressed = !current.TraitIds.IsDefaultOrEmpty && current.TraitIds.IndexOf(id) >= 0,

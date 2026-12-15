@@ -55,7 +55,7 @@ public static class OfficerCatalog
             ?? (view.RegionNameKeys.TryGetValue(key, out var name) ? texts.Resolve(name) : "") : "";
         var columns = pages[page].Columns;
         var rows = view.Officers.Where(o => (unitFilter is null || o.UnitId == unitFilter) && (corpsId is null || o.CorpsId == corpsId) && (regionId is null || o.ServicePlaceId == regionId) && (officerId is null || o.Id == officerId) && (force is null || o.OwnerId == force) && (settlement is null || o.ServicePlaceId == settlement))
-            .OrderBy(o => texts.Resolve(o.NameKey), StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("zh-CN"), false))
+            .OrderBy(o => o.Id)
             .Select(o =>
             {
                 var person = people[o.Id];

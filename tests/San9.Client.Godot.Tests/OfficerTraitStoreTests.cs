@@ -65,6 +65,30 @@ public sealed class OfficerTraitStoreTests : IDisposable
         Assert.DoesNotContain("officerTraits", File.ReadAllText(path));
     }
 
+    [Fact]
+    public void SaveRoundTripsTraitDefinitions()
+    {
+        var store = new OfficerTraitStore(FilePath);
+        var traits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty.Add("x", new OfficerTraitDefinition("x", "测试")
+        {
+            Description = "desc",
+            ProficiencyCaps = ImmutableDictionary<int, int>.Empty.Add(1, 1500),
+            CategoryIntervalDeltas = ImmutableDictionary<int, int>.Empty.Add(2, -1),
+            TacticIntervalDeltas = ImmutableDictionary<int, int>.Empty.Add(3, 2),
+            Flags = [OfficerTraitFlags.AlwaysLink, OfficerTraitFlags.ForceDouble],
+            PowerMultiplier = 1.5
+        });
+        store.Save(traits);
+        var loaded = new OfficerTraitStore(FilePath).Load()["x"];
+        Assert.Equal("测试", loaded.Name);
+        Assert.Equal("desc", loaded.Description);
+        Assert.Equal(1500, loaded.ProficiencyCaps[1]);
+        Assert.Equal(-1, loaded.CategoryIntervalDeltas[2]);
+        Assert.Equal(2, loaded.TacticIntervalDeltas[3]);
+        Assert.Equal(new[] { OfficerTraitFlags.AlwaysLink, OfficerTraitFlags.ForceDouble }, loaded.Flags.ToArray());
+        Assert.Equal(1.5, loaded.PowerMultiplier);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); } catch { }

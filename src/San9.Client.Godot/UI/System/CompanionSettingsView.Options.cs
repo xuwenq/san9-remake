@@ -14,6 +14,7 @@ public partial class CompanionSettingsView
         string Suffix = "", int? PresetValue = null, bool DomesticOnly = false) : Option(Title, Note);
     private sealed record NumberGroupOption(string Title, string Note, NumericOption[] Fields, int Width) : Option(Title, Note);
     private sealed record OfficerPersonalizationPageOption() : Option("武将个性化", "");
+    private sealed record OfficerTraitPageOption() : Option("武将特性", "");
     private sealed record PlayerAutomationOption() : Option("直属军团自动安排", "");
     private sealed record FormationAppearanceOption() : Option("阵型差异外观",
         "普通八阵使用不同中央兵模，锥行、锋矢与其他阵型区分。关闭面板后生效。");
@@ -174,6 +175,10 @@ public partial class CompanionSettingsView
         new("武将个性化",
         [
             new("武将个性化", [ new OfficerPersonalizationPageOption() ]),
+        ]),
+        new("武将特性",
+        [
+            new("武将特性", [ new OfficerTraitPageOption() ]),
         ]),
         new("兵法",
         [

@@ -32,7 +32,7 @@
   - 计略：离间/烧夷/夺取（掠夺）/流言/伪报/扰乱/激励/救援必定成功（保留教谕、阵形抵抗等防御判定），防止伪报/扰乱；
   - 单挑：阻止对手发动必杀；
   - 能力成长倍率与 9 系熟练度上限（兵科索引 0..8：步兵/骑兵/弓骑/弩兵/水军/攻城/智略/谋略/策略）。
-- **特性文件**：`userdata/officer-traits.json`（缺失时自动生成「骑将/飞将」样例）。特性可定义 `proficiencyCaps`、`categoryIntervalDeltas`、`tacticIntervalDeltas`、`flags`、`powerMultiplier`；修改后重启生效。
+- **特性文件**：`userdata/officer-traits.json`（缺失时自动生成「骑将/飞将」样例）。可在优化伴侣的「武将特性」页签中增删改查特性（名称/说明/9 系熟练度上限/9 系间隔增减/逐兵法间隔增减/16 项开关/威力倍率），保存后立即写入该文件并同步到当前会话，重启保留；也可直接编辑文件（重启生效）。特性可定义 `proficiencyCaps`、`categoryIntervalDeltas`、`tacticIntervalDeltas`、`flags`、`powerMultiplier`。
 - 变更明细与接续记录见 `docs/改动记录.md`、`docs/接续记录.md`、`docs/界面闪白与性能分析.md`、`docs/编译打包说明.md`。
 
 ## 后续计划
