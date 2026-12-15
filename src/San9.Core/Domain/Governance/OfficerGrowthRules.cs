@@ -20,8 +20,12 @@ public sealed record OfficerGrowthRules([property: JsonRequired] int MaximumBase
     public OfficerGrowthRules Resolve(CompanionSettings companion) => MaximumBaseAbility == companion.OfficerAbilityCap
         ? this : this with { MaximumBaseAbility = companion.OfficerAbilityCap };
 
-    public static int GrowthChance(int current, bool dynamic, bool belongsToPlayer) => !dynamic ? 3 :
-        (int)Math.Max(1, 5 - Math.Max(0L, (long)current - 35) / 15) + (belongsToPlayer ? 0 : 1);
+    public static int GrowthChance(int current, bool dynamic, bool belongsToPlayer, int multiplier = 1)
+    {
+        int chance = !dynamic ? 3 :
+            (int)Math.Max(1, 5 - Math.Max(0L, (long)current - 35) / 15) + (belongsToPlayer ? 0 : 1);
+        return multiplier <= 1 ? chance : (int)Math.Min(100, (long)chance * multiplier);
+    }
 
     public int Increase(int current, int amount)
     {

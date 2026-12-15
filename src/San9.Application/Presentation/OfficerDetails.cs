@@ -60,7 +60,12 @@ public sealed record OfficerDetailData(string Name, string Biography, string Por
     string[] AbilityValues, InformationField[][] Fields, OfficerTacticGroup[] Tactics, int[] Treasures,
     OfficerRelationView[] Relations)
 { public bool IsDeceased { get; init; } }
-public sealed record OfficerTacticGroup(string Name, int Proficiency, OfficerTactic[] Tactics);
+public enum OfficerTacticCapTier { Normal, Green, Orange, Red }
+public sealed record OfficerTacticGroup(string Name, int Proficiency, OfficerTactic[] Tactics)
+{
+    /// <summary>Cap tier for this system from the effective cap: 1001..1499 green, 1500..1999 orange, ≥2000 red.</summary>
+    public OfficerTacticCapTier CapTier { get; init; }
+}
 public sealed record OfficerTactic(string Name, bool Available);
 
 public static class OfficerDetails
@@ -72,6 +77,15 @@ public static class OfficerDetails
         ["gender", "personality", "affinity", "age", "health"],
         ["order", "target-person", "target-place", "arrival", "formation", "equipped-tactic"]
     ];
+    private static OfficerTacticCapTier TierFor(StrategySnapshot view, int officerId, int category)
+    {
+        int cap = OfficerCatalog.ProficiencyCap(view, officerId, category);
+        return cap >= 2000 ? OfficerTacticCapTier.Red
+            : cap >= 1500 ? OfficerTacticCapTier.Orange
+            : cap > 1000 ? OfficerTacticCapTier.Green
+            : OfficerTacticCapTier.Normal;
+    }
+
     public static OfficerDetailData Read(StrategySnapshot view, TextCatalog texts, int id)
     {
         var officer = view.Officers.Single(o => o.Id == id);
@@ -91,7 +105,8 @@ public static class OfficerDetails
                 tactics.Add(new(definition.Title,
                     (int)cells.Single(c => c.Column.Id.StartsWith("proficiency.", StringComparison.Ordinal)).Cell.Number!.Value,
                     cells.Where(c => c.Column.Id.StartsWith("tactic.", StringComparison.Ordinal))
-                        .Select(c => new OfficerTactic(c.Column.Title, c.Cell.Number > 0)).ToArray()));
+                        .Select(c => new OfficerTactic(c.Column.Title, c.Cell.Number > 0)).ToArray())
+                    { CapTier = TierFor(view, id, page - 4) });
             }
         }
         string name = texts.Resolve(officer.NameKey);

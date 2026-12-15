@@ -216,14 +216,14 @@ public sealed class InformationBrowserTests
             var table = OfficerCatalog.Read(view, texts, category + 4, null, null);
             int mastery = Array.IndexOf(table.Columns, "精通");
             var mastered = table.Rows.Single(r => r.Key.Id == 1).Cells[mastery];
-            Assert.Equal(new CatalogCell(category % 2 == 0 ? "☆" : "", category % 2 == 0 ? 1 : 0), mastered);
-            Assert.Equal(new CatalogCell("", 0), table.Rows.Single(r => r.Key.Id == 2).Cells[mastery]);
+            Assert.Equal(category % 2 == 0 ? new CatalogCell("1000", 1000) : new CatalogCell(""), mastered);
+            Assert.Equal(new CatalogCell(""), table.Rows.Single(r => r.Key.Id == 2).Cells[mastery]);
             Assert.Equal(world.Officers.Single(o => o.Id == 1).TacticProficiencies[category], detail.Tactics[category].Proficiency);
             Assert.Equal(previousDetail.Tactics[category].Tactics, detail.Tactics[category].Tactics);
             var state = new CatalogTableState();
             state.SetRows(table.Rows.Select(r => new CatalogRow(r.Key.Id, r.Cells)).ToArray());
             state.Sort(mastery);
-            Assert.Equal(category % 2 == 0 ? 1 : 0, state.Rows[0].Cells[mastery].Number);
+            Assert.Equal(category % 2 == 0 ? (long?)1000 : null, state.Rows[0].Cells[mastery].Number);
         }
     }
 

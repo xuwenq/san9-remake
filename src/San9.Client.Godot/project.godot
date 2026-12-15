@@ -11,6 +11,7 @@ config_version=5
 [application]
 
 config/name="San9R"
+config/icon="res://icon.png"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.7", "C#")
 run/max_fps=60

@@ -96,6 +96,7 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         Browser.Close();
         Show();
         ReplacePage(new CompanionSettingsView { Initial = new(Session.Companion, ReadFormationAppearance()),
+            OfficerChoices = Session.View.Officers.Select(officer => (officer.Id, Texts.Resolve(officer.NameKey))).ToArray(),
             SaveAndApply = ApplyCompanionSettings, Closed = Close });
     }
     public async void Open(SaveLoadMode mode)

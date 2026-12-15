@@ -13,12 +13,13 @@ public static class OpeningOfficerCatalog
         new CatalogPage("君主", OfficerCatalog.CorePages[0].Columns.Take(6).ToArray())
     }.Concat(OfficerCatalog.Pages(source.Information.Tactics, source.Military?.Tactics ?? [], texts).Skip(4)).ToArray();
 
-    public static CatalogCell Cell(OfficerDefaults person, string field)
+    public static CatalogCell Cell(OfficerDefaults person, string field, int proficiencyCap = 1000)
     {
         if (field.StartsWith("mastery.", StringComparison.Ordinal))
         {
-            bool mastered = person.MasteredCategories.Contains(int.Parse(field.AsSpan(8)));
-            return new(mastered ? "☆" : "", mastered ? 1 : 0);
+            int category = int.Parse(field.AsSpan(8));
+            if (!person.MasteredCategories.Contains(category)) return new("");
+            return new(proficiencyCap.ToString(), proficiencyCap);
         }
         if (field.StartsWith("proficiency.", StringComparison.Ordinal)) return person.TacticProficiencies[int.Parse(field.AsSpan(12))];
         if (field.StartsWith("tactic.", StringComparison.Ordinal))

@@ -24,8 +24,13 @@ internal static class MeleeDeaths
             .OrderBy(p => p.Id).ToArray())
         {
             if (BattleDeathRules.IsProtected(world, person, unit.CommanderId == person.Id, OfficerDeathCause.Melee)) continue;
-            var rank = !useRanks ? BattleRank.Front : military.Rank(unit, person.Id);
-            if (!TacticCombat.Roll(world, "battle-melee-death", Chance(world.Abilities(person).War, rank))) continue;
+            int chance = BattleDeathRules.DeathChance(world, person);
+            if (chance < 0)
+            {
+                var rank = !useRanks ? BattleRank.Front : military.Rank(unit, person.Id);
+                chance = Chance(world.Abilities(person).War, rank);
+            }
+            if (!TacticCombat.Roll(world, "battle-melee-death", chance)) continue;
             OfficerDeath.Remove(world, person.Id, OfficerDeathCause.Melee, rules.Personnel, events,
                 afterDailyCommands: world.CurrentDateCountdownConsumed, out int? treasureDropRegionId);
             OfficerDeath.SettleTreasures(world, person.Id, world.Forces[unit.OwnerId].LeaderId, treasureDropRegionId, events);

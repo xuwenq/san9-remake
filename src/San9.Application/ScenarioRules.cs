@@ -17,6 +17,7 @@ internal sealed class ScenarioRules
     internal MilitaryCityNetwork MilitaryCities { get; }
     internal PoliticalRulebook Politics { get; }
     internal OfficerAbilityRules Abilities { get; }
+    internal OfficerGrowthRules OfficerGrowth => _simulation.OfficerGrowth;
 
     internal ScenarioRules(ScenarioInitialState definition)
     {

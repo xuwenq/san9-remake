@@ -140,7 +140,7 @@ public partial class OpeningSetupDialog : ModalView
             Service = Service, Textures = _skin, CloseTitle = "中止", TitleBounds = OpeningWindowPainter.TitleBounds, TabStripFollowsPage = true, MinimumBodyWidth = 588,
             WindowPainter = (canvas, body) => OpeningWindowPainter.Draw(canvas, _skin, body, pairedActions: !single),
             Pages = pages, ReadRows = page => people.Select(p => new CatalogRow(p.Id,
-                pages[page].Columns.Select(c => OpeningOfficerCatalog.Cell(p, c.Id)).ToArray())).ToArray(),
+                pages[page].Columns.Select(c => OpeningOfficerCatalog.Cell(p, c.Id, Draft.Source.OfficerGrowth.TacticProficiencyCap)).ToArray())).ToArray(),
             Portrait = id => _officers[id].PortraitKey, InitialCurrentId = selected.Cast<int?>().FirstOrDefault(),
             Selection = single ? null : new(people.Select(p => p.Id), selected, limit), ConfirmSelection = confirmed,
             Activated = single ? id => confirmed(new HashSet<int> { id }) : null, Closed = closed };

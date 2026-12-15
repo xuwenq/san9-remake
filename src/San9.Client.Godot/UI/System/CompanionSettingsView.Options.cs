@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using San9.Core.Domain;
 
 namespace San9.Client.Godot;
@@ -12,6 +13,12 @@ public partial class CompanionSettingsView
         Func<CompanionSettings, int> Read, Func<CompanionSettings, int, CompanionSettings> Write,
         string Suffix = "", int? PresetValue = null, bool DomesticOnly = false) : Option(Title, Note);
     private sealed record NumberGroupOption(string Title, string Note, NumericOption[] Fields, int Width) : Option(Title, Note);
+    private sealed record OfficerListOption(string Title, string Note,
+        Func<CompanionSettings, ImmutableArray<int>> Read,
+        Func<CompanionSettings, ImmutableArray<int>, CompanionSettings> Write) : Option(Title, Note);
+    private sealed record TacticCapOption(string Title, string Note,
+        Func<CompanionSettings, ImmutableDictionary<int, ImmutableArray<int>>> Read,
+        Func<CompanionSettings, ImmutableDictionary<int, ImmutableArray<int>>, CompanionSettings> Write) : Option(Title, Note);
     private sealed record PlayerAutomationOption() : Option("直属军团自动安排", "");
     private sealed record FormationAppearanceOption() : Option("阵型差异外观",
         "普通八阵使用不同中央兵模，锥行、锋矢与其他阵型区分。关闭面板后生效。");
@@ -126,6 +133,15 @@ public partial class CompanionSettingsView
                     settings => settings.InfiniteLifespan,
                     (settings, value) => settings with { InfiniteLifespan = value }),
             ]),
+            new("指定武将成长",
+            [
+                new NumericOption("成长倍率", "名单内武将的普通能力成长概率乘以该倍数；范围1～100，1为不生效。",
+                    1, 100, settings => settings.GrowthBoostMultiplier,
+                    (settings, value) => settings with { GrowthBoostMultiplier = value }),
+                new OfficerListOption("成长武将名单", "选择享受成长倍率的武将；只影响分档普通成长，不影响事件奖励、训练等直接加点。",
+                    settings => settings.GrowthBoostOfficerIds,
+                    (settings, ids) => settings with { GrowthBoostOfficerIds = ids }),
+            ]),
             new("熟练度成长",
             [
                 new ToggleOption("分档增加兵法熟练度", "精通加成之后，熟练度增量乘以max(1, 4−当前熟练度÷250)÷3。越熟练增长越慢。",
@@ -138,6 +154,12 @@ public partial class CompanionSettingsView
                     settings => settings.DisableDailyCombatProficiencyGain,
                     (settings, value) => settings with { DisableDailyCombatProficiencyGain = value }),
             ]),
+            new("熟练度上限覆盖",
+            [
+                new TacticCapOption("武将熟练度上限", "为指定武将的各兵法系单独设定熟练度上限，突破全局上限；每项填0表示沿用全局。仅影响熟练度增长封顶，已有超限值不倒扣。",
+                    settings => settings.TacticProficiencyCaps,
+                    (settings, caps) => settings with { TacticProficiencyCaps = caps }),
+            ]),
             new("阵亡",
             [
                 new NumericOption("免阵亡能力门槛", "基础统率、武力、智力、政治任一项达到此值时免于战斗阵亡。默认80，预设125；0保护所有武将，与成长上限独立。战斗阵亡须在PK设定中开启。",
@@ -146,9 +168,18 @@ public partial class CompanionSettingsView
                 new ToggleOption("部队主将可阵亡", "允许部队主将参与单挑、混战和阻击的阵亡判定，仍受能力门槛与原有豁免保护；单挑中主将仍不会被俘。",
                     settings => settings.AllowCommanderBattleDeaths,
                     (settings, value) => settings with { AllowCommanderBattleDeaths = value }),
+                new ToggleOption("女性不阵亡", "女性武将免于战斗阵亡（近战、单挑、阻击），不受能力门槛与阵亡渐变影响；寿终、处斩及剧情死亡照常。",
+                    settings => settings.DisableFemaleBattleDeaths,
+                    (settings, value) => settings with { DisableFemaleBattleDeaths = value }),
                 new NumericOption("单挑阵亡系数", "范围0～10，默认0。单挑阵亡概率为min(30, 80+4×系数−有效武力)%；仍受阵亡资格限制。",
                     0, 10, settings => settings.DuelDeathCoefficient,
                     (settings, value) => settings with { DuelDeathCoefficient = value }),
+                new ToggleOption("阵亡能力渐变", "开启后，近战阵亡改为按最高一项能力平滑渐变：能力越高越不易阵亡，达到「免阵亡能力门槛」则免死；关闭则沿用「免阵亡能力门槛」的二元判定。单挑/阻击阵亡不受影响。",
+                    settings => settings.DeathGradientEnabled,
+                    (settings, value) => settings with { DeathGradientEnabled = value }),
+                new NumericOption("渐变阵亡率上限", "开启渐变时，能力极低者的近战阵亡率上限（百分比）。默认40。",
+                    0, 100, settings => settings.DeathGradientLowRate,
+                    (settings, value) => settings with { DeathGradientLowRate = value }),
             ]),
             new("俘虏处置",
             [

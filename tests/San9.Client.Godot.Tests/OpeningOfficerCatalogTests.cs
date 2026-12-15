@@ -15,7 +15,8 @@ public sealed class OpeningOfficerCatalogTests
         Assert.Equal("新甲", OpeningOfficerCatalog.Cell(person, "name").Text);
         Assert.Equal(2, OpeningOfficerCatalog.Cell(person, "learned").Number);
         Assert.Equal(80, OpeningOfficerCatalog.Cell(person, "proficiency.7").Number);
-        Assert.Equal("☆", OpeningOfficerCatalog.Cell(person, "mastery.7").Text);
+        Assert.Equal("1000", OpeningOfficerCatalog.Cell(person, "mastery.7").Text);
+        Assert.Equal(1000, OpeningOfficerCatalog.Cell(person, "mastery.7").Number);
         Assert.Equal("○", OpeningOfficerCatalog.Cell(person, "tactic.23").Text);
         Assert.Equal("", OpeningOfficerCatalog.Cell(person, "tactic.24").Text);
         Assert.Equal("", OpeningOfficerCatalog.Cell(person, "mastery.8").Text);

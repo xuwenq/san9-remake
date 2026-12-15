@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace San9.Core.Domain;
@@ -38,6 +39,15 @@ public sealed record CompanionSettings
     [JsonRequired] public bool DynamicOfficerAbilityGrowth { get; init; }
     [JsonRequired] public bool InfiniteLifespan { get; init; }
     [JsonRequired] public int OfficerAbilityCap { get; init; } = 100;
+    /// <summary>指定武将成长倍率：名单内武将的普通能力成长概率乘以 <see cref="GrowthBoostMultiplier"/>。
+    /// 旧配置文件缺少该键时保持为空，不影响加载。</summary>
+    public ImmutableArray<int> GrowthBoostOfficerIds { get; init; } = [];
+    /// <summary>名单内武将的成长概率倍数，钳 1..100；倍率 ≤1 或名单为空时不生效。</summary>
+    public int GrowthBoostMultiplier { get; init; } = 1;
+    /// <summary>per-officer×系熟练度上限覆盖：officerId → 9 项上限（0 表示沿用全局）。
+    /// 旧配置缺少该键时为空，不影响加载。</summary>
+    public ImmutableDictionary<int, ImmutableArray<int>> TacticProficiencyCaps { get; init; } =
+        ImmutableDictionary<int, ImmutableArray<int>>.Empty;
     [JsonRequired] public bool UseFacilityTacticPreset { get; init; }
     [JsonRequired] public bool EnableNavalTacticFallback { get; init; }
     [JsonRequired] public bool SuppressAdvancedNavalTactic { get; init; }
@@ -48,7 +58,16 @@ public sealed record CompanionSettings
     [JsonRequired] public bool ReduceBattleWounded { get; init; }
     [JsonRequired] public int BattleDeathProtectionThreshold { get; init; } = 80;
     [JsonRequired] public bool AllowCommanderBattleDeaths { get; init; }
+    /// <summary>女性武将免于战斗阵亡（近战、单挑、狙击）；旧配置缺少该键时默认关闭。</summary>
+    public bool DisableFemaleBattleDeaths { get; init; }
     [JsonRequired] public int DuelDeathCoefficient { get; init; }
+    /// <summary>阵亡能力渐变：把「免阵亡门槛」的二元判定改为按 MAX(四维) 平滑渐变（默认关闭）。</summary>
+    public bool DeathGradientEnabled { get; init; }
+    /// <summary>渐变时能力极低者的阵亡率上限（百分比，默认 40）。</summary>
+    public int DeathGradientLowRate { get; init; } = 40;
+    /// <summary>已废弃：渐变免死阈值现统一使用 <see cref="BattleDeathProtectionThreshold"/>。
+    /// 保留字段仅用于兼容仍含该键的旧配置文件。</summary>
+    public int DeathGradientThreshold { get; init; } = 100;
     [JsonRequired] public bool IncreaseDurabilityDefense { get; init; }
     [JsonRequired] public int CityBattleDamagePercent { get; init; } = 100;
     [JsonRequired] public int NoRetreatCaptureBonus { get; init; } = 100;
@@ -78,6 +97,10 @@ public sealed record CompanionSettings
         ArgumentOutOfRangeException.ThrowIfNegative(ComputerHarvestPercent);
         ArgumentOutOfRangeException.ThrowIfNegative(CityBattleDamagePercent);
         ArgumentOutOfRangeException.ThrowIfNegative(BattleDeathProtectionThreshold);
+        if (DeathGradientLowRate is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(DeathGradientLowRate), "The death gradient rate must be between 0 and 100.");
+        if (DeathGradientThreshold is < 80 or > 120)
+            throw new ArgumentOutOfRangeException(nameof(DeathGradientThreshold), "The death gradient threshold must be between 80 and 120.");
         if (DuelDeathCoefficient is < 0 or > 10)
             throw new ArgumentOutOfRangeException(nameof(DuelDeathCoefficient), "The duel death coefficient must be between 0 and 10.");
         if (NoRetreatCaptureBonus is < 0 or > 100)
@@ -90,6 +113,16 @@ public sealed record CompanionSettings
         ArgumentNullException.ThrowIfNull(PlayerDelegatedCorpsOptions);
         if (OfficerAbilityCap < 100)
             throw new ArgumentOutOfRangeException(nameof(OfficerAbilityCap), "The base ability cap must be at least 100.");
+        if (GrowthBoostMultiplier is < 1 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(GrowthBoostMultiplier), "The growth boost multiplier must be between 1 and 100.");
+        foreach (var (officerId, caps) in TacticProficiencyCaps)
+        {
+            if (caps.IsDefaultOrEmpty || caps.Length != 9)
+                throw new ArgumentException($"Tactic proficiency caps for officer {officerId} must contain 9 entries.", nameof(TacticProficiencyCaps));
+            for (int index = 0; index < caps.Length; index++)
+                if (caps[index] < 0)
+                    throw new ArgumentOutOfRangeException(nameof(TacticProficiencyCaps), "Tactic proficiency caps must be non-negative.");
+        }
         if (MartialTacticDamageCoefficient is < 5 or > 10)
             throw new ArgumentOutOfRangeException(nameof(MartialTacticDamageCoefficient), "Martial tactic damage coefficient must be between 5 and 10.");
         if (SnipingChanceCoefficient is < 0 or > 10)

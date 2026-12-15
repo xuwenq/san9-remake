@@ -10,6 +10,12 @@ public static class OfficerCatalog
     private static CatalogPage P(string title, params CatalogColumn[] columns) => new(title, [C("name", "武将", 8, CatalogAlignment.Left), .. columns]);
     public static IReadOnlyList<string> TacticCategories { get; } = Array.AsReadOnly(new[]
         { "步兵", "骑兵", "弓骑", "弩兵", "水军", "攻城", "智略", "谋略", "策略" });
+
+    /// <summary>Effective proficiency cap for one officer and tactic system: the per-officer override when set, otherwise the global cap.</summary>
+    internal static int ProficiencyCap(StrategySnapshot view, int officerId, int category) =>
+        view.Companion.TacticProficiencyCaps.TryGetValue(officerId, out var caps) &&
+        category >= 0 && category < caps.Length && caps[category] > 0
+            ? caps[category] : view.Rules.OfficerGrowth.TacticProficiencyCap;
     public static IReadOnlyList<CatalogPage> CorePages { get; } = Array.AsReadOnly(new[]
     {
         P("能力", N("leadership", "统率"), N("war", "武力"), N("intelligence", "智力"), N("politics", "政治"), N("learned", "学得", 2), C("health", "健康", 4), N("treasures", "宝物"), C("status", "身分", 4)),
@@ -91,8 +97,10 @@ public static class OfficerCatalog
                 {
                     if (id.StartsWith("mastery.", StringComparison.Ordinal))
                     {
-                        bool mastered = person.MasteredCategories.Contains(int.Parse(id.AsSpan(8)));
-                        return new(mastered ? "☆" : "", mastered ? 1 : 0);
+                        int category = int.Parse(id.AsSpan(8));
+                        if (!person.MasteredCategories.Contains(category)) return new("");
+                        int cap = ProficiencyCap(view, person.Id, category);
+                        return new(cap.ToString(), cap);
                     }
                     if (id.StartsWith("proficiency.", StringComparison.Ordinal)) return person.TacticProficiencies[int.Parse(id.AsSpan(12))];
                     if (id.StartsWith("tactic.", StringComparison.Ordinal))

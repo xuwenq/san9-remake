@@ -159,7 +159,21 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
             for(int i=0;i<_data.Tactics.Length;i++)
             {
                 var group=_data.Tactics[i];int y=396+32*i;
-                Label(group.Name,new(402,y,52,24),16,HorizontalAlignment.Center);
+                Color? tierColor=group.CapTier switch
+                {
+                    OfficerTacticCapTier.Green=>new Color("56e05a"),
+                    OfficerTacticCapTier.Orange=>new Color("ff9f2e"),
+                    OfficerTacticCapTier.Red=>new Color("ff5252"),
+                    _=>null
+                };
+                var nameLabel=Label(group.Name,new(402,y,52,24),16,HorizontalAlignment.Center,color:tierColor);
+                if(tierColor is not null && nameLabel.LabelSettings is { } settings)
+                {
+                    // Label has no bold flag; a FontVariation emboldens the same theme font.
+                    var boldSettings=(LabelSettings)settings.Duplicate();
+                    boldSettings.Font=new FontVariation{BaseFont=settings.Font,VariationEmbolden=0.5f};
+                    nameLabel.LabelSettings=boldSettings;
+                }
                 Label(group.Proficiency.ToString(),new(462,y,48,24),16,HorizontalAlignment.Center);
                 for(int j=0;j<group.Tactics.Length;j++)
                     Label(group.Tactics[j].Name,new(518+72*j,y,68,24),16,HorizontalAlignment.Center,color:new Color(group.Tactics[j].Available?"f0f0f0":"a4a4a4"));

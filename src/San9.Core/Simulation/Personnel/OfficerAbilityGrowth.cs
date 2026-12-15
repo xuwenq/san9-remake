@@ -14,7 +14,10 @@ internal static class OfficerAbilityGrowth
         if (!world.OfficerGrowth.CanIncrease(current)) return;
         bool belongsToPlayer = officer.OwnerId is int force && world.Simulation.Controls.Any(c =>
             c.ForceId == force && c.Kind == ControllerKind.Player);
-        int chance = OfficerGrowthRules.GrowthChance(current, world.Companion.DynamicOfficerAbilityGrowth, belongsToPlayer);
+        var boosted = world.Companion.GrowthBoostOfficerIds;
+        int multiplier = !boosted.IsDefaultOrEmpty && boosted.Contains(officerId)
+            ? world.Companion.GrowthBoostMultiplier : 1;
+        int chance = OfficerGrowthRules.GrowthChance(current, world.Companion.DynamicOfficerAbilityGrowth, belongsToPlayer, multiplier);
         if (world.NextRandom(stream) % 100 < (uint)chance) Increase(world, officerId, ability, 1, events);
     }
 

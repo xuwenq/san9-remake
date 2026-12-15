@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Godot;
 using San9.Client.Godot.Settings;
 using San9.Core.Domain;
@@ -10,9 +11,12 @@ public partial class CompanionSettingsView : ModalView
     public CompanionConfiguration Initial { get; init; } = CompanionConfiguration.Default;
     public Action<CompanionConfiguration> SaveAndApply { get; init; } = null!;
     public Action Closed { get; init; } = null!;
+    /// <summary>Officer id/name roster available to per-officer settings; empty when no world is loaded.</summary>
+    public IReadOnlyList<(int Id, string Name)> OfficerChoices { get; init; } = [];
     private CompanionSettings _settings = CompanionSettings.Default;
     private readonly List<(ToggleOption Option, Button Control)> _toggleEditors = [];
     private readonly List<(NumericOption Option, SpinBox Control)> _numericEditors = [];
+    private readonly List<Action> _officerListRefreshers = [];
     private OptionButton _playerAutomation = null!;
     private Label _automationHint = null!;
     private VBoxContainer _specializedOptions = null!;
@@ -104,6 +108,12 @@ public partial class CompanionSettingsView : ModalView
                     break;
                 case NumberGroupOption numberGroup:
                     NumberGroup(body, numberGroup.Title, numberGroup.Note, numberGroup.Fields, numberGroup.Width);
+                    break;
+                case OfficerListOption officerList:
+                    AddOfficerList(body, officerList);
+                    break;
+                case TacticCapOption tacticCap:
+                    AddTacticCap(body, tacticCap);
                     break;
             }
         }
@@ -213,6 +223,76 @@ public partial class CompanionSettingsView : ModalView
         }
     }
 
+    private void AddOfficerList(VBoxContainer list, OfficerListOption option)
+    {
+        var card = new PanelContainer();
+        card.AddThemeStyleboxOverride("panel", CompanionPanelStyle.Card()); list.AddChild(card);
+        var body = new VBoxContainer(); body.AddThemeConstantOverride("separation", 4); card.AddChild(body);
+        var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 16); body.AddChild(row);
+        var label = new Label { Text = option.Title, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            VerticalAlignment = VerticalAlignment.Center };
+        label.AddThemeFontSizeOverride("font_size", 18); row.AddChild(label);
+        var button = new Button { CustomMinimumSize = new(160, 32) };
+        CompanionPanelStyle.Toggle(button); row.AddChild(button);
+        body.AddChild(Note(option.Note));
+        var summary = Note(""); body.AddChild(summary);
+
+        void Refresh()
+        {
+            var ids = option.Read(_settings);
+            int count = ids.IsDefaultOrEmpty ? 0 : ids.Length;
+            button.Text = count == 0 ? "选择武将" : $"选择武将（已选 {count}）";
+            summary.Text = count == 0 ? "未选择武将" : string.Join("、", ids.Order().Select(DescribeOfficer));
+        }
+        button.Pressed += () =>
+        {
+            var current = option.Read(_settings);
+            OfficerMultiSelect.Show(this, OfficerChoices, current.IsDefaultOrEmpty ? [] : current.ToArray(),
+                ids => { Edit(option.Write(_settings, ids.ToImmutableArray())); Refresh(); });
+        };
+        _officerListRefreshers.Add(Refresh);
+        Refresh();
+    }
+
+    private string DescribeOfficer(int id) =>
+        OfficerChoices.Where(choice => choice.Id == id).Select(choice => choice.Name).FirstOrDefault() ?? $"#{id}";
+
+    private void AddTacticCap(VBoxContainer list, TacticCapOption option)
+    {
+        var card = new PanelContainer();
+        card.AddThemeStyleboxOverride("panel", CompanionPanelStyle.Card()); list.AddChild(card);
+        var body = new VBoxContainer(); body.AddThemeConstantOverride("separation", 4); card.AddChild(body);
+        var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 16); body.AddChild(row);
+        var label = new Label { Text = option.Title, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            VerticalAlignment = VerticalAlignment.Center };
+        label.AddThemeFontSizeOverride("font_size", 18); row.AddChild(label);
+        var button = new Button { CustomMinimumSize = new(160, 32) };
+        CompanionPanelStyle.Toggle(button); row.AddChild(button);
+        body.AddChild(Note(option.Note));
+        var summary = Note(""); body.AddChild(summary);
+
+        void Refresh()
+        {
+            var caps = option.Read(_settings);
+            button.Text = caps.Count == 0 ? "设置上限" : $"设置上限（已配 {caps.Count}）";
+            summary.Text = caps.Count == 0 ? "未设置武将熟练度上限覆盖"
+                : string.Join("、", caps.Keys.Order().Select(DescribeOfficer));
+        }
+        button.Pressed += () =>
+        {
+            var current = option.Read(_settings)
+                .ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
+            OfficerTacticCapEditor.Show(this, OfficerChoices, current, result =>
+            {
+                var updated = result.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.ToImmutableArray());
+                Edit(option.Write(_settings, updated));
+                Refresh();
+            });
+        };
+        _officerListRefreshers.Add(Refresh);
+        Refresh();
+    }
+
     private SpinBox NumberEditor(NumericOption option, int width = 112)
     {
         var number = new SpinBox { MinValue = option.Minimum, MaxValue = option.Maximum, Step = 1,
@@ -303,6 +383,7 @@ public partial class CompanionSettingsView : ModalView
             control.GetLineEdit().Text = option.Read(settings).ToString(System.Globalization.CultureInfo.InvariantCulture);
             control.Apply();
         }
+        foreach (var refresh in _officerListRefreshers) refresh();
     }
 
     public void Back()
