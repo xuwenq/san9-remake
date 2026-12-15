@@ -155,6 +155,11 @@ public sealed class StrategySnapshot
     /// <summary>Dialogue speakers include NPCs that are intentionally absent from the officer browser.</summary>
     public (string NameKey, int? OwnerId) MessageSpeaker(int id) =>
         (_source.Officer(id).NameKey, World.Officers.Single(p => p.Id == id).OwnerId);
+    /// <summary>All world officers (including not-yet-appeared and dead), ordered by id, for host configuration pickers.</summary>
+    public IReadOnlyList<(int Id, string NameKey)> OfficerIdentities() =>
+        World.Officers.OrderBy(officer => officer.Id)
+            .Select(officer => (officer.Id, _source.HasOfficer(officer.Id) ? _source.Officer(officer.Id).NameKey : $"officer.{officer.Id}"))
+            .ToArray();
     private readonly MilitaryRulebook? military;
     internal MilitaryRulebook? MilitaryRules => military;
     private MilitaryEngagementSnapshot? engagements;

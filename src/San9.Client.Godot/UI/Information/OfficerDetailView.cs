@@ -178,18 +178,22 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                 for(int j=0;j<group.Tactics.Length;j++)
                     Label(group.Tactics[j].Name,new(518+72*j,y,68,24),16,HorizontalAlignment.Center,color:new Color(group.Tactics[j].Available?"f0f0f0":"a4a4a4"));
             }
-            // 特性：在立绘下方左下空白区逐行显示（每个特性一行，过长自动换行，尽量用满约 310×155 的区域）。
-            const int traitWidth=304;
-            float traitY=548;
-            foreach(string line in _data.TraitLines)
+            // 特性：在立绘下方框内逐行显示（标题 + 每个特性一行，过长自动换行）。
+            if(_data.TraitLines.Length>0)
             {
-                var traitLabel=Label(line,new(82,traitY,traitWidth,22),16,HorizontalAlignment.Left,color:new Color("f0d890"));
-                traitLabel.ClipText=false;
-                traitLabel.AutowrapMode=TextServer.AutowrapMode.WordSmart;
-                float height=traitLabel.LabelSettings is { Font: { } traitFont }
-                    ? traitFont.GetMultilineStringSize(line,HorizontalAlignment.Left,traitWidth,16).Y : 22;
-                traitLabel.Size=new(traitWidth,Math.Max(22,height));
-                traitY+=traitLabel.Size.Y+3;
+                Label("武将特性",new(166,532,104,24),16,HorizontalAlignment.Center);
+                const int traitWidth=248;
+                float traitY=562;
+                foreach(string line in _data.TraitLines)
+                {
+                    var traitLabel=Label(line,new(94,traitY,traitWidth,22),16,HorizontalAlignment.Left,color:new Color("f0d890"));
+                    traitLabel.ClipText=false;
+                    traitLabel.AutowrapMode=TextServer.AutowrapMode.WordSmart;
+                    float height=traitLabel.LabelSettings is { Font: { } traitFont }
+                        ? traitFont.GetMultilineStringSize(line,HorizontalAlignment.Left,traitWidth,16).Y : 22;
+                    traitLabel.Size=new(traitWidth,Math.Max(22,height));
+                    traitY+=traitLabel.Size.Y+3;
+                }
             }
         }
         _status.Selected=State.Page==OfficerDetailPage.Status; _tactics.Selected=State.Page==OfficerDetailPage.Tactics;
@@ -293,6 +297,7 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
         else
         {
             Panel(new(380,356,488,384));DrawTextureRect(Textures.Get("detail-tactics-field", this),new(392,392,452,336),false);Strip("label",new(400,364,52,24));
+            if(_data.TraitLines.Length>0){Panel(new(78,520,280,220));Strip("label",new(166,532,104,24));}
             for(int i=0;i<9;i++)
             {int y=396+32*i;Strip("tactic-category",new(402,y,52,24));Strip("field",new(462,y,48,24));
                 for(int j=0;j<_data.Tactics[i].Tactics.Length;j++)DrawTexture(Textures.Get($"detail-tactic-{i}"+(_data.Tactics[i].Tactics[j].Available?"":"-1"), this),new(518+72*j,y));}

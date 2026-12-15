@@ -97,7 +97,7 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         Browser.Close();
         Show();
         ReplacePage(new CompanionSettingsView { Initial = new(Session.Companion, ReadFormationAppearance()),
-            OfficerChoices = Session.View.Officers.OrderBy(officer => officer.Id).Select(officer => (officer.Id, Texts.Resolve(officer.NameKey))).ToArray(),
+            OfficerChoices = Session.View.OfficerIdentities().Select(officer => (officer.Id, Texts.Resolve(officer.NameKey))).ToArray(),
             OfficerTraitsPath = OfficerTraitsPath,
             TacticChoices = CompanionTacticCatalog.For(Session.View),
             ProficiencyCapDefault = Session.OfficerGrowth.TacticProficiencyCap,
