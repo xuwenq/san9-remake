@@ -114,6 +114,7 @@ internal sealed class StrategySnapshotSource
     public IReadOnlyDictionary<int, int> RegionCityIds { get; }
 
     public OfficerDisplayDefinition Officer(int id) => _officers[id];
+    public IEnumerable<int> OfficerIdentityIds => _officers.Keys;
     /// <summary>会话自建人物（如尚未出仕的小兵人才）只有显示定义，没有世界状态。</summary>
     public bool HasOfficer(int id) => _officers.ContainsKey(id);
     private static string SurnameKey(string? surname) =>
@@ -155,11 +156,14 @@ public sealed class StrategySnapshot
     /// <summary>Dialogue speakers include NPCs that are intentionally absent from the officer browser.</summary>
     public (string NameKey, int? OwnerId) MessageSpeaker(int id) =>
         (_source.Officer(id).NameKey, World.Officers.Single(p => p.Id == id).OwnerId);
-    /// <summary>All world officers (including not-yet-appeared and dead), ordered by id, for host configuration pickers.</summary>
-    public IReadOnlyList<(int Id, string NameKey)> OfficerIdentities() =>
-        World.Officers.OrderBy(officer => officer.Id)
-            .Select(officer => (officer.Id, _source.HasOfficer(officer.Id) ? _source.Officer(officer.Id).NameKey : $"officer.{officer.Id}"))
-            .ToArray();
+    /// <summary>All officer identities (world officers plus session-defined newcomers such as trainees/children),
+    /// ordered by id, for host configuration pickers.</summary>
+    public IReadOnlyList<(int Id, string NameKey)> OfficerIdentities()
+    {
+        var ids = new SortedSet<int>(World.Officers.Select(officer => officer.Id));
+        ids.UnionWith(_source.OfficerIdentityIds);
+        return ids.Select(id => (id, _source.HasOfficer(id) ? _source.Officer(id).NameKey : $"officer.{id}")).ToArray();
+    }
     private readonly MilitaryRulebook? military;
     internal MilitaryRulebook? MilitaryRules => military;
     private MilitaryEngagementSnapshot? engagements;

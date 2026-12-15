@@ -187,6 +187,13 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                 foreach(string line in _data.TraitLines)
                 {
                     var traitLabel=Label(line,new(94,traitY,traitWidth,22),16,HorizontalAlignment.Left,color:new Color("f0d890"));
+                    if(traitLabel.LabelSettings is { } traitSettings)
+                    {
+                        // 多行文本需正常行距；默认样式为贴合单行字格的负行距，会让换行文字互相重叠。
+                        var multiline=(LabelSettings)traitSettings.Duplicate();
+                        multiline.LineSpacing=0;
+                        traitLabel.LabelSettings=multiline;
+                    }
                     traitLabel.ClipText=false;
                     traitLabel.AutowrapMode=TextServer.AutowrapMode.WordSmart;
                     float height=traitLabel.LabelSettings is { Font: { } traitFont }
