@@ -337,13 +337,19 @@ public partial class DetailActionButton : BaseButton
     public string Title {get;init;}="";
     public string Role {get;init;}="";
     public TextureScope Textures {get;init;}=null!;
-    public bool Selected {get;set;}
+    private bool _selected;
+    public bool Selected
+    {
+        get => _selected;
+        set { if (_selected == value) return; _selected = value; if (_label is not null) Refresh(); }
+    }
     private readonly GameTextPresenter _text=new();
     private Label _label=null!;
     public override void _Ready()
     {
         _label=new Label {Text=Title,Size=Size,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MouseFilter=MouseFilterEnum.Ignore};AddChild(_label);
-        RefreshText();
+        ButtonVisualRefresh.Connect(this, Refresh);
+        Refresh();
     }
     private void RefreshText()
     {
@@ -354,7 +360,7 @@ public partial class DetailActionButton : BaseButton
             highlighted, pressed, Disabled) with { FontSize = 20 });
     }
     private (bool Disabled, bool Selected, bool Pressed, bool Hovered, bool Focused)? _visual;
-    public override void _Process(double delta)
+    private void Refresh()
     {
         var state = (Disabled, Selected, ButtonPressed, IsHovered(), HasFocus());
         if (_visual == state) return;
@@ -362,6 +368,7 @@ public partial class DetailActionButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         int frame=Disabled?3:Selected||ButtonPressed?2:IsHovered()||HasFocus()?1:0;
         if(Role is "tab" or "treasure" or "chronicle-input")DrawTexture(Textures.Get("detail-button-shadow", this),Vector2.Zero);
         DrawTexture(Textures.Get("detail-"+Role+(frame==0?"":$"-{frame}"), this),Role is "tab" or "treasure" or "chronicle-input" ? new(4,4) : Vector2.Zero);
@@ -374,20 +381,21 @@ public partial class DetailNameButton : BaseButton
     public TextureScope Textures {get;init;}=null!;
     private readonly GameTextPresenter _text=new();private Label _label=null!;private bool _focused;
     public override void _Ready()
-    {FocusMode=FocusModeEnum.None;_label=new Label {Size=Size,VerticalAlignment=VerticalAlignment.Center,MouseFilter=MouseFilterEnum.Ignore,ClipText=true};AddChild(_label);_text.Apply(_label,GameTextStyles.CatalogRow);}
+    {FocusMode=FocusModeEnum.None;_label=new Label {Size=Size,VerticalAlignment=VerticalAlignment.Center,MouseFilter=MouseFilterEnum.Ignore,ClipText=true};AddChild(_label);_text.Apply(_label,GameTextStyles.CatalogRow);ButtonVisualRefresh.Connect(this, Refresh);}
     public void Bind(string name, bool focused)
     {
         if (_label.Text == name && _focused == focused) return;
         _label.Text = name; _focused = focused; QueueRedraw();
     }
     private bool _pressed;
-    public override void _Process(double delta)
+    private void Refresh()
     {
         if (_pressed == ButtonPressed) return;
         _pressed = ButtonPressed; _label.Position = _pressed ? new(2,2) : Vector2.Zero; QueueRedraw();
     }
     public override void _Draw()
     {
+        Refresh();
         int frame=ButtonPressed?2:_focused?1:0;
         string suffix=frame==0?"":$"-{frame}";
         DrawTexture(Textures.Get("roster-row-left"+suffix, this),Vector2.Zero);

@@ -24,9 +24,11 @@ public partial class StrategyButton : TextureButton
         AddChild(_label);
         _label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseEntered += () => { if (!Disabled) GrabFocus(); };
+        ButtonVisualRefresh.Connect(this, RefreshVisual);
         RefreshVisual();
     }
-    public override void _Process(double delta) => RefreshVisual();
+    // TextureButton 的纹理由引擎绘制；脚本 _Draw 只用来在引擎重绘（Disabled/ButtonPressed 变化）时同步外观。
+    public override void _Draw() => RefreshVisual();
 
     public void RefreshVisual()
     {

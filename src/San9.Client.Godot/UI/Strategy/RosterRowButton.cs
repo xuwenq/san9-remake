@@ -22,6 +22,7 @@ public partial class RosterRowButton : BaseButton
         _label = new GameRichTextLabel { Size = new(100, 16), Textures = Textures };
         AddChild(_label);
         MouseEntered += () => { if (!Disabled) GrabFocus(); };
+        ButtonVisualRefresh.Connect(this, RefreshVisual);
     }
 
     public void Bind(San9.Application.Presentation.RosterEntry? entry, string title, Color color)
@@ -52,7 +53,6 @@ public partial class RosterRowButton : BaseButton
             GetViewport().SetInputAsHandled();
     }
 
-    public override void _Process(double delta) => RefreshVisual();
     private (int Frame, Vector2 Offset)? _previous;
     public void RefreshVisual()
     {
@@ -68,6 +68,7 @@ public partial class RosterRowButton : BaseButton
 
     public override void _Draw()
     {
+        RefreshVisual();
         string suffix = VisualFrame == 0 ? "" : $"-{VisualFrame}";
         var left = Textures.Get("roster-row-left" + suffix, this);
         var middle = Textures.Get("roster-row-middle" + suffix, this);

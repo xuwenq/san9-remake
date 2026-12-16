@@ -9,7 +9,12 @@ public partial class SaveLoadButton : BaseButton
     public string Title { get; init; } = "";
     public int FontSize { get; init; } = 16;
     public int DisabledFrame { get; init; } = 3;
-    public bool Selected { get; set; }
+    private bool _selected;
+    public bool Selected
+    {
+        get => _selected;
+        set { if (_selected == value) return; _selected = value; if (_label is not null) Refresh(); }
+    }
     public Color TextColor { get; init; } = new("f0f0f0");
     public Control? Content { get; init; }
     private readonly List<(Label Label, Color Outline, Color? FixedColor)> _contentLabels = [];
@@ -26,10 +31,9 @@ public partial class SaveLoadButton : BaseButton
         FocusMode = FocusModeEnum.All;
         _label = new Label { Text = Title, Size = Size, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-        AddChild(_label); Refresh();
+        AddChild(_label); ButtonVisualRefresh.Connect(this, Refresh); Refresh();
         if (Content is not null) AddChild(Content);
     }
-    public override void _Process(double delta) => Refresh();
     private void Refresh()
     {
         bool pressed = GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed;
@@ -55,6 +59,7 @@ public partial class SaveLoadButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         int frame = Disabled ? DisabledFrame : Selected || GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed ? 2 : IsHovered() || HasFocus() ? 1 : 0;
         DrawTexture(Textures.Get("save-load-" + Skin + (frame == 0 ? "" : $"-{frame}"), this), Vector2.Zero);
     }

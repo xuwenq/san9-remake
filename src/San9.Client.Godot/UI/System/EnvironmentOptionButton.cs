@@ -26,9 +26,8 @@ public partial class EnvironmentOptionButton : BaseButton
         FocusMode = FocusModeEnum.All;
         _label = new Label { Text = Title, Size = Size, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-        AddChild(_label); RefreshAppearance();
+        AddChild(_label); ButtonVisualRefresh.Connect(this, RefreshAppearance); RefreshAppearance();
     }
-    public override void _Process(double delta) => RefreshAppearance();
     private void RefreshAppearance()
     {
         bool pressed = GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed;
@@ -45,6 +44,7 @@ public partial class EnvironmentOptionButton : BaseButton
     }
     public override void _Draw()
     {
+        RefreshAppearance();
         // The source's fourth frame is fully transparent, so disabled options retain their visible selection frame.
         int frame = Selected || (!Disabled && GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed) ? 2
             : !Disabled && (IsHovered() || HasFocus()) ? 1 : 0;

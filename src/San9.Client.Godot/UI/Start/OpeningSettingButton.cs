@@ -7,8 +7,18 @@ public partial class OpeningSettingButton : BaseButton
 {
     public TextureScope Textures { get; init; } = null!;
     public string? Highlight { get; init; }
-    public bool Selected { get; set; }
-    public string Title { get; set; } = "";
+    private bool _selected;
+    public bool Selected
+    {
+        get => _selected;
+        set { if (_selected == value) return; _selected = value; if (_label is not null) Refresh(); }
+    }
+    private string _title = "";
+    public string Title
+    {
+        get => _title;
+        set { if (_title == value) return; _title = value; if (_label is not null) Refresh(); }
+    }
     public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Center;
     private readonly GameTextPresenter _text = new();
     private Label _label = null!;
@@ -17,9 +27,9 @@ public partial class OpeningSettingButton : BaseButton
     {
         _label = new Label { Size = Size, HorizontalAlignment = Alignment,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-        AddChild(_label); _Process(0);
+        AddChild(_label); ButtonVisualRefresh.Connect(this, Refresh); Refresh();
     }
-    public override void _Process(double delta)
+    private void Refresh()
     {
         bool pressed = IsPressed(), active = IsHovered() || HasFocus();
         var state = (Selected, active, pressed, Title);
@@ -31,6 +41,7 @@ public partial class OpeningSettingButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         if (Selected && Highlight is { } asset && Textures.TryGetReady(asset, this, out var texture))
             DrawTexture(texture, Vector2.Zero);
     }

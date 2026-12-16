@@ -17,10 +17,12 @@ public partial class NumberInputButton : TextureButton
         _label = new Label { Text = Title, Size = Size, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_label);
+        ButtonVisualRefresh.Connect(this, Refresh);
         Refresh();
     }
 
-    public override void _Process(double delta) => Refresh();
+    // TextureButton 的纹理由引擎绘制；脚本 _Draw 只用来在引擎重绘（Disabled/ButtonPressed 变化）时同步文字状态。
+    public override void _Draw() => Refresh();
 
     private void Refresh()
     {

@@ -64,6 +64,8 @@ public sealed class TerrainChunkCache<T>(Func<PngImage, T> upload, Action<T> rel
     public void Pump(Func<bool> canUpload)
     {
         if (_disposed) return;
+        // Idle pump (no leased requests, no retired work to reclaim, no topology change): skip the scans below.
+        if (_requests.Count == 0 && !_work.HasRetired && _generationsVersion == _topologyVersion) return;
         _work.ReclaimCompleted();
         List<Request>? completed = null, unstarted = null;
         foreach (var request in _requests.Values)

@@ -13,9 +13,9 @@ public partial class CommandPageButton : BaseButton
     {
         Size = new(56,40);
         FocusMode = FocusModeEnum.None;
+        ButtonVisualRefresh.Connect(this, RefreshFrame);
         RefreshFrame();
     }
-    public override void _Process(double delta) => RefreshFrame();
     private void RefreshFrame()
     {
         int next = Disabled ? IsHovered() ? 4 : 3
@@ -23,5 +23,9 @@ public partial class CommandPageButton : BaseButton
         if (frame == next) return;
         frame = next; QueueRedraw();
     }
-    public override void _Draw() => DrawTexture(Textures.Get(SkinPrefix + (frame == 0 ? "" : $"-{frame}"), this), Vector2.Zero);
+    public override void _Draw()
+    {
+        RefreshFrame();
+        DrawTexture(Textures.Get(SkinPrefix + (frame == 0 ? "" : $"-{frame}"), this), Vector2.Zero);
+    }
 }

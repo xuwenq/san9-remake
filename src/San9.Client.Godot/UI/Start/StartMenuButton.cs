@@ -25,9 +25,10 @@ public partial class StartMenuButton : BaseButton
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_label);
         _text.Apply(_label, new(24, new Color("f8d860"), GameTextEffect.Outline, new Color("603000")));
-        _Process(0);
+        ButtonVisualRefresh.Connect(this, Refresh);
+        Refresh();
     }
-    public override void _Process(double delta)
+    private void Refresh()
     {
         bool active = IsHovered() || HasFocus(), pressed = IsPressed();
         var state = (active, pressed, Disabled);
@@ -48,6 +49,7 @@ public partial class StartMenuButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         if (!Textures.TryGetReady(Sprite.Asset, this, out var texture)) return;
         float width = texture.GetWidth() / Sprite.Columns;
         DrawTextureRectRegion(texture, new(0, 0, width, texture.GetHeight()), new(Math.Max(0, _frame) * width, 0, width, texture.GetHeight()));

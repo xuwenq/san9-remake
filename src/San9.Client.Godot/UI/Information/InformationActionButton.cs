@@ -21,10 +21,12 @@ public partial class InformationActionButton : BaseButton
         FocusMode = FocusModeEnum.All;
         _label = new Label { Text = Title, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-        AddChild(_label); Resized += RefreshAppearance; RefreshAppearance();
+        AddChild(_label); Resized += RefreshAppearance;
+        ButtonVisualRefresh.Connect(this, Refresh);
+        RefreshAppearance();
     }
     private (bool Disabled, bool Pressed, bool Hovered, bool Focused, DrawMode Mode)? _visual;
-    public override void _Process(double delta)
+    private void Refresh()
     {
         var state = (Disabled, ButtonPressed, IsHovered(), HasFocus(), GetDrawMode());
         if (_visual == state) return;
@@ -45,6 +47,7 @@ public partial class InformationActionButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         int frame = Disabled ? 3 : ButtonPressed || GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed ? 2 : IsHovered() || HasFocus() ? 1 : 0;
         string suffix = frame == 0 ? "" : $"-{frame}";
         string prefix = SkinPrefix ?? (MapToggle ? "information-action-map-" : "information-action-");

@@ -19,10 +19,9 @@ public partial class CatalogBulkButton : BaseButton
         _label = new Label { Text = Title, Size = Size, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_label);
+        ButtonVisualRefresh.Connect(this, Refresh);
         Refresh();
     }
-
-    public override void _Process(double delta) => Refresh();
 
     private void Refresh()
     {
@@ -39,6 +38,7 @@ public partial class CatalogBulkButton : BaseButton
 
     public override void _Draw()
     {
+        Refresh();
         string suffix = _frame == 0 ? "" : $"-{_frame}";
         var left = Textures.Get("catalog-bulk-left" + suffix, this);
         var middle = Textures.Get("catalog-bulk-middle" + suffix, this);

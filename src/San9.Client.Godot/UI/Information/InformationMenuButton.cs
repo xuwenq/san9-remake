@@ -44,10 +44,10 @@ public partial class InformationMenuButton : BaseButton
             AddChild(_label);
             _label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         }
+        ButtonVisualRefresh.Connect(this, RefreshVisual);
         RefreshVisual();
     }
 
-    public override void _Process(double delta) => RefreshVisual();
     public void RefreshVisual()
     {
         bool pressed = !Disabled && GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed;
@@ -85,6 +85,7 @@ public partial class InformationMenuButton : BaseButton
 
     public override void _Draw()
     {
+        RefreshVisual();
         string suffix = VisualFrame == 0 ? "" : $"-{VisualFrame}";
         var left = Textures.Get(SkinPrefix + "-left" + suffix, this);
         var middle = Textures.Get(SkinPrefix + "-middle" + suffix, this);

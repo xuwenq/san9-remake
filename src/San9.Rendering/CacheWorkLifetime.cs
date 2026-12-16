@@ -38,6 +38,7 @@ internal sealed class CacheWorkLifetime<T> : IDisposable
     private readonly List<Work> _retired = [];
     private readonly BackgroundWorkQueue<T> _workers = new();
     public long PendingBytes => _owned.Sum(work => work.Reserved);
+    public bool HasRetired => _retired.Count > 0;
 
     public Work Create()
     {

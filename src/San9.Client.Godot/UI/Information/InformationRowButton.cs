@@ -8,10 +8,19 @@ namespace San9.Client.Godot;
 public partial class InformationRowButton : BaseButton
 {
     public TextureScope Textures { get; init; } = null!;
-    public bool Selected { get; set; }
-    public override void _Ready() { FocusMode = FocusModeEnum.All; MouseFilter = MouseFilterEnum.Pass; }
+    private bool _selected;
+    public bool Selected
+    {
+        get => _selected;
+        set { if (_selected == value) return; _selected = value; Refresh(); }
+    }
+    public override void _Ready()
+    {
+        FocusMode = FocusModeEnum.All; MouseFilter = MouseFilterEnum.Pass;
+        ButtonVisualRefresh.Connect(this, Refresh);
+    }
     private (bool Selected, bool Focused, bool Hovered)? _visual;
-    public override void _Process(double delta)
+    private void Refresh()
     {
         var state = (Selected, HasFocus(), IsHovered());
         if (_visual == state) return;
@@ -19,6 +28,7 @@ public partial class InformationRowButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         if (!Selected && !HasFocus() && !IsHovered()) return;
         DrawTextureRect(Textures.Get("roster-row-left-1", this), new(0, 4, 8, 16), false);
         DrawTextureRect(Textures.Get("roster-row-middle-1", this), new(8, 4, Size.X - 16, 16), false);

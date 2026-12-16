@@ -15,9 +15,8 @@ public partial class CommandChoiceButton : BaseButton
         ToggleMode = true; FocusMode = FocusModeEnum.None;
         _label = new Label { Text = Title, Size = Size, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-        AddChild(_label); Refresh();
+        AddChild(_label); ButtonVisualRefresh.Connect(this, Refresh); Refresh();
     }
-    public override void _Process(double delta) => Refresh();
     private void Refresh()
     {
         var state = (ButtonPressed, IsHovered());
@@ -32,6 +31,7 @@ public partial class CommandChoiceButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         string role = "deployment-choice-" + (ButtonPressed ? "selected" : IsHovered() ? "hover" : "normal");
         var left = Textures.Get(role + "-left", this); var right = Textures.Get(role + "-right", this);
         // The option takes the top 32 pixels of the 40-pixel source strip.

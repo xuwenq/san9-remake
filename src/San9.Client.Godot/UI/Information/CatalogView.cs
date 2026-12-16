@@ -556,8 +556,18 @@ public partial class CatalogSkinButton : BaseButton
     public string Title { get; init; } = "";
     public CatalogButtonKind Kind { get; init; }
     public TextureScope Textures { get; init; } = null!;
-    public bool Selected { get; set; }
-    public int SortDirection { get; set; }
+    private bool _selected;
+    public bool Selected
+    {
+        get => _selected;
+        set { if (_selected == value) return; _selected = value; if (_label is not null) Refresh(); }
+    }
+    private int _sortDirection;
+    public int SortDirection
+    {
+        get => _sortDirection;
+        set { if (_sortDirection == value) return; _sortDirection = value; if (_label is not null) Refresh(); }
+    }
     private Label _label = null!;
     private readonly GameTextPresenter _text = new();
     private (bool,bool,bool,int)? _previous;
@@ -565,9 +575,8 @@ public partial class CatalogSkinButton : BaseButton
     {
         FocusMode=FocusModeEnum.None;
         _label=new Label { Text=Title,Size=Size,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MouseFilter=MouseFilterEnum.Ignore };
-        AddChild(_label); Refresh();
+        AddChild(_label); ButtonVisualRefresh.Connect(this, Refresh); Refresh();
     }
-    public override void _Process(double delta)=>Refresh();
     private void Refresh()
     {
         bool pressed=GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed;
@@ -578,6 +587,7 @@ public partial class CatalogSkinButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         int frame=Selected||GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed?2:IsHovered()?1:0;
         string suffix=frame==0?"":$"-{frame}";
         if(Kind==CatalogButtonKind.Tab){DrawTextureRectRegion(Textures.Get("catalog-tab"+suffix, this),new(Vector2.Zero,Size),new(Vector2.Zero,Size));return;}

@@ -19,8 +19,9 @@ public partial class WorldEditorButton : BaseButton
         var label = new Label { Text = Title, Size = Size - new Vector2(4,0), HorizontalAlignment = TextAlignment,
             VerticalAlignment = VerticalAlignment.Center, ClipText = true, MouseFilter = MouseFilterEnum.Ignore };
         AddChild(label); _text.Apply(label, GameTextStyles.CatalogRow with { FontSize = FontSize });
+        ButtonVisualRefresh.Connect(this, Refresh);
     }
-    public override void _Process(double delta)
+    private void Refresh()
     {
         var next = (Disabled, IsHovered() || HasFocus(), GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed);
         if (_visual == next) return;
@@ -28,6 +29,7 @@ public partial class WorldEditorButton : BaseButton
     }
     public override void _Draw()
     {
+        Refresh();
         if (Style.Length == 0) return;
         // The fourth source frame is a disabled option; selected toggles use the pressed frame.
         int frame = Disabled ? 3 : Selected || GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed ? 2 : IsHovered() || HasFocus() ? 1 : 0;
