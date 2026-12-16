@@ -10,6 +10,7 @@ public abstract partial class HudDropdown : Control
     protected Rect2 MenuBounds { get; private set; }
     public override void _Process(double delta)
     {
+        if (!IsVisibleInTree()) return;
         Size = GetViewportRect().Size;
         var anchor = GetGlobalTransform().AffineInverse() * AnchorControl.GlobalPosition;
         float x = AlignRight ? anchor.X + AnchorControl.Size.X - MenuSize.X + 15 : anchor.X;

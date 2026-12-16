@@ -53,11 +53,15 @@ public partial class RosterRowButton : BaseButton
     }
 
     public override void _Process(double delta) => RefreshVisual();
+    private (int Frame, Vector2 Offset)? _previous;
     public void RefreshVisual()
     {
         bool pressed = GetDrawMode() is DrawMode.Pressed or DrawMode.HoverPressed;
-        VisualFrame = Disabled ? 3 : pressed ? 2 : HasFocus() ? 1 : 0;
+        int frame = Disabled ? 3 : pressed ? 2 : HasFocus() ? 1 : 0;
         var offset = pressed ? new Vector2(2, 2) : Vector2.Zero;
+        if (_previous == (frame, offset)) return;
+        _previous = (frame, offset);
+        VisualFrame = frame;
         _label.Position = offset;
         QueueRedraw();
     }

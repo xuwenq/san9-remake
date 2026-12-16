@@ -21,6 +21,8 @@ public partial class PageSurface : Control
         _content.Resized += Layout;
         Layout();
         _Process(0);
+        // 不透明页的颜色恒为 _color，无需每帧回溯祖先与兄弟页。
+        if (_color.A >= 1) SetProcess(false);
     }
     private void Layout()
     {

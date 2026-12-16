@@ -189,11 +189,21 @@ public partial class MapSceneView : Node2D
     }
     internal void RetryFailedRequest() => _presenter.Retry();
     private long _drawnUnitRevision = -1;
+    private object? _terrainCountLease;
+    private int _terrainReadyCount;
     public override void _Process(double delta)
     {
         _presenter.Pump();
         if (Presented is not { } frame) return;
-        int readyTerrain = frame.Terrain.ReadyCount;
+        // 地形块一旦就绪即被租约 Pin 住；全部就绪后不必每帧再扫描 Keys。
+        if (!ReferenceEquals(_terrainCountLease, frame.Terrain))
+        { _terrainCountLease = frame.Terrain; _terrainReadyCount = -1; }
+        int readyTerrain = _terrainReadyCount;
+        if (readyTerrain < 0 || readyTerrain < frame.Terrain.Keys.Count)
+        {
+            readyTerrain = frame.Terrain.ReadyCount;
+            _terrainReadyCount = readyTerrain;
+        }
         if (readyTerrain != _drawnTerrainCount) QueueRedraw();
         bool hoverChanged = _drawnHover != Hovered || _drawnPersonnelHoverPlace != PersonnelHoverPlace;
         bool resourcesChanged = _drawnAssetRevision != frame.Assets.Revision;

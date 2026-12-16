@@ -118,9 +118,15 @@ public partial class TraineeHudEntry : Node
         Anchor.AddChild(_notice);
     }
 
+    private bool? _pendingVisible;
     public override void _Process(double delta)
     {
-        foreach (var button in _pendingEntries) button.Visible = Anchor.Turn.IsStrategy;
+        bool strategy = Anchor.Turn.IsStrategy;
+        if (_pendingVisible != strategy)
+        {
+            _pendingVisible = strategy;
+            foreach (var button in _pendingEntries) button.Visible = strategy;
+        }
         if (_noticeRemaining > 0)
         {
             _noticeRemaining -= delta;
