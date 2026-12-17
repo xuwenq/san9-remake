@@ -270,4 +270,21 @@ public sealed class PortraitViewTests
         Assert.Equal("新人", portrait.DisplayName);
         Assert.Equal("portrait/9", pack.Key("9"));
     }
+
+    [Fact]
+    public void MoveFaceKeepsHiddenBustInStepAndHonorsScaledBounds()
+    {
+        var image = new ImageAsset("portrait/0", "p.png", 502, 800, 3);
+        var portrait = new PortraitDefinition(0, image, new(100d / 502, 200d / 800), new(167d / 502, 263d / 800));
+        var moved = portrait.MoveFace(new(200d / 502, 300d / 800), 1.2);
+        Assert.Equal(new PortraitAnchor(200d / 502, 300d / 800), moved.FaceAnchor);
+        Assert.Equal(new PortraitAnchor(133d / 502, 237d / 800), moved.BustAnchor);
+        Assert.Equal(1.2, moved.FaceScale);
+        moved.Validate();
+        var edge = portrait.MoveFace(new(10, 10), 1.2);
+        double fw = 96d / 240 * 1.2, fh = 502d * (120d / 240) * 1.2 / 800d;
+        Assert.Equal(Math.Floor((1 - fw) * 502 + 1e-9) / 502, edge.FaceAnchor.X);
+        Assert.Equal(Math.Floor((1 - fh) * 800 + 1e-9) / 800, edge.FaceAnchor.Y);
+        edge.Validate();
+    }
 }

@@ -9,7 +9,7 @@ public partial class PortraitEditor
 {
     private static double BaseWidthFraction(PortraitView view) => view switch
     {
-        PortraitView.Bust => 160d / 240, PortraitView.Face => 96d / 240, PortraitView.Duel => 1,
+        PortraitView.Face => 96d / 240, PortraitView.Duel => 1,
         _ => throw new ArgumentOutOfRangeException(nameof(view))
     };
 
@@ -17,22 +17,19 @@ public partial class PortraitEditor
     {
         FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
         _cutoutView.SetPressedNoSignal(false);
-        bool face = _faceView.ButtonPressed, bust = _bustView.ButtonPressed, duel = _duelView.ButtonPressed;
+        bool face = _faceView.ButtonPressed, duel = _duelView.ButtonPressed;
         if (view == PortraitView.Duel)
         {
-            if (duel) { _faceView.SetPressedNoSignal(false); _bustView.SetPressedNoSignal(false); face = bust = false; }
-            else if (!face && !bust) _duelView.SetPressedNoSignal(true);
+            if (duel) { _faceView.SetPressedNoSignal(false); face = false; }
+            else if (!face) _duelView.SetPressedNoSignal(true);
         }
         else
         {
             if (duel) _duelView.SetPressedNoSignal(false);
-            if (view == PortraitView.Face && !face && !bust) _faceView.SetPressedNoSignal(true);
-            if (view == PortraitView.Bust && !bust && !face) _bustView.SetPressedNoSignal(true);
+            if (view == PortraitView.Face && !face && !_duelView.ButtonPressed) _faceView.SetPressedNoSignal(true);
         }
         _canvas.EditingCutout = false;
-        _canvas.MoveBoth = _faceView.ButtonPressed && _bustView.ButtonPressed;
-        _canvas.EditingView = _canvas.MoveBoth ? view : _duelView.ButtonPressed ? PortraitView.Duel
-            : _faceView.ButtonPressed ? PortraitView.Face : PortraitView.Bust;
+        _canvas.EditingView = _duelView.ButtonPressed ? PortraitView.Duel : PortraitView.Face;
         ShowCurrent();
     }
 
@@ -40,18 +37,16 @@ public partial class PortraitEditor
     {
         FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
         if (_cutoutView.ButtonPressed)
-        { _faceView.SetPressedNoSignal(false); _bustView.SetPressedNoSignal(false); _duelView.SetPressedNoSignal(false); }
-        else if (!_faceView.ButtonPressed && !_bustView.ButtonPressed && !_duelView.ButtonPressed)
+        { _faceView.SetPressedNoSignal(false); _duelView.SetPressedNoSignal(false); }
+        else if (!_faceView.ButtonPressed && !_duelView.ButtonPressed)
             _cutoutView.SetPressedNoSignal(true);
         _canvas.EditingCutout = _cutoutView.ButtonPressed;
-        _canvas.MoveBoth = false;
         ShowCurrent();
     }
 
     private void SyncView(PortraitView view)
     {
         _faceView.SetPressedNoSignal(view == PortraitView.Face);
-        _bustView.SetPressedNoSignal(view == PortraitView.Bust);
         _duelView.SetPressedNoSignal(view == PortraitView.Duel);
         if (_cutoutView is not null) _cutoutView.SetPressedNoSignal(false);
     }
@@ -86,7 +81,7 @@ public partial class PortraitEditor
             double maxWidth = MaxWidthPx(portrait, view);
             _width.MinValue = 16; _width.MaxValue = Math.Max(16, Math.Floor(maxWidth));
             _width.Value = Math.Round(w * BaseWidthFraction(view) * scale);
-            string name = view switch { PortraitView.Face => "面部", PortraitView.Bust => "半身", PortraitView.Duel => "单挑", _ => "取景" };
+            string name = view == PortraitView.Duel ? "单挑" : "面部";
             _x.TooltipText = $"{name}框母图横坐标；归一化 {anchor.X:F6}";
             _y.TooltipText = $"{name}框母图纵坐标；归一化 {anchor.Y:F6}";
             _width.TooltipText = $"{name}框宽度（像素）；缩放 {scale:F4}（宽高比固定）";
@@ -99,7 +94,6 @@ public partial class PortraitEditor
         double w = portrait.Image.Width, h = portrait.Image.Height;
         return view switch
         {
-            PortraitView.Bust => Math.Min(w, h * 8 / 9),
             PortraitView.Face => Math.Min(w, h * 4 / 5),
             PortraitView.Duel => w,
             _ => w
@@ -124,14 +118,9 @@ public partial class PortraitEditor
         var view = _canvas.EditingView;
         double newScale = Math.Max(.01, _width.Value / (portrait.Image.Width * BaseWidthFraction(view)));
         var anchor = new PortraitAnchor(_x.Value / portrait.Image.Width, _y.Value / portrait.Image.Height);
-        PortraitDefinition next;
-        if (_canvas.MoveBoth && view is PortraitView.Bust or PortraitView.Face)
-        {
-            var moved = portrait.MoveTogether(view, anchor.SnapToPixels(view, portrait.Image.Width, portrait.Image.Height, portrait.Scale(view)));
-            next = moved.WithView(view, moved.Anchor(view), newScale);
-            next = next.WithAnchor(view, next.Anchor(view).SnapToPixels(view, portrait.Image.Width, portrait.Image.Height, newScale));
-        }
-        else next = portrait.WithView(view, anchor.SnapToPixels(view, portrait.Image.Width, portrait.Image.Height, newScale), newScale);
+        var next = view == PortraitView.Face
+            ? portrait.MoveFace(anchor, newScale)
+            : portrait.WithView(view, anchor.SnapToPixels(view, portrait.Image.Width, portrait.Image.Height, newScale), newScale);
         AnchorChanged(next, true);
     }
 
@@ -173,19 +162,6 @@ public partial class PortraitEditor
         _candidateKey = null;
         if (_canvas is not null) { _canvas.Candidates = []; _canvas.QueueRedraw(); }
         if (_automatic is not null) { _automatic.Text = "自动面部取景"; _automatic.Disabled = _workspace is null || _current is null; }
-    }
-
-    private void EstimateBust()
-    {
-        FinishName();
-        if (_workspace is null || _current is null) return;
-        ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
-        var current = _workspace.Portrait(_current);
-        var bust = PortraitGeometry.BustFromFace(current.FaceAnchor, current.Image.Width, current.Image.Height)
-            .SnapToPixels(PortraitView.Bust, current.Image.Width, current.Image.Height, current.BustScale);
-        try { _workspace.SetFraming(_current, current with { BustAnchor = bust }); }
-        catch (InvalidDataException error) { ShowError(error.Message); return; }
-        RefreshList(); ShowCurrent();
     }
 
     private async Task DetectFace()
@@ -245,8 +221,8 @@ public partial class PortraitEditor
         CancelAnalysis();
         try { _workspace.ApplyAutomaticFace(_current, suggestion.FaceAnchor, suggestion.FaceScale); }
         catch (InvalidDataException error) { ShowError(error.Message); return; }
-        _cutoutView.SetPressedNoSignal(false); _canvas.EditingCutout = false;
-        _canvas.EditingView = PortraitView.Face; if (!_canvas.MoveBoth) SyncView(PortraitView.Face);
+        _canvas.EditingCutout = false;
+        _canvas.EditingView = PortraitView.Face; SyncView(PortraitView.Face);
         RefreshList(); ShowCurrent();
         if (suggestion.IsLimited) FramingHint("取景已到边界，请手动微调");
     }

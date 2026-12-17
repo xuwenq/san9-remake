@@ -43,7 +43,6 @@ public partial class PortraitEditorCanvas : Control
     public PortraitCutoutDefinition? Cutout { get; set; }
     public PortraitView EditingView { get; set; } = PortraitView.Face;
     public bool EditingCutout { get; set; }
-    public bool MoveBoth { get; set; }
     public Action<PortraitDefinition, bool> AnchorChanged { get; set; } = null!;
     public Action<DialoguePortraitFraming, bool>? CutoutFramingChanged { get; set; }
     public Action<PortraitView>? ViewChanged { get; set; }
@@ -115,10 +114,10 @@ public partial class PortraitEditorCanvas : Control
         }
         var texture = Source.Get(this);
         if (texture is not null) DrawTextureRect(texture, target, false);
-        foreach (var (view, color) in new[] { (PortraitView.Bust, new Color("ffd280")), (PortraitView.Face, new Color("72d8e8")), (PortraitView.Duel, new Color("a8ef91")) })
+        foreach (var (view, color) in new[] { (PortraitView.Face, new Color("72d8e8")), (PortraitView.Duel, new Color("a8ef91")) })
         {
             var box = FrameRect(view);
-            DrawRect(box, color, false, MoveBoth && view is PortraitView.Bust or PortraitView.Face || view == EditingView ? 3 : 1);
+            DrawRect(box, color, false, view == EditingView ? 3 : 1);
         }
         var activeBox = FrameRect(EditingView);
         DrawRect(new(activeBox.End - new Vector2(10, 10), new Vector2(10, 10)), Colors.White, false, 2);
@@ -175,13 +174,13 @@ public partial class PortraitEditorCanvas : Control
                     }
                     PortraitView? hit = null;
                     // Borders select a crop; dragging inside honors the explicit view selector.
-                    foreach (var view in new[] { PortraitView.Face, PortraitView.Bust, PortraitView.Duel })
+                    foreach (var view in new[] { PortraitView.Face, PortraitView.Duel })
                     {
                         var rect = FrameRect(view);
                         if (rect.HasPoint(mouse.Position) && !rect.Grow(-6).HasPoint(mouse.Position)) { hit = view; break; }
                     }
                     if (hit is null)
-                        foreach (var view in new[] { EditingView, PortraitView.Face, PortraitView.Bust, PortraitView.Duel }.Distinct())
+                        foreach (var view in new[] { EditingView, PortraitView.Face, PortraitView.Duel }.Distinct())
                             if (FrameRect(view).HasPoint(mouse.Position)) { hit = view; break; }
                     if (hit is { } selected)
                     {
@@ -275,12 +274,17 @@ public partial class PortraitEditorCanvas : Control
         double baseWidth = imageWidth * BaseWidthFraction(EditingView);
         double scale = Math.Clamp(widthPx / baseWidth, .02, MaxScale(basis, EditingView));
         var anchor = basis.Anchor(EditingView).Clamp(EditingView, basis.Image.Width, basis.Image.Height, scale);
-        Portrait = basis.WithView(EditingView, anchor, scale);
+        if (EditingView == PortraitView.Face)
+        {
+            // The bust crop is hidden in the editor but still backs the dialogue fallback; keep it in step.
+            Portrait = basis.MoveFace(basis.Anchor(PortraitView.Face), scale);
+        }
+        else Portrait = basis.WithView(EditingView, anchor, scale);
         AnchorChanged(Portrait, commit); QueueRedraw();
     }
     private static double BaseWidthFraction(PortraitView view) => view switch
     {
-        PortraitView.Bust => 160d / 240, PortraitView.Face => 96d / 240, PortraitView.Duel => 1,
+        PortraitView.Face => 96d / 240, PortraitView.Duel => 1,
         _ => throw new ArgumentOutOfRangeException(nameof(view))
     };
     private static double MaxScale(PortraitDefinition portrait, PortraitView view)
@@ -288,7 +292,6 @@ public partial class PortraitEditorCanvas : Control
         double w = portrait.Image.Width, h = portrait.Image.Height;
         return view switch
         {
-            PortraitView.Bust => Math.Min(w, h * 8 / 9) / (w * 160d / 240),
             PortraitView.Face => Math.Min(w, h * 4 / 5) / (w * 96d / 240),
             PortraitView.Duel => 1,
             _ => 1
@@ -299,8 +302,8 @@ public partial class PortraitEditorCanvas : Control
         if (Portrait is null) return;
         var basis = _drag ? _startPortrait! : Portrait;
         var target = new PortraitAnchor(x, y);
-        if (MoveBoth && EditingView is PortraitView.Bust or PortraitView.Face)
-            Portrait = basis.MoveTogether(EditingView, target);
+        if (EditingView == PortraitView.Face)
+            Portrait = basis.MoveFace(target, basis.FaceScale);
         else
         {
             double scale = basis.Scale(EditingView);
@@ -328,7 +331,6 @@ public partial class PortraitEditorPreviews : Control
             DrawString(font, new(0, y), label, fontSize: 14); y += 8;
             DrawPreview(texture, new(0, y, width, height), view); y += height + 26;
         }
-        Preview("半身 8:9", 160, 180, PortraitView.Bust);
         Preview("头像 96×120", 96, 120, PortraitView.Face);
         Preview("小头像 64×80", 64, 80, PortraitView.Face);
         Preview("小头像 32×40", 32, 40, PortraitView.Face);

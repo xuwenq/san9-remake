@@ -166,6 +166,24 @@ public sealed record PortraitDefinition(int Id, ImageAsset Image, PortraitAnchor
             FaceAnchor = new((fx + dx) / Image.Width, (fy + dy) / Image.Height) };
     }
 
+    /// <summary>
+    /// Moves/resizes the face crop and keeps the (hidden fallback) bust crop in step by the same pixel delta.
+    /// </summary>
+    public PortraitDefinition MoveFace(PortraitAnchor target, double faceScale)
+    {
+        if (!double.IsFinite(faceScale) || faceScale <= 0) throw new InvalidDataException("Invalid portrait view scale.");
+        int w = Image.Width, h = Image.Height;
+        var face = target.Clamp(PortraitView.Face, w, h, faceScale).SnapToPixels(PortraitView.Face, w, h, faceScale);
+        double dx = Math.Round(face.X * w) - Math.Round(FaceAnchor.X * w);
+        double dy = Math.Round(face.Y * h) - Math.Round(FaceAnchor.Y * h);
+        var bust = BustAnchor.SnapToPixels(PortraitView.Bust, w, h, BustScale);
+        var (bw, bh) = PortraitGeometry.Size(PortraitView.Bust, w, h, BustScale);
+        double maxBx = Math.Floor((1 - bw) * w + 1e-9), maxBy = Math.Floor((1 - bh) * h + 1e-9);
+        double bx = Math.Clamp(Math.Round(bust.X * w) + dx, 0, maxBx);
+        double by = Math.Clamp(Math.Round(bust.Y * h) + dy, 0, maxBy);
+        return this with { FaceAnchor = face, FaceScale = faceScale, BustAnchor = new(bx / w, by / h) };
+    }
+
     public ImageAsset GetView(PortraitView view)
     {
         if (view == PortraitView.Full) return Image;

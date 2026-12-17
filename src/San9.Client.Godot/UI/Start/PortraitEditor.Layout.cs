@@ -50,30 +50,28 @@ public partial class PortraitEditor
         _redo = Button(identityRow, "重做", () => { FinishName(); _workspace?.Redo(); RefreshSelection(); });
         _more = new MenuButton { Text = "更多", CustomMinimumSize = new(0, 34) }; identityRow.AddChild(_more);
         var menu = _more.GetPopup();
-        menu.AddItem("恢复打开时", 0); menu.AddItem("恢复基础取景", 1); menu.AddItem("由面部推算半身", 2);
+        menu.AddItem("恢复打开时", 0); menu.AddItem("恢复基础取景", 1);
         menu.AddSeparator(); menu.AddItem("替换大图立绘", 4); menu.AddItem("替换无背景立绘", 7); menu.AddItem("清除无背景立绘覆盖", 8);
         menu.AddItem("恢复原版", 5); menu.AddItem("删除头像", 6);
         menu.AddSeparator(); menu.AddItem("操作说明", 3);
         menu.IdPressed += id =>
         {
             if (id == 0) Restore(false); else if (id == 1) Restore(true);
-            else if (id == 2) EstimateBust(); else if (id == 3) ShowHelp();
+            else if (id == 3) ShowHelp();
             else if (id == 4) ReplaceImage(); else if (id == 5) RestoreOriginal();
             else if (id == 6) DeletePortrait(); else if (id == 7) ReplaceCutoutImage(); else if (id == 8) RemoveCutout();
         };
         var toolbar = new HBoxContainer(); toolbar.AddThemeConstantOverride("separation", 8); body.AddChild(toolbar);
         _automatic = Button(toolbar, "自动面部取景", () => _ = DetectFace()); _automatic.Disabled = true;
-        _automatic.TooltipText = "自动定位面部并估算头像缩放，同时推算半身";
+        _automatic.TooltipText = "自动定位面部并估算头像缩放";
         _faceView = Button(toolbar, "面部", () => SelectView(PortraitView.Face));
-        _bustView = Button(toolbar, "半身", () => SelectView(PortraitView.Bust));
         _duelView = Button(toolbar, "单挑", () => SelectView(PortraitView.Duel));
         _cutoutView = Button(toolbar, "无背景", () => SelectCutoutView());
-        foreach (var button in new[] { _faceView, _bustView, _duelView, _cutoutView })
+        foreach (var button in new[] { _faceView, _duelView, _cutoutView })
         {
             button.ToggleMode = true; CompanionPanelStyle.Toggle(button);
         }
-        _faceView.TooltipText = "调整蓝色面部/头像框；两项同时选中可一起移动；拖右下角可改大小";
-        _bustView.TooltipText = "调整金色半身框；两项同时选中可一起移动；拖右下角可改大小";
+        _faceView.TooltipText = "调整蓝色面部/头像框；拖右下角可改大小";
         _duelView.TooltipText = "调整绿色单挑框（默认整宽顶部 4:5）";
         _cutoutView.TooltipText = "调整无背景立绘的裁剪 x/y/缩放";
         SyncView(PortraitView.Face);
@@ -88,7 +86,7 @@ public partial class PortraitEditor
         _canvas.AnchorChanged = AnchorChanged;
         _canvas.CutoutFramingChanged = CutoutFramingChanged;
         _canvas.ManualEditStarted = CancelAnalysis;
-        _canvas.ViewChanged = view => { if (!_canvas.MoveBoth) SyncView(view); ShowCurrent(); };
+        _canvas.ViewChanged = view => { SyncView(view); ShowCurrent(); };
         _canvas.FaceSelected = index =>
         {
             if (_candidateKey == _current && index >= 0 && index < _canvas.Candidates.Length)
