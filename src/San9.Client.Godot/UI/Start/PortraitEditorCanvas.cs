@@ -58,7 +58,7 @@ public partial class PortraitEditorCanvas : Control
     private Vector2 ImageSize => Portrait is null ? new(240, 240) : new(Portrait.Image.Width, Portrait.Image.Height);
     private Vector2 CutoutSize => Cutout is null ? new(240, 240) : new(Cutout.Image.Width, Cutout.Image.Height);
     private Vector2 ActiveSize => EditingCutout && Cutout is not null ? CutoutSize : ImageSize;
-    private float ImageScale => Math.Max(1f, Math.Min((Size.X - 32) / ActiveSize.X, (Size.Y - 32) / ActiveSize.Y)) * _zoom;
+    private float ImageScale => Math.Max(.01f, Math.Min((Size.X - 32) / ActiveSize.X, (Size.Y - 32) / ActiveSize.Y)) * _zoom;
     private Rect2 ImageRect => new((Size - ActiveSize * ImageScale) / 2 + _pan, ActiveSize * ImageScale);
 
     public override void _Ready()
