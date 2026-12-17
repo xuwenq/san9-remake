@@ -127,6 +127,22 @@ public partial class Main : Node
                     Closed = () => GetTree().Quit() });
                 return;
             }
+            if (options.PortraitEditor)
+            {
+                GetWindow().Title = "San9R · 头像编辑器（内容包）";
+                string root = Path.GetFullPath(options.ContentRoot);
+                var player = DataPaths.ForContent(root);
+                var catalog = await ContentCatalogFiles.LoadAsync(root, token, player);
+                string textureRoot = PackageFiles.Resolve(root, catalog.Textures);
+                var textures = await Task.Run(() => TexturePackageFiles.LoadAsync(textureRoot, token), token);
+                var service = new TextureService(); service.Initialize(textures, textureRoot); ui.AddChild(service);
+                ui.AddChild(new PortraitEditor
+                {
+                    Name = "PortraitEditor", ContentMode = true, Player = player, PackRoot = DataPaths.PortraitPack,
+                    Service = service, Closed = () => GetTree().Quit()
+                });
+                return;
+            }
             await StartInitialContent();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

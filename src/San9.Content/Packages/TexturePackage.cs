@@ -25,6 +25,12 @@ public sealed record TexturePackage(int SchemaVersion, int ConversionVersion, st
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyDictionary<string, string> ImageSources { get; init; } = new Dictionary<string, string>();
+    /// <summary>Runtime-only: transparent dialogue cutouts added or overridden by a user portrait pack.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, PortraitCutoutDefinition> PortraitCutouts { get; init; } = new Dictionary<string, PortraitCutoutDefinition>();
+    /// <summary>Runtime-only: dialogue framing entries added or overridden by a user portrait pack.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyDictionary<string, DialoguePortraitFraming> PortraitFramings { get; init; } = new Dictionary<string, DialoguePortraitFraming>();
     [System.Text.Json.Serialization.JsonIgnore]
     public TreasureIllustrationCatalog TreasureIllustrations { get; init; } = TreasureIllustrationCatalog.Empty;
     public const int CurrentSchemaVersion = 10;
@@ -46,6 +52,16 @@ public sealed record TexturePackage(int SchemaVersion, int ConversionVersion, st
             throw new InvalidDataException("Invalid texture source fingerprint.");
         if (Portraits.Select(p => p.Id).Distinct().Count() != Portraits.Length) throw new InvalidDataException("Duplicate portrait ID.");
         foreach (var portrait in Portraits) portrait.Validate();
+        foreach (var (key, cutout) in PortraitCutouts)
+        {
+            if (string.IsNullOrWhiteSpace(key)) throw new InvalidDataException("Missing portrait cutout key.");
+            cutout.Validate();
+        }
+        foreach (var (key, framing) in PortraitFramings)
+        {
+            if (string.IsNullOrWhiteSpace(key)) throw new InvalidDataException("Missing portrait framing key.");
+            framing.ValidateValues();
+        }
         Map.Units.Validate(Map.Clips.ToDictionary(c => c.Id), Map.Assets.Select(a => a.Id).ToHashSet());
         MapPackageFiles.ValidateBuildingSmoke(Map.Compositions, Map.Clips.ToDictionary(c => c.Id));
         Skin.Validate(); Library.Validate(); ImageAssetFiles.ValidateCatalog(Assets);
@@ -95,9 +111,18 @@ public static class TexturePackageFiles
         if (portraitPackRoot is not null)
         {
             var pack = await PortraitPackFiles.LoadAsync(portraitPackRoot, token);
-            var resolved = pack.Resolve(package.Portraits, portraitPackRoot);
-            package = package with { Portraits = resolved.Portraits, ImageSources = resolved.ImageSources };
-            package.Validate();
+            if (pack.Portraits.Length > 0 || pack.Overrides.Length > 0)
+            {
+                var framings = PortraitFramingFiles.Load(root);
+                var basisCutouts = PortraitDialogue.ContentCutouts(package.Portraits, package.Skin.Assets, package.Skin.Roles, framings);
+                var resolved = pack.Resolve(package.Portraits, portraitPackRoot, basisCutouts);
+                package = package with
+                {
+                    Portraits = resolved.Portraits, ImageSources = resolved.ImageSources,
+                    PortraitCutouts = resolved.Cutouts, PortraitFramings = resolved.Framings
+                };
+                package.Validate();
+            }
         }
         if (treasureIllustrationRoot is not null)
         {

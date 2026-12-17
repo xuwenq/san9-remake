@@ -56,12 +56,19 @@ public partial class TraineeSpeechView : FixedPage
     /// </summary>
     internal static string? BustRole(TextureService service, int officerId, string? portraitKey = null)
     {
-        int? portraitId = PortraitIdOf(portraitKey);
-        if (portraitId is null && officerId >= 0 &&
+        string? assetId = null;
+        if (portraitKey is not null)
+        {
+            if (service.Roles.TryGetValue(portraitKey, out var direct)) assetId = direct.Id;
+            else if (KinshipPortraits.Resolve(portraitKey) is { } resolved && service.Roles.TryGetValue(resolved, out var resolvedAsset))
+                assetId = resolvedAsset.Id;
+            else if (PortraitIdOf(portraitKey) is int numeric) assetId = $"portrait/{numeric}";
+        }
+        if (assetId is null && officerId >= 0 &&
             service.Roles.TryGetValue($"information-person-{officerId}", out var asset))
-            portraitId = PortraitIdOf(asset.Id);
-        if (portraitId is not int id) return null;
-        string role = $"narration-02-person-{id}";
+            assetId = asset.Id;
+        if (assetId is null) return null;
+        string role = San9.Content.Images.PortraitDialogue.RoleOf(assetId);
         return service.Roles.ContainsKey(role) ? role : null;
     }
 

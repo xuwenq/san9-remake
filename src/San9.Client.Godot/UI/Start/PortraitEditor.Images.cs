@@ -42,27 +42,56 @@ public partial class PortraitEditor
         FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
         if (_workspace is null || _current is null || _importCancellation is not null) return;
         string key = _current;
-        var dialog = new FileDialog { Title = "替换头像图片", FileMode = FileDialog.FileModeEnum.OpenFile,
+        var dialog = new FileDialog { Title = "替换大图立绘", FileMode = FileDialog.FileModeEnum.OpenFile,
             Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png,*.jpg,*.jpeg,*.webp; 图片"], UseNativeDialog = true };
         dialog.FileSelected += path => { dialog.QueueFree(); ImportOptions([path], key); };
         dialog.Canceled += () => dialog.QueueFree(); AddChild(dialog); dialog.PopupCentered(new(800, 560));
     }
-    private async Task ReplaceImage(string path, int size, string key)
+    private void ReplaceCutoutImage()
+    {
+        FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
+        if (_workspace is null || _current is null || _importCancellation is not null) return;
+        string key = _current;
+        var dialog = new FileDialog { Title = "替换无背景立绘（RGBA 透明图）", FileMode = FileDialog.FileModeEnum.OpenFile,
+            Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png,*.webp; 透明图片"], UseNativeDialog = true };
+        dialog.FileSelected += path => { dialog.QueueFree(); _ = ReplaceCutout(path, 0, key); };
+        dialog.Canceled += () => dialog.QueueFree(); AddChild(dialog); dialog.PopupCentered(new(800, 560));
+    }
+    private void RemoveCutout()
+    {
+        FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
+        if (_workspace is null || _current is null || !_workspace.HasCutoutOverride(_current)) return;
+        try { _workspace.RemoveCutout(_current); }
+        catch (InvalidDataException error) { ShowError(error.Message); return; }
+        RefreshSelection();
+    }
+    private async Task ReplaceImage(string path, int width, string key)
     {
         if (_workspace is null || _lifetime.IsCancellationRequested) return;
         try
         {
-            _workspace.Replace(key, ReadImportImage(path, size));
+            _workspace.Replace(key, ReadImportImage(path, width, alpha: false));
             _current = key; RefreshSelection(); await DetectFace();
         }
         catch (Exception error) { if (!_lifetime.IsCancellationRequested) ShowError("替换失败：" + error.Message); }
+    }
+    private async Task ReplaceCutout(string path, int width, string key)
+    {
+        if (_workspace is null || _lifetime.IsCancellationRequested) return;
+        try
+        {
+            _workspace.ReplaceCutout(key, ReadImportImage(path, width, alpha: true));
+            _current = key; RefreshSelection();
+        }
+        catch (Exception error) { if (!_lifetime.IsCancellationRequested) ShowError("替换无背景立绘失败：" + error.Message); }
+        await Task.CompletedTask;
     }
     private void Import()
     {
         FinishName();
         if (_workspace is null || _importCancellation is not null) return;
         CancelAnalysis(); _canvas.CancelGesture();
-        var dialog = new FileDialog { Title = "新增方形头像", FileMode = FileDialog.FileModeEnum.OpenFiles,
+        var dialog = new FileDialog { Title = "新增大图立绘（同级「无背景」目录同名文件自动配对）", FileMode = FileDialog.FileModeEnum.OpenFiles,
             Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png,*.jpg,*.jpeg,*.webp; 图片"], UseNativeDialog = true };
         AddChild(dialog);
         dialog.FilesSelected += paths =>
@@ -76,17 +105,27 @@ public partial class PortraitEditor
     private void ImportOptions(string[] paths, string? replacementKey = null)
     {
         if (paths.Length == 0) return;
-        var dialog = new ConfirmationDialog { Title = replacementKey is null ? "导入头像" : "替换头像",
+        var pairs = paths.Select(path => (Path: path, Cutout: FindCutout(path))).ToArray();
+        int paired = pairs.Count(pair => pair.Cutout is not null);
+        var dialog = new ConfirmationDialog { Title = replacementKey is null ? "导入立绘" : "替换大图立绘",
             OkButtonText = replacementKey is null ? "导入并自动取景" : "替换并自动取景", CancelButtonText = "取消" };
         var fields = new VBoxContainer(); fields.AddThemeConstantOverride("separation", 12); dialog.AddChild(fields);
-        fields.AddChild(new Label { Text = $"已选择 {paths.Length} 张图片", TooltipText = string.Join("\n", paths.Select(Path.GetFileName)) });
+        fields.AddChild(new Label
+        {
+            Text = paired > 0 ? $"已选择 {paths.Length} 张大图，按「无背景」目录配对到 {paired} 张无背景立绘"
+                : $"已选择 {paths.Length} 张图片（未找到「无背景」目录中的同名立绘）",
+            TooltipText = string.Join("\n", pairs.Select(pair => pair.Path + (pair.Cutout is null ? "" : "\n  → " + pair.Cutout)))
+        });
         var original = new CheckBox { Text = "保留原图尺寸", ButtonPressed = true, SizeFlagsHorizontal = SizeFlags.ShrinkBegin }; fields.AddChild(original);
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8); fields.AddChild(row);
-        row.AddChild(new Label { Text = "保存边长" });
+        row.AddChild(new Label { Text = "保存宽度" });
         var size = new SpinBox { MinValue = 16, MaxValue = 16384, Step = 1, Rounded = true,
             Value = 512, Editable = false, CustomMinimumSize = new(140, 34), Suffix = "px" };
         row.AddChild(size);
         original.Toggled += keep => size.Editable = !keep;
+        var pairToggle = new CheckBox { Text = "自动配对「无背景」目录中的同名立绘", ButtonPressed = true,
+            Visible = replacementKey is null, SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        fields.AddChild(pairToggle);
         var overwrite = new CheckBox { Text = "同名覆盖", Visible = replacementKey is null, SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
             TooltipText = "按文件名匹配左侧图片名，包括固有头像编号（忽略扩展名和大小写）；保留原头像身份与使用者。多个同名目标会跳过。" };
         fields.AddChild(overwrite);
@@ -95,21 +134,42 @@ public partial class PortraitEditor
             size.Apply();
             int target = original.ButtonPressed ? 0 : (int)size.Value;
             dialog.QueueFree();
-            if (replacementKey is null) await ImportImages(paths, target, overwrite.ButtonPressed);
+            if (replacementKey is null) await ImportImages(pairs, target, overwrite.ButtonPressed, pairToggle.ButtonPressed);
             else await ReplaceImage(paths[0], target, replacementKey);
         };
         dialog.Canceled += () => dialog.QueueFree();
-        AddChild(dialog); dialog.PopupCentered(new(440, 240));
+        AddChild(dialog); dialog.PopupCentered(new(480, 300));
     }
-    private static PngImage ReadImportImage(string path, int size)
+    /// <summary>Finds the paired transparent cutout under a sibling or parent 「无背景」 directory.</summary>
+    private static string? FindCutout(string path)
+    {
+        string directory = Path.GetDirectoryName(path)!;
+        string name = Path.GetFileNameWithoutExtension(path);
+        string parent = Path.GetDirectoryName(directory) ?? directory;
+        foreach (string folder in new[] { Path.Combine(directory, "无背景"), Path.Combine(parent, "无背景") })
+        {
+            if (!Directory.Exists(folder)) continue;
+            foreach (string extension in new[] { ".png", ".webp", ".jpg", ".jpeg" })
+            {
+                string candidate = Path.Combine(folder, name + extension);
+                if (File.Exists(candidate)) return candidate;
+            }
+        }
+        return null;
+    }
+    private static PngImage ReadImportImage(string path, int width, bool alpha)
     {
         using var image = new Image();
         if (image.Load(path) != Error.Ok) throw new InvalidDataException("无法读取图片。");
-        if (image.GetWidth() != image.GetHeight() || image.GetWidth() < 16)
-            throw new InvalidDataException("请选择至少16×16的方形母图；不自动裁切或拉伸图片。");
-        image.Convert(Image.Format.Rgb8);
-        if (size != 0 && size != image.GetWidth()) image.Resize(size, size, Image.Interpolation.Lanczos);
-        return new(image.GetWidth(), image.GetHeight(), 3, image.GetData());
+        if (image.GetWidth() < 16 || image.GetHeight() < 16)
+            throw new InvalidDataException("请选择至少16×16的图片；不自动裁切或拉伸图片。");
+        if (width != 0 && width != image.GetWidth())
+        {
+            int height = Math.Max(1, (int)Math.Round((double)image.GetHeight() * width / image.GetWidth()));
+            image.Resize(width, height, Image.Interpolation.Lanczos);
+        }
+        image.Convert(alpha ? Image.Format.Rgba8 : Image.Format.Rgb8);
+        return new(image.GetWidth(), image.GetHeight(), alpha ? 4 : 3, image.GetData());
     }
     private (PortraitDefinition Portrait, string Path, byte[]? Pending) ImageSource(string key)
     {
@@ -119,12 +179,21 @@ public partial class PortraitEditor
             ? source : PackageFiles.Resolve(_textureRoot, portrait.Image.Path);
         return (portrait, path, _workspace.PendingImage(key));
     }
-    private async Task ImportImages(string[] paths, int size, bool overwriteSameName)
+    private (PortraitCutoutDefinition Cutout, string Path, byte[]? Pending)? CutoutSource(string key)
+    {
+        if (_workspace is null) return null;
+        var cutout = _workspace.Cutout(key);
+        if (cutout is null) return null;
+        string path = _workspace.Catalog.ImageSources.TryGetValue(cutout.Image.Path, out var source)
+            ? source : PackageFiles.Resolve(_textureRoot, cutout.Image.Path);
+        return (cutout, path, _workspace.PendingCutout(key));
+    }
+    private async Task ImportImages((string Path, string? Cutout)[] pairs, int width, bool overwriteSameName, bool pairCutout)
     {
         if (_workspace is null || _importCancellation is not null || _lifetime.IsCancellationRequested) return;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _importCancellation = cancellation;
-        var progress = new ConfirmationDialog { Title = "导入头像", CancelButtonText = "停止",
+        var progress = new ConfirmationDialog { Title = "导入立绘", CancelButtonText = "停止",
             DialogText = "正在导入…" };
         progress.GetOkButton().Hide();
         progress.Canceled += cancellation.Cancel;
@@ -136,29 +205,36 @@ public partial class PortraitEditor
         {
             CancelAnalysis();
             var batch = new PortraitImportBatch(_workspace, overwriteSameName);
-            for (int i = 0; i < paths.Length; i++)
+            for (int i = 0; i < pairs.Length; i++)
             {
                 cancellation.Token.ThrowIfCancellationRequested();
-                string path = paths[i], name = Path.GetFileNameWithoutExtension(path);
-                progress.DialogText = $"正在导入 {i + 1}/{paths.Length}：{Path.GetFileName(path)}";
+                string path = pairs[i].Path, name = Path.GetFileNameWithoutExtension(path);
+                progress.DialogText = $"正在导入 {i + 1}/{pairs.Length}：{Path.GetFileName(path)}";
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 cancellation.Token.ThrowIfCancellationRequested();
                 string key;
                 try
                 {
-                    key = batch.Import(name, ReadImportImage(path, size));
+                    PngImage? cutout = null;
+                    if (pairCutout && pairs[i].Cutout is { } cutoutPath)
+                    {
+                        try { cutout = ReadImportImage(cutoutPath, width, alpha: true); }
+                        catch (Exception error) { issues.Add($"{name}：无背景立绘读取失败（{error.Message}），仅导入大图。"); }
+                    }
+                    key = batch.Import(name, ReadImportImage(path, width, alpha: false), cutout);
                     lastImported = key; imported++;
                 }
                 catch (Exception error) { issues.Add($"{Path.GetFileName(path)}：导入失败，{error.Message}"); continue; }
                 try
                 {
                     var (portrait, sourcePath, pending) = ImageSource(key);
-                    var faces = await _detector.DetectAsync(() => ReadAnalysisImage(portrait, sourcePath, pending), cancellation.Token);
+                    var faces = await _detector.DetectAsync(() => ReadAnalysisImage(portrait.Image, sourcePath, pending), cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (faces.Length == 1)
                     {
-                        var suggestion = AutomaticPortraitFraming.Suggest(faces[0]);
-                        _workspace.ApplyAutomaticFace(key, suggestion.FaceAnchor);
+                        double heightUnits = 240.0 * portrait.Image.Height / portrait.Image.Width;
+                        var suggestion = AutomaticPortraitFraming.Suggest(faces[0], heightUnits, estimateScale: true);
+                        _workspace.ApplyAutomaticFace(key, suggestion.FaceAnchor, suggestion.FaceScale);
                         if (suggestion.IsLimited) issues.Add($"{name}：取景已到边界，需手动微调。");
                     }
                     else issues.Add(faces.Length == 0 ? $"{name}：未识别人脸，已保留默认取景。"
@@ -180,7 +256,7 @@ public partial class PortraitEditor
             _current = lastImported; _search.Text = ""; _modified.ButtonPressed = false;
             RefreshSelection();
         }
-        ShowImportResult(imported, paths.Length, cancellation.IsCancellationRequested, issues);
+        ShowImportResult(imported, pairs.Length, cancellation.IsCancellationRequested, issues);
     }
     private void ShowImportResult(int imported, int total, bool stopped, List<string> issues)
     {

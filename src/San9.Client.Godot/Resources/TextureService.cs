@@ -13,6 +13,7 @@ public partial class TextureService : Node
     public IReadOnlyDictionary<string, ImageAsset> ImageAssets { get; private set; } = null!;
     public IReadOnlyDictionary<string, PortraitDefinition> Portraits => _portraits;
     internal DialogPortraitFraming DialogueFraming { get; private set; } = DialogPortraitFraming.Default;
+    private DialogPortraitFraming _baseFraming = DialogPortraitFraming.Default;
     private TextureCache<ImageTexture> _cache = null!;
     private readonly Dictionary<ImageAsset, AlphaMask> _masks = [];
     private readonly Dictionary<ImageFile, ImageAsset[]> _maskSources = [];
@@ -37,18 +38,23 @@ public partial class TextureService : Node
     public ImageTexture MinimapTerrain { get; private set; } = null!;
     public void Initialize(ClientContentPackage package, string root)
     {
-        DialogueFraming = DialogPortraitFraming.Load(root);
+        _baseFraming = DialogPortraitFraming.Load(root);
+        DialogueFraming = _baseFraming.With(package.PortraitFramings);
         _imageSources = package.ImageSources;
         Initialize(package, (file, token) => ClientImageFiles.LoadFile(root, file, token, _imageSources));
+        ApplyCutouts(package.PortraitCutouts);
         var map = package.Map;
         OverviewMap = new(map.Width, map.Height, map.Squares, package.Scenario.RegionCityIds);
         MinimapTerrain = CreateTexture(MinimapRenderer.Compile(map.Width, map.Height, map.Squares, map.MinimapColors));
     }
     public void Initialize(TexturePackage package, string root)
     {
+        _baseFraming = DialogPortraitFraming.Load(root);
+        DialogueFraming = _baseFraming.With(package.PortraitFramings);
         _imageSources = package.ImageSources;
         Initialize(package.Portraits, package.Map.Assets, package.Library, package.Map.Clips, package.Skin, package.Map.Units,
             (file, token) => ClientImageFiles.LoadFile(root, file, token, _imageSources));
+        ApplyCutouts(package.PortraitCutouts);
         UpdateTreasureIllustrations(package.TreasureIllustrations);
     }
 
@@ -57,8 +63,27 @@ public partial class TextureService : Node
         _portraits = catalog.Portraits.ToDictionary(p => p.Image.Id);
         _imageSources = _imageSources.Where(p => !p.Key.StartsWith("portrait-packs/", StringComparison.Ordinal))
             .Concat(catalog.ImageSources).ToDictionary();
-        var roles = Roles.Where(p => !p.Key.StartsWith("user/", StringComparison.Ordinal)).ToDictionary();
+        var roles = Roles.Where(p => !p.Key.StartsWith("user/", StringComparison.Ordinal) &&
+            !(PortraitDialogue.KeyOfRole(p.Key)?.StartsWith("user/", StringComparison.Ordinal) ?? false)).ToDictionary();
         foreach (var portrait in catalog.Portraits) roles[portrait.Image.Id] = portrait.Image;
+        foreach (var (portraitId, cutout) in catalog.Cutouts)
+        {
+            roles[PortraitDialogue.RoleOf(portraitId)] = cutout.Image;
+            roles[cutout.Image.Id] = cutout.Image;
+        }
+        Roles = roles;
+        DialogueFraming = _baseFraming.With(catalog.Framings);
+    }
+
+    private void ApplyCutouts(IReadOnlyDictionary<string, PortraitCutoutDefinition> cutouts)
+    {
+        if (cutouts.Count == 0) return;
+        var roles = new Dictionary<string, ImageAsset>(Roles);
+        foreach (var (portraitId, cutout) in cutouts)
+        {
+            roles[PortraitDialogue.RoleOf(portraitId)] = cutout.Image;
+            roles[cutout.Image.Id] = cutout.Image;
+        }
         Roles = roles;
     }
 

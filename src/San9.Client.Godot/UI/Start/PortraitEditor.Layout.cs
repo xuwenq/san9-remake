@@ -17,7 +17,7 @@ public partial class PortraitEditor
         panel.AddThemeStyleboxOverride("panel", ContentEditorStyle.Surface("1b222c", "394758", 12));
         var column = new VBoxContainer(); column.AddThemeConstantOverride("separation", 10); panel.AddChild(column);
         var header = new HBoxContainer(); column.AddChild(header);
-        header.AddChild(new Label { Text = "头像编辑器", SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        header.AddChild(new Label { Text = ContentMode ? "头像编辑器（内容包）" : "头像编辑器", SizeFlagsHorizontal = SizeFlags.ExpandFill });
         _import = Button(header, "导入图片", Import);
         _save = Button(header, "保存", () => _ = Save()); _save.TooltipText = "Ctrl+S";
         CompanionPanelStyle.Primary(_save);
@@ -51,24 +51,31 @@ public partial class PortraitEditor
         _more = new MenuButton { Text = "更多", CustomMinimumSize = new(0, 34) }; identityRow.AddChild(_more);
         var menu = _more.GetPopup();
         menu.AddItem("恢复打开时", 0); menu.AddItem("恢复基础取景", 1); menu.AddItem("由面部推算半身", 2);
-        menu.AddSeparator(); menu.AddItem("替换图片", 4); menu.AddItem("恢复原版", 5); menu.AddItem("删除头像", 6);
+        menu.AddSeparator(); menu.AddItem("替换大图立绘", 4); menu.AddItem("替换无背景立绘", 7); menu.AddItem("清除无背景立绘覆盖", 8);
+        menu.AddItem("恢复原版", 5); menu.AddItem("删除头像", 6);
         menu.AddSeparator(); menu.AddItem("操作说明", 3);
         menu.IdPressed += id =>
         {
             if (id == 0) Restore(false); else if (id == 1) Restore(true);
             else if (id == 2) EstimateBust(); else if (id == 3) ShowHelp();
-            else if (id == 4) ReplaceImage(); else if (id == 5) RestoreOriginal(); else if (id == 6) DeletePortrait();
+            else if (id == 4) ReplaceImage(); else if (id == 5) RestoreOriginal();
+            else if (id == 6) DeletePortrait(); else if (id == 7) ReplaceCutoutImage(); else if (id == 8) RemoveCutout();
         };
         var toolbar = new HBoxContainer(); toolbar.AddThemeConstantOverride("separation", 8); body.AddChild(toolbar);
         _automatic = Button(toolbar, "自动面部取景", () => _ = DetectFace()); _automatic.Disabled = true;
-        _automatic.TooltipText = "自动定位面部，并按公式推算半身";
+        _automatic.TooltipText = "自动定位面部并估算头像缩放，同时推算半身";
         _faceView = Button(toolbar, "面部", () => SelectView(PortraitView.Face));
         _bustView = Button(toolbar, "半身", () => SelectView(PortraitView.Bust));
-        foreach (var button in new[] { _faceView, _bustView })
+        _duelView = Button(toolbar, "单挑", () => SelectView(PortraitView.Duel));
+        _cutoutView = Button(toolbar, "无背景", () => SelectCutoutView());
+        foreach (var button in new[] { _faceView, _bustView, _duelView, _cutoutView })
         {
             button.ToggleMode = true; CompanionPanelStyle.Toggle(button);
         }
-        _faceView.TooltipText = "调整蓝色面部框；两项同时选中可一起移动"; _bustView.TooltipText = "调整金色半身框；两项同时选中可一起移动";
+        _faceView.TooltipText = "调整蓝色面部/头像框；两项同时选中可一起移动；拖右下角可改大小";
+        _bustView.TooltipText = "调整金色半身框；两项同时选中可一起移动；拖右下角可改大小";
+        _duelView.TooltipText = "调整绿色单挑框（默认整宽顶部 4:5）";
+        _cutoutView.TooltipText = "调整无背景立绘的裁剪 x/y/缩放";
         SyncView(PortraitView.Face);
         _framingHint = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, MaxLinesVisible = 1,
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, MouseFilter = MouseFilterEnum.Pass };
@@ -79,6 +86,7 @@ public partial class PortraitEditor
         _canvas = new PortraitEditorCanvas { CustomMinimumSize = new(300, 260), SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ExpandFill, Name = "PortraitCropCanvas" }; editing.AddChild(_canvas);
         _canvas.AnchorChanged = AnchorChanged;
+        _canvas.CutoutFramingChanged = CutoutFramingChanged;
         _canvas.ManualEditStarted = CancelAnalysis;
         _canvas.ViewChanged = view => { if (!_canvas.MoveBoth) SyncView(view); ShowCurrent(); };
         _canvas.FaceSelected = index =>
@@ -88,14 +96,16 @@ public partial class PortraitEditor
         };
         var previewScroll = new ScrollContainer { CustomMinimumSize = new(176, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         editing.AddChild(previewScroll);
-        _previews = new PortraitEditorPreviews { CustomMinimumSize = new(160, 380), MouseFilter = MouseFilterEnum.Ignore }; previewScroll.AddChild(_previews);
+        _previews = new PortraitEditorPreviews { CustomMinimumSize = new(160, 760), MouseFilter = MouseFilterEnum.Ignore }; previewScroll.AddChild(_previews);
         var coordinates = new HBoxContainer(); coordinates.AddThemeConstantOverride("separation", 8); body.AddChild(coordinates);
         coordinates.AddChild(new Label { Text = "X" }); _x = Coordinate(coordinates);
         coordinates.AddChild(new Label { Text = "Y" }); _y = Coordinate(coordinates);
+        coordinates.AddChild(new Label { Text = "宽" }); _width = Coordinate(coordinates);
         coordinates.AddChild(new Label { Text = "px", MouseFilter = MouseFilterEnum.Ignore });
-        _x.ValueChanged += _ => CoordinateChanged(); _y.ValueChanged += _ => CoordinateChanged();
+        _x.ValueChanged += _ => CoordinateChanged(); _y.ValueChanged += _ => CoordinateChanged(); _width.ValueChanged += _ => CoordinateChanged();
         _x.GetLineEdit().TextChanged += _ => { if (!_refreshing) { _xDirty = true; CancelAnalysis(); } };
         _y.GetLineEdit().TextChanged += _ => { if (!_refreshing) { _yDirty = true; CancelAnalysis(); } };
+        _width.GetLineEdit().TextChanged += _ => { if (!_refreshing) { _widthDirty = true; CancelAnalysis(); } };
         _references = new Label { Visible = false, SizeFlagsHorizontal = SizeFlags.ExpandFill,
             HorizontalAlignment = HorizontalAlignment.Right, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         _references.AddThemeColorOverride("font_color", ContentEditorStyle.Muted); coordinates.AddChild(_references);

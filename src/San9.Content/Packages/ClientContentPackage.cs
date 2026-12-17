@@ -14,6 +14,10 @@ public sealed record ClientContentPackage(int SchemaVersion, MapPackage Map, Sce
     [System.Text.Json.Serialization.JsonIgnore] public San9.Content.Images.PortraitDefinition[] Portraits { get; init; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyDictionary<string, string> ImageSources { get; init; } = new Dictionary<string, string>();
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyDictionary<string, San9.Content.Images.PortraitCutoutDefinition> PortraitCutouts { get; init; }
+        = new Dictionary<string, San9.Content.Images.PortraitCutoutDefinition>();
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyDictionary<string, San9.Content.Images.DialoguePortraitFraming> PortraitFramings { get; init; }
+        = new Dictionary<string, San9.Content.Images.DialoguePortraitFraming>();
     [System.Text.Json.Serialization.JsonIgnore] public San9.Content.Images.TreasureIllustrationCatalog TreasureIllustrations { get; init; }
         = San9.Content.Images.TreasureIllustrationCatalog.Empty;
 
@@ -152,11 +156,19 @@ public static class ClientContentFiles
         foreach (var role in instance.IllustrationRoles) roles.Add(role.Key, role.Value);
         foreach (var treasure in instance.Scenario.Information.Treasures.Where(t => t.ImageKey is not null))
             roles.Add(treasure.ImageRole!, treasure.ImageKey!);
-        var skin = textures.Skin with { Roles = roles, Assets = textures.Skin.Assets.Concat(textures.Library.Assets)
-            .Concat(textures.Portraits.Select(p => p.Image)).Concat(textures.TreasureIllustrations.Assets).ToArray() };
+        var assets = textures.Skin.Assets.Concat(textures.Library.Assets)
+            .Concat(textures.Portraits.Select(p => p.Image)).Concat(textures.TreasureIllustrations.Assets).ToList();
+        foreach (var (portraitId, cutout) in textures.PortraitCutouts)
+        {
+            string role = San9.Content.Images.PortraitDialogue.RoleOf(portraitId);
+            roles[role] = cutout.Image.Id;
+            if (!assets.Any(a => a.Id == cutout.Image.Id)) assets.Add(cutout.Image);
+        }
+        var skin = textures.Skin with { Roles = roles, Assets = assets.ToArray() };
         var content = new ClientContentPackage(ScenarioContent.CurrentSchemaVersion, instance.Map.Resolve(textures.Map, instance.Scenario), instance.Scenario,
             instance.Text, skin, textures.Library)
         { TextureRoot = textureRoot, Portraits = textures.Portraits, ImageSources = textures.ImageSources,
+            PortraitCutouts = textures.PortraitCutouts, PortraitFramings = textures.PortraitFramings,
             TreasureIllustrations = textures.TreasureIllustrations, Presentation = instance.Presentation };
         content.ValidateLinks();
         MapPackageFiles.Validate(content.Map);

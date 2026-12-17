@@ -50,4 +50,36 @@ public sealed class AutomaticPortraitFramingTests
             Assert.Throws<ArgumentException>(() => AutomaticPortraitFraming.Suggest(face));
         }
     }
+
+    [Fact]
+    public void TallImageHeightUnitsKeepTheWidthBasedComposition()
+    {
+        // The same head observed on a 502x800 image: normalized Y values are divided by heightUnits.
+        double heightUnits = 240d * 800 / 502;
+        var face = new PortraitFaceCandidate(.93, 72d / 240, 60d / heightUnits, 72d / 240, 90d / heightUnits,
+            108d / 240, 90d / heightUnits, 110d / 240, 110d / heightUnits, 109d / 240, 122d / heightUnits);
+        var square = AutomaticPortraitFraming.Suggest(face with
+        {
+            Top = 60d / 240, Height = 90d / 240, EyeY = 90d / 240, NoseY = 110d / 240, MouthY = 122d / 240
+        });
+        var tall = AutomaticPortraitFraming.Suggest(face, heightUnits);
+        Assert.Equal(square.FaceAnchor.X, tall.FaceAnchor.X, 12);
+        Assert.Equal(square.FaceAnchor.Y * 240 / heightUnits, tall.FaceAnchor.Y, 12);
+        tall.FaceAnchor.Validate(PortraitView.Face, 502, 800);
+        PortraitGeometry.BustFromFace(tall.FaceAnchor, 502, 800).SnapToPixels(PortraitView.Bust, 502, 800).Validate(PortraitView.Bust, 502, 800);
+    }
+
+    [Fact]
+    public void EstimateScaleAdaptsFaceCropToDetectedHeadSize()
+    {
+        var face = new PortraitFaceCandidate(.93, 72d / 240, 60d / 240, 72d / 240, 90d / 240,
+            108d / 240, 90d / 240, 110d / 240, 110d / 240, 109d / 240, 122d / 240);
+        var result = AutomaticPortraitFraming.Suggest(face, estimateScale: true);
+        Assert.Equal(1.25, result.FaceScale, 6);
+        result.FaceAnchor.Validate(PortraitView.Face, 240, 240, result.FaceScale);
+        var small = AutomaticPortraitFraming.Suggest(face with { Height = .1 }, estimateScale: true);
+        Assert.Equal(AutomaticPortraitFraming.MinimumFaceScale, small.FaceScale, 6);
+        var huge = AutomaticPortraitFraming.Suggest(face with { Height = .9 }, estimateScale: true);
+        Assert.Equal(AutomaticPortraitFraming.MaximumFaceScale, huge.FaceScale, 6);
+    }
 }

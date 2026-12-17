@@ -158,4 +158,116 @@ public sealed class PortraitViewTests
             Assert.Throws<InvalidDataException>(() => new PortraitDefinition(0, image, new(x, 0), new(.2, .1)).Validate());
         Assert.Throws<InvalidDataException>(() => new PortraitDefinition(0, image, new(0, .3), new(.2, .1)).Validate());
     }
+
+    [Fact]
+    public void TallPortraitUsesAspectAdjustedBoundsForBustFaceAndDuelViews()
+    {
+        var image = new ImageAsset("portrait/0", "images/portraits/0.webp", 502, 800, 3);
+        // Canonical 240-square validation would reject bust Y=0.5 and face Y=0.6; the tall image has room.
+        var portrait = new PortraitDefinition(0, image, new(.2, .5), new(.3, .6))
+        { FaceScale = 1.2, BustScale = 0.9, DuelAnchor = new(.1, .1), DuelScale = 0.8 };
+        portrait.Validate();
+        var bust = portrait.GetView(PortraitView.Bust);
+        var face = portrait.GetView(PortraitView.Face);
+        var duel = portrait.GetView(PortraitView.Duel);
+        var (bw, bh) = PortraitGeometry.Size(PortraitView.Bust, 502, 800, .9);
+        var (fw, fh) = PortraitGeometry.Size(PortraitView.Face, 502, 800, 1.2);
+        var (dw, dh) = PortraitGeometry.Size(PortraitView.Duel, 502, 800, .8);
+        Assert.Equal(((int)Math.Round(.2 * 502), (int)Math.Round(.5 * 800),
+            (int)Math.Round((.2 + bw) * 502) - (int)Math.Round(.2 * 502),
+            (int)Math.Round((.5 + bh) * 800) - (int)Math.Round(.5 * 800)), (bust.X, bust.Y, bust.Width, bust.Height));
+        Assert.Equal(((int)Math.Round(.3 * 502), (int)Math.Round(.6 * 800),
+            (int)Math.Round((.3 + fw) * 502) - (int)Math.Round(.3 * 502),
+            (int)Math.Round((.6 + fh) * 800) - (int)Math.Round(.6 * 800)), (face.X, face.Y, face.Width, face.Height));
+        Assert.Equal(((int)Math.Round(.1 * 502), (int)Math.Round(.1 * 800),
+            (int)Math.Round((.1 + dw) * 502) - (int)Math.Round(.1 * 502),
+            (int)Math.Round((.1 + dh) * 800) - (int)Math.Round(.1 * 800)), (duel.X, duel.Y, duel.Width, duel.Height));
+        Assert.True(portrait.WithAnchor(PortraitView.Bust, new(.53, .5)).GetView(PortraitView.Bust).X + bust.Width > 502);
+        Assert.Throws<InvalidDataException>(() => new PortraitDefinition(0, image, new(.5, 0), new(.3, .1)).Validate());
+        Assert.Throws<InvalidDataException>(() => new PortraitDefinition(0, image, new(0, .6), new(.3, .1)).Validate());
+        Assert.Throws<InvalidDataException>(() => new PortraitDefinition(0, image, new(0, 0), new(.3, .1)) { DuelScale = 1.1 }.Validate());
+    }
+
+    [Fact]
+    public void DuelViewDefaultsToFullWidthTopFourToFiveCrop()
+    {
+        foreach (var (w, h) in new[] { (502, 800), (608, 968), (240, 240) })
+        {
+            var image = new ImageAsset("portrait/0", "portrait.png", w, h, 3);
+            var portrait = new PortraitDefinition(0, image, new(0, 0), new(0, 0));
+            portrait.Validate();
+            var duel = portrait.GetView(PortraitView.Duel);
+            Assert.Equal((0, 0, w, (int)Math.Round(Math.Min(1d, 1.25 * w / h) * h)), (duel.X, duel.Y, duel.Width, duel.Height));
+        }
+    }
+
+    [Fact]
+    public void FaceFromBustOffsetsUseWidthUnitsOnNonSquareImages()
+    {
+        var canonical = PortraitGeometry.FaceFromBust(new(1d / 6, 0));
+        Assert.Equal(canonical, PortraitGeometry.FaceFromBust(new(1d / 6, 0), 240, 240));
+        var tall = PortraitGeometry.FaceFromBust(new(1d / 6, 0), 502, 800);
+        Assert.Equal(1d / 6 + 32d / 240, tall.X, 12);
+        Assert.Equal(30d / 240 * 502 / 800, tall.Y, 12);
+        Assert.Equal(new(1d / 6, 0), PortraitGeometry.BustFromFace(tall, 502, 800));
+        var portrait = new PortraitDefinition(0, new ImageAsset("portrait/0", "p.png", 502, 800, 3), new(1d / 6, 0), tall);
+        portrait.Validate();
+        var bust = portrait.GetView(PortraitView.Bust);
+        var face = portrait.GetView(PortraitView.Face);
+        Assert.Equal(bust.X + (int)Math.Round(32d / 240 * 502), face.X);
+        Assert.Equal(bust.Y + (int)Math.Round(30d / 240 * 502), face.Y);
+    }
+
+    [Fact]
+    public void PortraitPackResolvesScalesDuelAndCutoutFraming()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "san9-portrait-pack-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var image = new ImageFile("images/a.png", 100, 160, 3);
+            var cutout = new ImageFile("images/a-cutout.png", 100, 160, 4);
+            var framing = new DialoguePortraitFraming { X = .1, Y = .05, Scale = .8, ShiftX = .02, DisplayScale = 1.05, FadeLeft = .05, FadeRight = .06 };
+            var entry = new AuthoredPortrait("abc", "新武将", image, new(.1, .2), new(.25, .25))
+            {
+                BustScale = .9, FaceScale = 1.2, DuelAnchor = new(.05, .1), DuelScale = .75,
+                Cutout = cutout, CutoutFraming = framing
+            };
+            var pack = PortraitPack.Empty with { Portraits = [entry] };
+            var catalog = pack.Resolve([], root);
+            var portrait = Assert.Single(catalog.Portraits);
+            Assert.Equal("user/my-portraits/abc", portrait.Image.Id);
+            Assert.Equal(.9, portrait.BustScale);
+            Assert.Equal(1.2, portrait.FaceScale);
+            Assert.Equal(new PortraitAnchor(.05, .1), portrait.DuelAnchor);
+            Assert.Equal(.75, portrait.DuelScale);
+            var resolvedCutout = catalog.Cutouts[portrait.Image.Id];
+            Assert.Equal("user/my-portraits/abc/cutout", resolvedCutout.Image.Id);
+            Assert.Equal(framing, resolvedCutout.Framing);
+            Assert.Equal(framing, catalog.Framings[portrait.Image.Id]);
+            Assert.Equal("narration-02-person-user/my-portraits/abc", PortraitDialogue.RoleOf(portrait.Image.Id));
+            Assert.Equal("42", PortraitDialogue.FramingKey("portrait/42"));
+            Assert.Equal("narration-02-person-42", PortraitDialogue.RoleOf("portrait/42"));
+            Assert.Equal("42", PortraitDialogue.KeyOfRole("narration-02-person-42"));
+            // Framing must stay inside the cutout image.
+            Assert.Throws<InvalidDataException>(() => (pack with { Portraits = [entry with { CutoutFraming = framing with { Y = .9 } }] }).Validate());
+            Assert.Throws<InvalidDataException>(() => (pack with { Portraits = [entry with { Cutout = image with { Channels = 3 } }] }).Validate());
+            Assert.Throws<InvalidDataException>(() => (pack with { Portraits = [entry with { FaceScale = 2 }] }).Validate());
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void ContentNamespaceAuthoredPortraitsUseNumericPortraitKeys()
+    {
+        var image = new ImageFile("images/portraits/9.png", 64, 100, 3);
+        var entry = new AuthoredPortrait("9", "新人", image, new(.1, .1), new(.25, .15));
+        var pack = PortraitPack.Empty with { ContentNamespace = true, Portraits = [entry] };
+        var catalog = pack.Resolve([], Path.GetTempPath());
+        var portrait = Assert.Single(catalog.Portraits);
+        Assert.Equal(9, portrait.Id);
+        Assert.Equal("portrait/9", portrait.Image.Id);
+        Assert.Equal("新人", portrait.DisplayName);
+        Assert.Equal("portrait/9", pack.Key("9"));
+    }
 }

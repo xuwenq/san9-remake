@@ -268,9 +268,7 @@ public partial class ForceSelectionView : ModalView
     private string? TransparentRole(string? portraitRole)
     {
         if (portraitRole is null || !Service.Roles.TryGetValue(portraitRole, out var asset)) return null;
-        int slash = asset.Id.LastIndexOf('/');
-        if (slash < 0 || !int.TryParse(asset.Id[(slash + 1)..], out int id)) return null;
-        string role = $"narration-02-person-{id}";
+        string role = San9.Content.Images.PortraitDialogue.RoleOf(asset.Id);
         return Service.Roles.ContainsKey(role) ? role : null;
     }
     public override void _ExitTree()

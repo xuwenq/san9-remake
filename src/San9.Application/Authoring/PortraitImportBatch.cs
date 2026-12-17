@@ -16,16 +16,17 @@ public sealed class PortraitImportBatch
                 .ToDictionary(g => g.Key, g => g.Select(p => p.Image.Id).ToList(), StringComparer.OrdinalIgnoreCase);
     }
 
-    public string Import(string name, PngImage image)
+    public string Import(string name, PngImage image, PngImage? cutout = null)
     {
         name = name.Trim();
         if (_targets is not null && _targets.TryGetValue(name, out var matches))
         {
             if (matches.Count != 1) throw new InvalidOperationException("存在多个同名头像，请先改名或指定替换目标。");
             _workspace.Replace(matches[0], image);
+            if (cutout is not null) _workspace.ReplaceCutout(matches[0], cutout);
             return matches[0];
         }
-        string key = _workspace.Add(name, image);
+        string key = _workspace.Add(name, image, cutout);
         _targets?.Add(name, [key]);
         return key;
     }

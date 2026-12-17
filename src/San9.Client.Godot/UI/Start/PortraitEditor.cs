@@ -11,10 +11,12 @@ public partial class PortraitEditor : ModalView
     public PlayerContentPaths Player { get; init; } = null!;
     private string ContentRoot => Player.ContentRoot;
     public string PackRoot { get; init; } = "";
+    /// <summary>Edit the content package itself instead of the per-user portrait pack.</summary>
+    public bool ContentMode { get; init; }
     public TextureService Service { get; init; } = null!;
     public Action Closed { get; init; } = null!;
     private PortraitEditorWorkspace? _workspace;
-    private PortraitEditorImage? _image;
+    private PortraitEditorImage? _image, _cutoutImage;
     private string? _current;
     private ILookup<string, string> _savedReferences = Array.Empty<(string Key, string Name)>().ToLookup(p => p.Key, p => p.Name);
     private readonly CancellationTokenSource _lifetime = new();
@@ -26,8 +28,8 @@ public partial class PortraitEditor : ModalView
     private global::Godot.Timer _saveFeedbackTimer = null!;
     private PortraitEditorCanvas _canvas = null!;
     private PortraitEditorPreviews _previews = null!;
-    private SpinBox _x = null!, _y = null!;
-    private Button _faceView = null!, _bustView = null!;
+    private SpinBox _x = null!, _y = null!, _width = null!;
+    private Button _faceView = null!, _bustView = null!, _duelView = null!, _cutoutView = null!;
     private Button _automatic = null!;
     private MenuButton _more = null!;
     private readonly PortraitFaceDetector _detector = new();
@@ -37,7 +39,7 @@ public partial class PortraitEditor : ModalView
     private string _textureRoot = "";
     private string? _candidateKey;
     private Button _save = null!, _import = null!, _undo = null!, _redo = null!;
-    private bool _refreshing, _previousAutoQuit, _xDirty, _yDirty, _nameDirty, _publishing;
+    private bool _refreshing, _previousAutoQuit, _xDirty, _yDirty, _widthDirty, _nameDirty, _publishing;
 
     private async void Load()
     {
@@ -47,7 +49,14 @@ public partial class PortraitEditor : ModalView
             var catalog = await ContentCatalogFiles.LoadAsync(ContentRoot, token, Player);
             _textureRoot = PackageFiles.Resolve(ContentRoot, catalog.Textures);
             var textures = await TexturePackageFiles.LoadAsync(_textureRoot, token);
-            _workspace = await PortraitEditorWorkspace.OpenAsync(PackRoot, textures.Portraits, token);
+            if (ContentMode)
+                _workspace = await PortraitEditorWorkspace.OpenContentAsync(_textureRoot, textures, EncodeWebp, token);
+            else
+            {
+                var cutouts = PortraitDialogue.ContentCutouts(textures.Portraits, textures.Skin.Assets, textures.Skin.Roles,
+                    PortraitFramingFiles.Load(_textureRoot));
+                _workspace = await PortraitEditorWorkspace.OpenAsync(PackRoot, textures.Portraits, token, cutouts);
+            }
             token.ThrowIfCancellationRequested();
             string? usageError = null;
             try { _savedReferences = (await ReadCurrentUsers(token)).ToLookup(p => p.Key, p => p.Name); }
@@ -58,7 +67,11 @@ public partial class PortraitEditor : ModalView
             if (usageError is not null) ShowError("无法核对全部头像使用者：" + usageError);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception error) { if (!_lifetime.IsCancellationRequested) ShowError("读取失败：" + error.Message); }
+        catch (Exception error)
+        {
+            if (!_lifetime.IsCancellationRequested)
+            { GD.PushError($"头像编辑器读取失败：{error}"); ShowError("读取失败：" + error.Message); }
+        }
     }
 
     private void RefreshList()
@@ -90,13 +103,21 @@ public partial class PortraitEditor : ModalView
         FinishName(); CancelAnalysis(); _canvas.CancelGesture(); _current = key;
         _automatic.Disabled = false;
         _image?.Dispose(); _image = null;
+        _cutoutImage?.Dispose(); _cutoutImage = null;
         try
         {
             var (portrait, path, pending) = ImageSource(key);
             _image = new(Service, portrait, pending, path);
         }
         catch (Exception error) { ShowError("预览失败：" + error.Message); }
+        try
+        {
+            if (CutoutSource(key) is { } cutout)
+                _cutoutImage = PortraitEditorImage.Direct(Service, cutout.Cutout.Image, cutout.Pending, cutout.Path);
+        }
+        catch (Exception error) { ShowError("无背景立绘预览失败：" + error.Message); }
         _canvas.Source = _previews.Source = _image;
+        _canvas.CutoutSource = _previews.CutoutSource = _cutoutImage;
         _canvas.ResetView(); ShowCurrent();
     }
     private void RefreshSelection()
@@ -108,8 +129,10 @@ public partial class PortraitEditor : ModalView
         if (_current is { } key) Select(key);
         else
         {
-            _image?.Dispose(); _image = null; _canvas.Source = _previews.Source = null;
-            _canvas.Portrait = _previews.Portrait = null; _identity.Text = "暂无头像";
+            _image?.Dispose(); _image = null; _cutoutImage?.Dispose(); _cutoutImage = null;
+            _canvas.Source = _previews.Source = _canvas.CutoutSource = _previews.CutoutSource = null;
+            _canvas.Portrait = _previews.Portrait = null; _canvas.Cutout = _previews.Cutout = null;
+            _identity.Text = "暂无头像";
             _name.Text = ""; _name.Editable = false; _references.Hide();
             _canvas.QueueRedraw(); _previews.QueueRedraw();
         }
@@ -119,13 +142,20 @@ public partial class PortraitEditor : ModalView
     {
         if (_workspace is null || _current is null) return;
         var portrait = _workspace.Portrait(_current);
+        var cutout = _workspace.Cutout(_current);
         _canvas.Portrait = _previews.Portrait = portrait;
+        _canvas.Cutout = _previews.Cutout = cutout;
+        _cutoutView.Disabled = cutout is null;
+        if (cutout is null && _cutoutView.ButtonPressed) { _cutoutView.SetPressedNoSignal(false); SyncView(PortraitView.Face); }
+        _canvas.EditingCutout = _cutoutView.ButtonPressed && cutout is not null;
         if (!_nameDirty)
         {
             _refreshing = true; _name.Text = _workspace.Name(_current); _refreshing = false;
         }
         _name.Editable = _workspace.IsAuthored(_current);
-        _identity.Text = $"{portrait.Image.Width}×{portrait.Image.Height}";
+        _identity.Text = cutout is null
+            ? $"{portrait.Image.Width}×{portrait.Image.Height} · 无无背景立绘"
+            : $"{portrait.Image.Width}×{portrait.Image.Height} · 无背景 {cutout.Image.Width}×{cutout.Image.Height}";
         var references = PortraitUsers(_current);
         _references.Visible = references.Length > 0;
         _references.Text = references.Length <= 2 ? "使用者：" + string.Join("、", references) : $"使用者：{references.Length}人";
@@ -145,9 +175,13 @@ public partial class PortraitEditor : ModalView
         _undo.Disabled = _workspace?.CanUndo != true; _redo.Disabled = _workspace?.CanRedo != true;
         var menu = _more.GetPopup();
         bool authored = _current is not null && _workspace?.IsAuthored(_current) == true;
+        bool hasCutout = _current is not null && _workspace?.Cutout(_current) is not null;
         menu.SetItemDisabled(menu.GetItemIndex(4), _current is null);
+        menu.SetItemDisabled(menu.GetItemIndex(7), _current is null);
+        menu.SetItemDisabled(menu.GetItemIndex(8), _current is null || _workspace?.HasCutoutOverride(_current) != true);
         menu.SetItemDisabled(menu.GetItemIndex(5), _current is null || authored);
         menu.SetItemDisabled(menu.GetItemIndex(6), _current is null || !authored);
+        _cutoutView.Disabled = _current is null || !hasCutout;
         if (_workspace?.HasChanges == true) { _saveFeedbackTimer.Stop(); _save.Text = "保存"; }
     }
     private void FinishName()
@@ -163,9 +197,9 @@ public partial class PortraitEditor : ModalView
     private void ShowHelp()
     {
         var help = new AcceptDialog { Title = "取景操作", OkButtonText = "知道了",
-            DialogText = "金框：半身；蓝框：面部。单选独立调整，同时选中则一起移动。\n拖动取景框或输入X、Y调整位置。\n方向键微调，Shift加速；Esc或右键取消拖动。\n滚轮缩放画布，中键平移。" };
+            DialogText = "蓝框：面部/头像；金框：半身；绿框：单挑。单选独立调整，面部+半身同时选中可一起移动。\n拖动取景框移动位置，拖右下角小方块改大小（或输入X、Y、宽）。\n无背景页签：调整无背景立绘的裁剪位置与缩放。\n方向键微调，Shift加速；Esc或右键取消拖动。滚轮缩放画布，中键平移。" };
         help.Confirmed += () => help.QueueFree(); help.Canceled += () => help.QueueFree();
-        AddChild(help); help.PopupCentered(new(540, 210));
+        AddChild(help); help.PopupCentered(new(560, 240));
     }
     private Task<bool> Save()
     {
@@ -240,6 +274,15 @@ public partial class PortraitEditor : ModalView
     public override void _ExitTree()
     {
         GetWindow().CloseRequested -= RequestClose; GetTree().AutoAcceptQuit = _previousAutoQuit;
-        CancelAnalysis(); _lifetime.Cancel(); _lifetime.Dispose(); _image?.Dispose(); _detector.Dispose(); _workspace?.Dispose();
+        CancelAnalysis(); _lifetime.Cancel(); _lifetime.Dispose(); _image?.Dispose(); _cutoutImage?.Dispose(); _detector.Dispose(); _workspace?.Dispose();
+    }
+
+    /// <summary>Encodes authored content images as lossy WebP with alpha, matching the shipped package.</summary>
+    private static byte[] EncodeWebp(PngImage image)
+    {
+        using var gd = Image.CreateFromData(image.Width, image.Height, false,
+            image.Channels switch { 1 => Image.Format.L8, 3 => Image.Format.Rgb8, _ => Image.Format.Rgba8 }, image.Pixels);
+        byte[] bytes = gd.SaveWebpToBuffer(lossy: true, quality: 0.9f);
+        return bytes.Length > 0 ? bytes : image.Encode();
     }
 }

@@ -1,25 +1,14 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Godot;
+using San9.Content.Images;
 
 namespace San9.Client.Godot;
 
-/// <summary>Optional crop origins and zoom for transparent dialogue portraits, indexed by portrait asset ID.</summary>
+/// <summary>Optional crop origins and placement for transparent dialogue portraits, keyed by framing key.</summary>
 internal sealed class DialogPortraitFraming
 {
-    internal const string FileName = "dialog02-framing.json";
-    private const string RolePrefix = "narration-02-person-";
+    internal const string FileName = PortraitFramingFiles.FileName;
     private const float OriginalHeightFraction = 700f / 968f;
-    private readonly Dictionary<int, Crop> _crops;
-
-    private readonly record struct Crop(
-        [property: JsonPropertyName("x")] float X,
-        [property: JsonPropertyName("y")] float Y,
-        [property: JsonPropertyName("scale")] float Scale,
-        [property: JsonPropertyName("shiftX")] float ShiftX,
-        [property: JsonPropertyName("displayScale")] float DisplayScale,
-        [property: JsonPropertyName("fadeLeft")] float FadeLeft,
-        [property: JsonPropertyName("fadeRight")] float FadeRight);
+    private readonly Dictionary<string, DialoguePortraitFraming> _crops;
 
     internal readonly record struct Placement(Rect2 Crop, float ShiftX, float DisplayScale, float FadeLeft, float FadeRight)
     {
@@ -31,23 +20,26 @@ internal sealed class DialogPortraitFraming
         }
     }
 
-    internal static DialogPortraitFraming Default { get; } = new([]);
+    internal static DialogPortraitFraming Default { get; } = new(new Dictionary<string, DialoguePortraitFraming>(StringComparer.Ordinal));
 
-    private DialogPortraitFraming(Dictionary<int, Crop> crops) => _crops = crops;
+    private DialogPortraitFraming(Dictionary<string, DialoguePortraitFraming> crops) => _crops = crops;
 
     internal static DialogPortraitFraming Load(string textureRoot)
     {
-        string path = Path.Combine(textureRoot, FileName);
-        if (!File.Exists(path)) return Default;
-        try { return new(JsonSerializer.Deserialize<Dictionary<int, Crop>>(File.ReadAllText(path)) ?? []); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
-        {
-            GD.PushWarning($"Could not read {FileName}: {error.Message}");
-            return Default;
-        }
+        var framings = PortraitFramingFiles.Load(textureRoot);
+        return framings.Count == 0 ? Default : new(new Dictionary<string, DialoguePortraitFraming>(framings, StringComparer.Ordinal));
     }
 
-    /// <summary>X and Y are fractions of the full image. Scale is the retained fraction of the standard crop.</summary>
+    /// <summary>Overlays user-pack framing entries on top of the content file.</summary>
+    internal DialogPortraitFraming With(IReadOnlyDictionary<string, DialoguePortraitFraming> overrides)
+    {
+        if (overrides.Count == 0) return this;
+        var next = new Dictionary<string, DialoguePortraitFraming>(_crops, StringComparer.Ordinal);
+        foreach (var (key, framing) in overrides) next[key] = framing;
+        return new(next);
+    }
+
+    /// <summary>X and Y are fractions of the reference canvas. Scale is the retained fraction of the standard crop.</summary>
     internal Rect2 Region(string role, int width, int height) => For(role, width, height).Crop;
 
     // Cropped dialogue02 textures retain the original canvas proportions and framing coordinates.
@@ -62,19 +54,18 @@ internal sealed class DialogPortraitFraming
         var bounds = new Vector2(width, height);
         float referenceHeight = ReferenceHeight(width, height);
         var original = StandardRegion(width, height).Size;
-        if (!role.StartsWith(RolePrefix, StringComparison.Ordinal) ||
-            !int.TryParse(role.AsSpan(RolePrefix.Length), out int portraitId) ||
-            !_crops.TryGetValue(portraitId, out var crop) || crop.Scale is < .5f or > 1f ||
-            !float.IsFinite(crop.Scale) || !float.IsFinite(crop.X) || !float.IsFinite(crop.Y) ||
+        string? key = PortraitDialogue.KeyOfRole(role);
+        if (key is null || !_crops.TryGetValue(key, out var crop) || crop.Scale is < .5 or > 1 ||
+            !double.IsFinite(crop.Scale) || !double.IsFinite(crop.X) || !double.IsFinite(crop.Y) ||
             crop.X < 0 || crop.Y < 0)
             return new(new(Vector2.Zero, original), 0, 1, 0, 0);
-        var size = original * crop.Scale;
-        var origin = new Vector2(width * crop.X, referenceHeight * crop.Y);
+        var size = original * (float)crop.Scale;
+        var origin = new Vector2(width * (float)crop.X, referenceHeight * (float)crop.Y);
         if (origin.X + size.X > width + .01f || origin.Y + size.Y > height + .01f)
             return new(new(Vector2.Zero, original), 0, 1, 0, 0);
         return new(new(origin.Clamp(Vector2.Zero, bounds - size), size),
-            Bounded(crop.ShiftX, -.20f, .24f, 0), Bounded(crop.DisplayScale, .85f, 1.18f, 1),
-            Bounded(crop.FadeLeft, 0, .18f, 0), Bounded(crop.FadeRight, 0, .18f, 0));
+            Bounded((float)crop.ShiftX, -.20f, .24f, 0), Bounded((float)crop.DisplayScale, .85f, 1.18f, 1),
+            Bounded((float)crop.FadeLeft, 0, .18f, 0), Bounded((float)crop.FadeRight, 0, .18f, 0));
 
         static float Bounded(float value, float min, float max, float fallback) =>
             float.IsFinite(value) && value >= min && value <= max ? value : fallback;

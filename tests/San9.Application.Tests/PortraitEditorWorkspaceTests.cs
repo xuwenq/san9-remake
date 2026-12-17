@@ -1,5 +1,8 @@
+using System.Text.Json;
 using San9.Application.Authoring;
 using San9.Content.Images;
+using San9.Content.Interface;
+using San9.Content.Packages;
 
 namespace San9.Application.Tests;
 
@@ -312,6 +315,87 @@ public sealed class PortraitEditorWorkspaceTests : IDisposable
         Directory.Delete(workspace.ManifestPath);
         workspace.Save();
         Assert.True(File.Exists(workspace.ManifestPath));
+    }
+
+    [Fact]
+    public async Task NonSquarePortraitEditsScalesDuelAndCutoutFramingAndRoundTrips()
+    {
+        var workspace = await PortraitEditorWorkspace.OpenAsync(_root, [Base]);
+        var image = new PngImage(64, 100, 3, Enumerable.Repeat((byte)70, 64 * 100 * 3).ToArray());
+        var cutout = new PngImage(64, 100, 4, Enumerable.Repeat((byte)90, 64 * 100 * 4).ToArray());
+        string key = workspace.Add("竖图立绘", image, cutout);
+        var added = workspace.Catalog.Portraits.Single(p => p.Image.Id == key);
+        Assert.Equal(64, added.Image.Width);
+        Assert.Equal(100, added.Image.Height);
+        Assert.NotNull(workspace.Cutout(key));
+        Assert.NotNull(workspace.PendingCutout(key));
+        workspace.SetView(key, PortraitView.Bust, new(.1, .4), .9);
+        workspace.SetView(key, PortraitView.Face, new(.2, .2), 1.1);
+        workspace.SetView(key, PortraitView.Duel, new(.05, .05), .8);
+        var framing = new DialoguePortraitFraming { X = .1, Y = .05, Scale = .8 };
+        workspace.SetCutoutFraming(key, framing);
+        var edited = workspace.Catalog.Portraits.Single(p => p.Image.Id == key);
+        Assert.Equal(.9, edited.BustScale);
+        Assert.Equal(1.1, edited.FaceScale);
+        Assert.Equal(.8, edited.DuelScale);
+        Assert.Equal(new PortraitAnchor(3d / 64, 5d / 100), edited.DuelAnchor);
+        Assert.Equal(framing, workspace.Cutout(key)!.Framing);
+        Assert.True(workspace.HasCutoutOverride(key));
+        workspace.Save();
+        using var reopened = await PortraitEditorWorkspace.OpenAsync(_root, [Base]);
+        var restored = reopened.Catalog.Portraits.Single(p => p.Image.Id == key);
+        Assert.Equal(edited, restored);
+        Assert.Equal(framing, reopened.Cutout(key)!.Framing);
+        reopened.RemoveCutout(key);
+        Assert.Null(reopened.Cutout(key));
+        Assert.False(reopened.HasCutoutOverride(key));
+    }
+
+    [Fact]
+    public async Task ContentModePublishesPortraitCutoutAndFramingIntoContentPackage()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "san9-portrait-content-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "images", "portraits"));
+        try
+        {
+            var ui = new ImageAsset("ui", "frame.png", 32, 32);
+            var colors = Enumerable.Range(0, 52).Select(i => $"city-marker-{i}")
+                .Concat(Enumerable.Range(0, 51).Select(i => $"overview-force-{i}"))
+                .Concat(["roster-available", "roster-unavailable", "map-record-normal", "map-record-hover", "map-record-pressed", "map-speech-text", "map-speech-name-shadow"])
+                .ToDictionary(s => s, _ => "F0F0F0");
+            var skin = new InterfaceSkin(InterfaceSkin.CurrentSchemaVersion, [ui], InterfaceSkin.RequiredUiAssets.ToDictionary(s => s, _ => "ui"),
+                colors, CursorDefinition.EdgeScrollRoles.ToDictionary(s => s, _ => new CursorDefinition("ui", 0, 0)));
+            var basisImage = new ImageAsset("portrait/0", new ImageFile("images/portraits/0.png", 64, 100, 3), 0, 0, 64, 100);
+            var basis = new PortraitDefinition(0, basisImage, new(.1, .1), new(.2, .2));
+            var package = new TexturePackage(TexturePackage.CurrentSchemaVersion, 1, "test", [],
+                new([], [], [], [], [], new int[288], new int[16], [], new byte[32]), skin, new(3, []), [basis]);
+            await File.WriteAllTextAsync(Path.Combine(root, "textures.json"), JsonSerializer.Serialize(package, PackageFiles.JsonOptions));
+            await File.WriteAllBytesAsync(Path.Combine(root, "images", "portraits", "0.png"), new PngImage(64, 100, 3, new byte[64 * 100 * 3]).Encode());
+            using var workspace = await PortraitEditorWorkspace.OpenContentAsync(root, package);
+            Assert.True(workspace.ContentMode);
+            string key = workspace.Add("内容新武将", new PngImage(80, 120, 3, new byte[80 * 120 * 3]), new PngImage(80, 120, 4, new byte[80 * 120 * 4]));
+            Assert.Equal("portrait/1", key);
+            Assert.Equal(1, workspace.Catalog.Portraits.Single(p => p.Image.Id == key).Id);
+            workspace.SetView(key, PortraitView.Face, new(.1, .1), 1.0);
+            workspace.SetView("portrait/0", PortraitView.Bust, new(.05, .3), .9);
+            var framing = new DialoguePortraitFraming { X = .05, Y = .02, Scale = .9 };
+            workspace.SetCutoutFraming(key, framing);
+            workspace.Save();
+            var reloaded = await TexturePackageFiles.LoadAsync(root);
+            var added = reloaded.Portraits.Single(p => p.Image.Id == "portrait/1");
+            Assert.Equal(1, added.Id);
+            Assert.Equal("内容新武将", added.DisplayName);
+            Assert.Equal("ui-narration-02-person-1", reloaded.Skin.Roles["narration-02-person-1"]);
+            var cutoutAsset = reloaded.Skin.Assets.Single(a => a.Id == "ui-narration-02-person-1");
+            Assert.Equal((80, 120, 4), (cutoutAsset.Width, cutoutAsset.Height, cutoutAsset.File.Channels));
+            ImageAssetFiles.VerifyFile(root, cutoutAsset.File);
+            ImageAssetFiles.VerifyFile(root, added.Image.File);
+            Assert.True(File.Exists(Path.Combine(root, "textures.json.bak")));
+            Assert.Equal(framing, PortraitFramingFiles.Load(root)["1"]);
+            Assert.Equal(new PortraitAnchor(3d / 64, .3), reloaded.Portraits.Single(p => p.Image.Id == "portrait/0").BustAnchor);
+            Assert.Equal(.9, reloaded.Portraits.Single(p => p.Image.Id == "portrait/0").BustScale);
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }

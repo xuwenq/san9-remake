@@ -11,6 +11,8 @@ public sealed record ClientOptions(string? PackageRoot, int? CenterX, int? Cente
     public bool SharedDataEditor { get; init; }
     public bool ScenarioEditor { get; init; }
     public bool MapEditor { get; init; }
+    /// <summary>Opens the portrait editor in content-package mode (edits content/shared/textures directly).</summary>
+    public bool PortraitEditor { get; init; }
     public int? PlayerForceId { get; init; }
     public string? UserDataRoot { get; init; }
     public int ComputerDamageBonusPercent { get; init; }
@@ -69,6 +71,7 @@ public sealed record ClientOptions(string? PackageRoot, int? CenterX, int? Cente
             SharedDataEditor = args.Contains("--shared-data-editor"),
             ScenarioEditor = args.Contains("--scenario-editor"),
             MapEditor = args.Contains("--map-editor"),
+            PortraitEditor = args.Contains("--portrait-editor"),
             PlayerForceId = Argument("--player-force") is { } player ? int.Parse(player, CultureInfo.InvariantCulture) : null,
             UserDataRoot = Argument("--user-data-root") is { } dataRoot ? Path.GetFullPath(dataRoot) : null,
             ComputerDamageBonusPercent = bonus,
@@ -93,6 +96,8 @@ public sealed record ClientOptions(string? PackageRoot, int? CenterX, int? Cente
             throw new ArgumentException("Scenario editor runs separately from other editors, package startup and verification.");
         if (options.MapEditor && (options.OfficerEditor || options.SharedDataEditor || options.ScenarioEditor || options.PackageRoot is not null || options.RequiresWorldVerification || options.TextSmoke))
             throw new ArgumentException("Map editor runs separately from other editors, package startup and verification.");
+        if (options.PortraitEditor && (options.OfficerEditor || options.SharedDataEditor || options.ScenarioEditor || options.MapEditor || options.PackageRoot is not null || options.RequiresWorldVerification || options.TextSmoke))
+            throw new ArgumentException("Portrait editor runs separately from other editors, package startup and verification.");
         if (options.PackageRoot is not null && options.ScenarioId is not null)
             throw new ArgumentException("Specify either --scenario or --content-package.");
         if (options.TextSmoke && options.RequiresWorldVerification)

@@ -42,7 +42,7 @@ public partial class BattlePresentationView
                 if (_duelPortraits.ContainsKey(person)) continue;
                 string role = $"information-person-{person}";
                 if (!Textures.Roles.ContainsKey(role)) continue;
-                var scope = Textures.CreatePortraitScope(role, PortraitView.Full);
+                var scope = Textures.CreatePortraitScope(role, PortraitView.Duel);
                 scope.Request([role]); _portraits.Add(scope); _duelPortraits.Add(person, scope);
             }
         }
@@ -144,20 +144,16 @@ public partial class BattlePresentationView
             var fighter = panel.Right ? stage.Right : stage.Left;
             var origin = SceneOffset + new Vector2(panel.Position.X, panel.Position.Y);
             var portrait = panel.Portrait;
-            // Portrait behind the native frame: full-width top crop (head to upper body), matching the 240x300 frame aspect.
+            // Portrait behind the native frame: recorded Duel crop (default full-width top 4:5).
             if (_duelPortraits.TryGetValue(fighter.Id, out var face))
             {
                 var tex = face.Get($"information-person-{fighter.Id}", layer);
                 var atlas = tex as AtlasTexture;
                 var full = atlas?.Atlas ?? tex;
-                Vector2 src = full.GetSize();
-                float aspect = (float)portrait.Width / portrait.Height;   // 240/300 = 0.8
-                float cropH = Mathf.Min(src.Y, src.X / aspect);
-                // AtlasTexture (Full view) may already carry a region offset for packed atlases.
-                Vector2 basePos = atlas?.Region.Position ?? Vector2.Zero;
+                var region = atlas?.Region ?? new Rect2(Vector2.Zero, full.GetSize());
                 layer.DrawTextureRectRegion(full,
                     new Rect2(origin + new Vector2(portrait.X, portrait.Y), new Vector2(portrait.Width, portrait.Height)),
-                    new Rect2(basePos, new Vector2(src.X, cropH)));
+                    region);
             }
             layer.DrawTexture(_assets.Get(panel.Asset, layer), origin);
             void Text(string text, DuelUiRect rect, int size, Color color) => GameTextPresenter.DrawAtGlyphCell(layer, font, text,

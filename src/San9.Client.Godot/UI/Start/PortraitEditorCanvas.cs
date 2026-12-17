@@ -11,9 +11,13 @@ internal sealed class PortraitEditorImage : IDisposable
     private readonly ImageTexture? _texture;
     private readonly string _key;
     public PortraitEditorImage(TextureService service, PortraitDefinition portrait, byte[]? pending, string path)
+        : this(service, portrait.Image, pending, path, false) { }
+    public static PortraitEditorImage Direct(TextureService service, ImageAsset asset, byte[]? pending, string path) =>
+        new(service, asset, pending, path, true);
+    private PortraitEditorImage(TextureService service, ImageAsset asset, byte[]? pending, string path, bool direct)
     {
-        _service = service; _key = portrait.Image.Id;
-        if (pending is null && service.Portraits.TryGetValue(_key, out var published) && published.Image == portrait.Image)
+        _service = service; _key = asset.Id;
+        if (!direct && pending is null && service.Portraits.TryGetValue(_key, out var published) && published.Image == asset)
         {
             _scope = service.CreatePortraitScope(_key, PortraitView.Full); _scope.Request([_key]);
         }
@@ -21,7 +25,7 @@ internal sealed class PortraitEditorImage : IDisposable
         {
             using var image = new Image();
             var error = pending is null ? image.Load(path) : image.LoadPngFromBuffer(pending);
-            if (error != global::Godot.Error.Ok || image.GetWidth() != portrait.Image.Width || image.GetHeight() != portrait.Image.Height)
+            if (error != global::Godot.Error.Ok || image.GetWidth() != asset.Width || image.GetHeight() != asset.Height)
                 throw new InvalidDataException("头像预览解码失败或尺寸不符。");
             _texture = ImageTexture.CreateFromImage(image);
         }
@@ -34,10 +38,14 @@ internal sealed class PortraitEditorImage : IDisposable
 public partial class PortraitEditorCanvas : Control
 {
     internal PortraitEditorImage? Source { get; set; }
+    internal PortraitEditorImage? CutoutSource { get; set; }
     public PortraitDefinition? Portrait { get; set; }
+    public PortraitCutoutDefinition? Cutout { get; set; }
     public PortraitView EditingView { get; set; } = PortraitView.Face;
+    public bool EditingCutout { get; set; }
     public bool MoveBoth { get; set; }
     public Action<PortraitDefinition, bool> AnchorChanged { get; set; } = null!;
+    public Action<DialoguePortraitFraming, bool>? CutoutFramingChanged { get; set; }
     public Action<PortraitView>? ViewChanged { get; set; }
     public Action? ManualEditStarted { get; set; }
     public PortraitFaceCandidate[] Candidates { get; set; } = [];
@@ -45,10 +53,13 @@ public partial class PortraitEditorCanvas : Control
     private float _zoom = 1;
     private Vector2 _pan, _press, _startPan;
     private PortraitDefinition? _startPortrait;
-    private bool _drag, _panning;
-    private float ImageScale => Math.Max(1, Math.Min(Size.X - 32, Size.Y - 32)) / (Portrait?.Image.Width ?? 240) * _zoom;
-    private Rect2 ImageRect => new((Size - Vector2.One * (Portrait?.Image.Width ?? 240) * ImageScale) / 2 + _pan,
-        Vector2.One * (Portrait?.Image.Width ?? 240) * ImageScale);
+    private DialoguePortraitFraming? _startFraming;
+    private bool _drag, _panning, _resize;
+    private Vector2 ImageSize => Portrait is null ? new(240, 240) : new(Portrait.Image.Width, Portrait.Image.Height);
+    private Vector2 CutoutSize => Cutout is null ? new(240, 240) : new(Cutout.Image.Width, Cutout.Image.Height);
+    private Vector2 ActiveSize => EditingCutout && Cutout is not null ? CutoutSize : ImageSize;
+    private float ImageScale => Math.Max(1f, Math.Min((Size.X - 32) / ActiveSize.X, (Size.Y - 32) / ActiveSize.Y)) * _zoom;
+    private Rect2 ImageRect => new((Size - ActiveSize * ImageScale) / 2 + _pan, ActiveSize * ImageScale);
 
     public override void _Ready()
     {
@@ -62,29 +73,55 @@ public partial class PortraitEditorCanvas : Control
     {
         if (_drag && Portrait is not null)
         {
-            Portrait = _startPortrait!;
-            AnchorChanged(Portrait, false);
+            if (EditingCutout && _startFraming is not null && Cutout is not null)
+            { Cutout = Cutout with { Framing = _startFraming }; CutoutFramingChanged?.Invoke(_startFraming, false); }
+            else
+            { Portrait = _startPortrait!; AnchorChanged(Portrait, false); }
         }
-        _drag = _panning = false; QueueRedraw();
+        _drag = _panning = _resize = false; QueueRedraw();
     }
     public override void _Notification(int what)
     {
         if (what == NotificationApplicationFocusOut) CancelGesture();
+    }
+    private Rect2 FrameRect(PortraitView view)
+    {
+        var region = Portrait!.GetView(view);
+        return new(ImageRect.Position + new Vector2(region.X - Portrait.Image.X, region.Y - Portrait.Image.Y) * ImageScale,
+            new Vector2(region.Width, region.Height) * ImageScale);
+    }
+    private Rect2 CutoutFrameRect()
+    {
+        var (x, y, width, height) = Cutout!.Framing.Crop(Cutout.Image.Width);
+        return new(ImageRect.Position + new Vector2((float)x, (float)y) * ImageScale, new Vector2((float)width, (float)height) * ImageScale);
     }
     public override void _Draw()
     {
         DrawRect(new(Vector2.Zero, Size), new Color("121923"));
         if (Portrait is null || Source is null) return;
         var target = ImageRect;
+        if (EditingCutout && Cutout is not null && CutoutSource is not null)
+        {
+            var cutoutTexture = CutoutSource.Get(this);
+            if (cutoutTexture is not null) DrawTextureRect(cutoutTexture, target, false);
+            var box = CutoutFrameRect();
+            DrawRect(box, new Color("a8ef91"), false, 3);
+            DrawRect(new(box.End - new Vector2(10, 10), new Vector2(10, 10)), new Color("a8ef91"), false, 2);
+            var (x, y, _, _) = Cutout.Framing.Crop(Cutout.Image.Width);
+            var cutoutOrigin = target.Position + new Vector2((float)x, (float)y) * ImageScale;
+            DrawLine(cutoutOrigin - new Vector2(8, 0), cutoutOrigin + new Vector2(8, 0), Colors.White, 1);
+            DrawLine(cutoutOrigin - new Vector2(0, 8), cutoutOrigin + new Vector2(0, 8), Colors.White, 1);
+            return;
+        }
         var texture = Source.Get(this);
         if (texture is not null) DrawTextureRect(texture, target, false);
-        foreach (var (view, color) in new[] { (PortraitView.Bust, new Color("ffd280")), (PortraitView.Face, new Color("72d8e8")) })
+        foreach (var (view, color) in new[] { (PortraitView.Bust, new Color("ffd280")), (PortraitView.Face, new Color("72d8e8")), (PortraitView.Duel, new Color("a8ef91")) })
         {
-            var region = Portrait.GetView(view);
-            var box = new Rect2(target.Position + new Vector2(region.X - Portrait.Image.X, region.Y - Portrait.Image.Y) * ImageScale,
-                new Vector2(region.Width, region.Height) * ImageScale);
-            DrawRect(box, color, false, MoveBoth || view == EditingView ? 3 : 1);
+            var box = FrameRect(view);
+            DrawRect(box, color, false, MoveBoth && view is PortraitView.Bust or PortraitView.Face || view == EditingView ? 3 : 1);
         }
+        var activeBox = FrameRect(EditingView);
+        DrawRect(new(activeBox.End - new Vector2(10, 10), new Vector2(10, 10)), Colors.White, false, 2);
         for (int i = 0; i < Candidates.Length; i++)
         {
             var face = Candidates[i];
@@ -118,6 +155,16 @@ public partial class PortraitEditorCanvas : Control
                 if (mouse.Pressed)
                 {
                     GrabFocus();
+                    if (EditingCutout && Cutout is not null)
+                    {
+                        if (CutoutFrameRect().Grow(8).HasPoint(mouse.Position))
+                        {
+                            ManualEditStarted?.Invoke();
+                            _drag = true; _resize = (CutoutFrameRect().End - mouse.Position).Length() <= 14;
+                            _press = mouse.Position; _startFraming = Cutout.Framing;
+                        }
+                        AcceptEvent(); return;
+                    }
                     if (Candidates.Length > 0)
                     {
                         var point = (mouse.Position - ImageRect.Position) / ImageRect.Size;
@@ -126,30 +173,25 @@ public partial class PortraitEditorCanvas : Control
                         if (index >= 0) FaceSelected?.Invoke(index);
                         AcceptEvent(); return;
                     }
-                    Rect2 Frame(PortraitView view)
-                    {
-                        var crop = Portrait.GetView(view);
-                        return new(ImageRect.Position + new Vector2(crop.X - Portrait.Image.X, crop.Y - Portrait.Image.Y) * ImageScale,
-                            new Vector2(crop.Width, crop.Height) * ImageScale);
-                    }
                     PortraitView? hit = null;
                     // Borders select a crop; dragging inside honors the explicit view selector.
-                    foreach (var view in new[] { PortraitView.Face, PortraitView.Bust })
+                    foreach (var view in new[] { PortraitView.Face, PortraitView.Bust, PortraitView.Duel })
                     {
-                        var rect = Frame(view);
+                        var rect = FrameRect(view);
                         if (rect.HasPoint(mouse.Position) && !rect.Grow(-6).HasPoint(mouse.Position)) { hit = view; break; }
                     }
                     if (hit is null)
-                        foreach (var view in new[] { EditingView, EditingView == PortraitView.Face ? PortraitView.Bust : PortraitView.Face })
-                            if (Frame(view).HasPoint(mouse.Position)) { hit = view; break; }
+                        foreach (var view in new[] { EditingView, PortraitView.Face, PortraitView.Bust, PortraitView.Duel }.Distinct())
+                            if (FrameRect(view).HasPoint(mouse.Position)) { hit = view; break; }
                     if (hit is { } selected)
                     {
                         ManualEditStarted?.Invoke(); EditingView = selected; ViewChanged?.Invoke(selected);
                         _drag = true; _press = mouse.Position; _startPortrait = Portrait;
+                        _resize = (FrameRect(EditingView).End - mouse.Position).Length() <= 14;
                     }
                 }
                 else if (_drag)
-                { _drag = false; AnchorChanged(Portrait, true); }
+                { _drag = false; _resize = false; Commit(); }
 
                 AcceptEvent();
             }
@@ -160,9 +202,14 @@ public partial class PortraitEditorCanvas : Control
             if (_panning) { _pan = _startPan + motion.Position - _press; QueueRedraw(); }
             else if (_drag)
             {
-                var delta = (motion.Position - _press) / ImageRect.Size;
-                var origin = _startPortrait!.Anchor(EditingView);
-                MoveAnchor(origin.X + delta.X, origin.Y + delta.Y, false);
+                if (EditingCutout && _startFraming is not null && Cutout is not null) DragCutout(motion.Position, false);
+                else if (_resize) ResizeFrame(motion.Position, false);
+                else
+                {
+                    var delta = (motion.Position - _press) / ImageRect.Size;
+                    var origin = _startPortrait!.Anchor(EditingView);
+                    MoveAnchor(origin.X + delta.X, origin.Y + delta.Y, false);
+                }
             }
         }
         else if (input is InputEventKey { Pressed: true } key)
@@ -174,19 +221,92 @@ public partial class PortraitEditorCanvas : Control
             {
                 CancelGesture();
                 ManualEditStarted?.Invoke();
-                double step = (key.ShiftPressed ? 10d : 1d) / Portrait.Image.Width;
-                var anchor = Portrait.Anchor(EditingView).SnapToPixels(EditingView, Portrait.Image.Width, Portrait.Image.Height);
-                MoveAnchor(anchor.X + delta.X * step, anchor.Y + delta.Y * step, true); AcceptEvent();
+                double step = key.ShiftPressed ? 10d : 1d;
+                if (EditingCutout && Cutout is not null)
+                    DragCutoutPixels(delta.X * step, delta.Y * step, true);
+                else
+                {
+                    var anchor = Portrait.Anchor(EditingView).SnapToPixels(EditingView, Portrait.Image.Width, Portrait.Image.Height, Portrait.Scale(EditingView));
+                    MoveAnchor(anchor.X + delta.X * step / Portrait.Image.Width, anchor.Y + delta.Y * step / Portrait.Image.Height, true);
+                }
+                AcceptEvent();
             }
         }
+    }
+    private void Commit()
+    {
+        if (EditingCutout && Cutout is not null) CutoutFramingChanged?.Invoke(Cutout.Framing, true);
+        else AnchorChanged(Portrait!, true);
+        _resize = false;
+    }
+    private void DragCutout(Vector2 position, bool commit)
+    {
+        if (Cutout is null || _startFraming is null) return;
+        var delta = (position - _press) / ImageScale;
+        DragCutoutPixels(delta.X, delta.Y, commit);
+    }
+    private void DragCutoutPixels(double dx, double dy, bool commit)
+    {
+        if (Cutout is null) return;
+        var start = _startFraming ?? Cutout.Framing;
+        double width = Cutout.Image.Width, referenceHeight = DialoguePortraitFraming.ReferenceHeight(width);
+        var (sx, sy, sw, sh) = start.Crop(Cutout.Image.Width);
+        double x, y, scale = start.Scale;
+        if (_resize)
+        {
+            scale = Math.Clamp((sw + dx) / width, .5, 1);
+            x = sx; y = sy;
+        }
+        else { x = sx + dx; y = sy + dy; }
+        double cropWidth = width * scale, cropHeight = DialoguePortraitFraming.StandardHeight(width) * scale;
+        x = Math.Clamp(x, 0, Math.Max(0, width - cropWidth));
+        y = Math.Clamp(y, 0, Math.Max(0, Cutout.Image.Height - cropHeight));
+        var framing = start with { X = x / width, Y = y / referenceHeight, Scale = scale };
+        Cutout = Cutout with { Framing = framing };
+        CutoutFramingChanged?.Invoke(framing, commit); QueueRedraw();
+    }
+    private void ResizeFrame(Vector2 position, bool commit)
+    {
+        if (Portrait is null || _startPortrait is null) return;
+        var basis = _startPortrait;
+        double left = ImageRect.Position.X + (basis.Anchor(EditingView).X * basis.Image.Width - basis.Image.X) * ImageScale;
+        double widthPx = Math.Max(16, (position.X - left) / ImageScale);
+        double imageWidth = basis.Image.Width;
+        double baseWidth = imageWidth * BaseWidthFraction(EditingView);
+        double scale = Math.Clamp(widthPx / baseWidth, .02, MaxScale(basis, EditingView));
+        var anchor = basis.Anchor(EditingView).Clamp(EditingView, basis.Image.Width, basis.Image.Height, scale);
+        Portrait = basis.WithView(EditingView, anchor, scale);
+        AnchorChanged(Portrait, commit); QueueRedraw();
+    }
+    private static double BaseWidthFraction(PortraitView view) => view switch
+    {
+        PortraitView.Bust => 160d / 240, PortraitView.Face => 96d / 240, PortraitView.Duel => 1,
+        _ => throw new ArgumentOutOfRangeException(nameof(view))
+    };
+    private static double MaxScale(PortraitDefinition portrait, PortraitView view)
+    {
+        double w = portrait.Image.Width, h = portrait.Image.Height;
+        return view switch
+        {
+            PortraitView.Bust => Math.Min(w, h * 8 / 9) / (w * 160d / 240),
+            PortraitView.Face => Math.Min(w, h * 4 / 5) / (w * 96d / 240),
+            PortraitView.Duel => 1,
+            _ => 1
+        };
     }
     private void MoveAnchor(double x, double y, bool commit)
     {
         if (Portrait is null) return;
         var basis = _drag ? _startPortrait! : Portrait;
         var target = new PortraitAnchor(x, y);
-        Portrait = MoveBoth ? basis.MoveTogether(EditingView, target)
-            : basis.WithAnchor(EditingView, target.Clamp(EditingView).SnapToPixels(EditingView, basis.Image.Width, basis.Image.Height));
+        if (MoveBoth && EditingView is PortraitView.Bust or PortraitView.Face)
+            Portrait = basis.MoveTogether(EditingView, target);
+        else
+        {
+            double scale = basis.Scale(EditingView);
+            Portrait = basis.WithAnchor(EditingView, target.Clamp(EditingView, basis.Image.Width, basis.Image.Height, scale)
+                .SnapToPixels(EditingView, basis.Image.Width, basis.Image.Height, scale));
+        }
         AnchorChanged(Portrait, commit); QueueRedraw();
     }
 }
@@ -194,19 +314,35 @@ public partial class PortraitEditorCanvas : Control
 public partial class PortraitEditorPreviews : Control
 {
     internal PortraitEditorImage? Source { get; set; }
+    internal PortraitEditorImage? CutoutSource { get; set; }
     public PortraitDefinition? Portrait { get; set; }
+    public PortraitCutoutDefinition? Cutout { get; set; }
     public override void _Draw()
     {
         if (Portrait is null || Source is null) return;
         var texture = Source.Get(this);
         var font = GetThemeDefaultFont();
         float y = 20;
-        foreach (var (view, width, height, label) in new[] {
-            (PortraitView.Bust, 160, 180, "半身 8:9"),
-            (PortraitView.Face, 96, 120, "面部 4:5") })
+        void Preview(string label, float width, float height, PortraitView view)
         {
             DrawString(font, new(0, y), label, fontSize: 14); y += 8;
             DrawPreview(texture, new(0, y, width, height), view); y += height + 26;
+        }
+        Preview("半身 8:9", 160, 180, PortraitView.Bust);
+        Preview("头像 96×120", 96, 120, PortraitView.Face);
+        Preview("小头像 64×80", 64, 80, PortraitView.Face);
+        Preview("小头像 32×40", 32, 40, PortraitView.Face);
+        var duel = Portrait.GetView(PortraitView.Duel);
+        float duelHeight = 160f * duel.Height / Math.Max(1, duel.Width);
+        Preview("单挑", 160, duelHeight, PortraitView.Duel);
+        if (Cutout is { } cutout && CutoutSource is { } cutoutSource && cutoutSource.Get(this) is { } cutoutTexture)
+        {
+            DrawString(font, new(0, y), "无背景立绘", fontSize: 14); y += 8;
+            var (x, cy, cw, ch) = cutout.Framing.Crop(cutout.Image.Width);
+            float height = 160f * (float)ch / Math.Max(1, (float)cw);
+            var target = new Rect2(0, y, 160, height);
+            DrawRect(target, new Color("303d50"));
+            DrawTextureRectRegion(cutoutTexture, target, new Rect2((float)x, (float)cy, (float)cw, (float)ch));
         }
     }
     private void DrawPreview(Texture2D? texture, Rect2 target, PortraitView view)
@@ -214,6 +350,6 @@ public partial class PortraitEditorPreviews : Control
         DrawRect(target, new Color("303d50"));
         if (texture is null || Portrait is null) return;
         var crop = Portrait.GetView(view);
-        DrawTextureRectRegion(texture, target, new(crop.X - Portrait.Image.X, crop.Y - Portrait.Image.Y, crop.Width, crop.Height));
+        DrawTextureRectRegion(texture, target, new Rect2(crop.X - Portrait.Image.X, crop.Y - Portrait.Image.Y, crop.Width, crop.Height));
     }
 }
