@@ -21,7 +21,7 @@ public partial class MissionCommandFlow : CommandWorkflow
         Scope.RequestPrefixes("deployment-", "detail-", "catalog-", "information-", "narration-", "dialog-");
         _missionAdviceSelection = null;
         _mission = new() { Draft = new(Session,id,kind), Preferences = Services.Preferences, Session = Session, Texts = Texts, Service = Textures, Textures = Scope, Skin = Skin,
-            World = World, Closed = Close, Submit = SubmitMission, SelectionChanged = ShowMissionAdvice, ChooseMap = Targets.Begin };
+            World = World, Closed = Close, BatchFinished = text => { Close(); Notice(text); }, Submit = SubmitMission, SelectionChanged = ShowMissionAdvice, ChooseMap = Targets.Begin };
         ShowWindow(_mission, () => { _mission = null; });
         ShowMissionAdvice();
     }

@@ -153,7 +153,11 @@ public sealed record SimulationState(GameClock Started, ulong InitialSeed)
         get => EnhancedPregnancyChance;
         init => EnhancedPregnancyChance = value ?? false;
     }
-    public KinshipAdultPreset AdultPreset { get; init; } = KinshipAdultPreset.OneXun;
+    public KinshipAdultPreset AdultPreset { get; init; } = KinshipAdultPreset.ThreeYears;
+    public FamilyPeriods? CustomPeriods { get; init; }
+    [JsonIgnore] public FamilyPeriods Periods => CustomPeriods ?? FamilyPeriods.FromPreset(AdultPreset);
+    public int MaxConcurrentPregnancies { get; init; } = 3;
+    public int ChildrenPerSpouse { get; init; } = 2;
     public ImmutableArray<PregnancyRecord> Pregnancies { get; init; } = [];
     public ImmutableArray<VirtualChildRecord> VirtualChildren { get; init; } = [];
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

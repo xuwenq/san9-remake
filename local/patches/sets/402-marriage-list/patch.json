@@ -1,0 +1,49 @@
+{
+  "id": "402-marriage-list",
+  "title": "配偶列表补齐位置、头像、已故记录并修正爵位帮助",
+  "reason": "配偶列表补齐位置、头像、已故记录并修正爵位帮助",
+  "files": [
+    "src/San9.Application/GameSession.Kinship.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+    "src/San9.Client.Godot/Diagnostics/Verification/KinshipVerification.cs",
+    "tests/San9.Application.Tests/KinshipSeatSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "new(\"无爵位\", 1)",
+      "new": "new(\"无爵位\", KinshipRules.MarriageSpouseLimit(politics, null))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "    public int MarriageSpouseLimit {",
+      "new": "    public ImmutableArray<KinshipPersonView> LateSpouses { get; init; } = [];\n    public int MarriageSpouseLimit {"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "            MarriageSpouseLimit = KinshipRules.",
+      "new": "            LateSpouses = ruler is null ? [] : [.. (ruler.Relations ?? [])\n                .Where(r => r.Kind == OfficerRelationKind.Spouse && world.Officers.Any(o => o.Id == r.OtherId && o.Status == OfficerStatus.Dead))\n                .Select(r => new KinshipPersonView(r.OtherId, Name(r.OtherId), Portrait(r.OtherId), false, 0, OfficerStatus.Dead, NameKey(r.OtherId)))],\n            MarriageSpouseLimit = KinshipRules."
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "        for (int i = 0; i < Overview.Spouses.Length; i++)\n        {\n            int index = i;\n            var spouse = Overview.Spouses[i];\n            var row = new Button { Text = $\"{i + 1}　{PersonName(spouse.Name, spouse.NameKey)}　忠诚 {spouse.Loyalty}\",\n                CustomMinimumSize = new(0, 40) };\n            row.Pressed += () => Jump(index);\n            rows.AddChild(row);\n        }\n",
+      "new": "        int index = 0;\n        foreach (var spouse in Overview.Spouses.Concat(Overview.LateSpouses))\n        {\n            int page = index++;\n            bool late = page >= Overview.Spouses.Length;\n            var officer = Session.Snapshot.Officers.First(o => o.Id == spouse.Id);\n            string? place = Session.View.Settlements.FirstOrDefault(s => s.Id == officer.SettlementId)?.NameKey;\n            string status = late ? \"已故 · 不占席\" : officer.Status == San9.Core.Domain.OfficerStatus.Captive ? \"被俘\" :\n                officer.UnitId is not null ? \"出征\" : place is null ? \"在外\" : Texts.Resolve(place);\n            var line = new HBoxContainer();\n            rows.AddChild(line);\n            line.AddChild(new AsyncPortrait { Service = Service, Role = spouse.PortraitKey,\n                View = San9.Content.Images.PortraitView.Face, CustomMinimumSize = new(48, 60),\n                IsDeceased = () => late, MouseFilter = MouseFilterEnum.Ignore });\n            var row = new Button { Text = $\"{page + 1}　{PersonName(spouse.Name, spouse.NameKey)}　{status}\" +\n                (late ? \"\" : $\"　忠诚 {spouse.Loyalty}\"), Disabled = late, SizeFlagsHorizontal = SizeFlags.ExpandFill };\n            if (!late) row.Pressed += () => Jump(page);\n            line.AddChild(row);\n        }\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/Diagnostics/Verification/KinshipVerification.cs",
+      "old": "Math.Max(overview.MarriageSpouseLimit, overview.Spouses.Length)",
+      "new": "Math.Max(1, overview.Spouses.Length + (overview.MarriageSpouseRemaining > 0 ? 1 : 0))"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "Assert.Empty(after.Spouses);",
+      "new": "Assert.Empty(after.Spouses);\n        Assert.Equal(41, Assert.Single(after.LateSpouses).Id);"
+    }
+  ]
+}

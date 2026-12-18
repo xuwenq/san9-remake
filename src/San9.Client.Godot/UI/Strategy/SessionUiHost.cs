@@ -135,6 +135,7 @@ public partial class SessionUiHost : Node
         }
         catch (Exception error)
         {
+            SessionLog.Current?.Write($"bind failed {error}");
             RestoreSession(error.Message);
             return;
         }
@@ -142,8 +143,50 @@ public partial class SessionUiHost : Node
         if (_sessionUi is null || World.IsVisibleReady) CompleteSwitch();
     }
 
+    private static void LogOperation(string message) => SessionLog.Current?.Write(message);
+
+    private string DiagnosticState() =>
+        $"day={Session.Snapshot.Clock.DayNumber} seq={Session.NextOperationSequence} screen={Hud.Turn.Screen} " +
+        $"paused={Hud.Turn.Paused} computing={Hud.Turn.IsComputing} modal={Hud.OverlayHost.HasModal} " +
+        $"mapReady={World.IsVisibleReady} canEdit={Session.CanEditWorld} " +
+        $"postErrors={Session.PostCommitFailures.Count} {SessionLog.Describe(Session.Snapshot.Simulation)}";
+
+    internal string ExportDiagnostics()
+    {
+        try
+        {
+            if (SessionLog.Current is not { } log) return "日志未初始化";
+            return "最近诊断已导出：" + log.Export(DiagnosticState());
+        }
+        catch (Exception e) { return "诊断导出失败：" + e.Message; }
+    }
+
+#if SAN9_EXPORT_IMPORTER
+    public override void _Input(InputEvent input)
+    {
+        if (input is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F3 } || IsSwitching || Hud is null) return;
+        GetViewport().SetInputAsHandled();
+        _autoSaveNotice.Text = ExportDiagnostics();
+        _autoSaveNotice.Show();
+        _noticeRemaining = 8;
+    }
+#endif
+
+    private (TurnScreen Screen, long Sequence, long Publication)? _lastProgress;
+    private double _unchangedSeconds;
     public override void _Process(double delta)
     {
+        if (!IsSwitching && Hud?.Turn is { } turn && SessionLog.Current is { } log)
+        {
+            var progress = (turn.Screen, Session.NextOperationSequence, turn.Publication);
+            if (_lastProgress != progress || turn.IsStrategy || turn.Paused) _unchangedSeconds = 0;
+            else if ((_unchangedSeconds += delta) >= 30)
+            {
+                log.Write("unchanged 30s " + DiagnosticState());
+                _unchangedSeconds = 0;
+            }
+            _lastProgress = progress;
+        }
         if (_noticeRemaining > 0)
         {
             _noticeRemaining -= delta;
@@ -157,6 +200,7 @@ public partial class SessionUiHost : Node
 
     private void RestoreSession(string error)
     {
+        SessionLog.Current?.Write($"switch failed {error}");
         _pending = null;
         _bound = false;
         World.BindSession(Session);
@@ -173,6 +217,8 @@ public partial class SessionUiHost : Node
         UnbindOfficerAssets();
         _sessionUi?.Free();
         _session = _pending!;
+        _session.Diagnostic += LogOperation;
+        SessionLog.Current?.Write($"activate kind={_pendingKind} scenario={Content.Scenario.ScenarioId} day={Session.Snapshot.Clock.DayNumber} seq={Session.NextOperationSequence}");
         Selection = new(Session);
         RecordsLog = new();
         _sessionUi = new Node { Name = "SessionUi" }; AddChild(_sessionUi);
@@ -322,6 +368,7 @@ public partial class SessionUiHost : Node
         }
         catch (San9.Application.Persistence.SaveException error)
         {
+            SessionLog.Current?.Write($"autosave failed {error}");
             GD.PushWarning(error.ToString());
             if (token.IsCancellationRequested || !ReferenceEquals(session, Session)) return;
             _autoSaveNotice.Text = $"自动存档失败：{SaveFailureMessages.Describe(error)}";
@@ -332,6 +379,7 @@ public partial class SessionUiHost : Node
 
     private void UnbindOfficerAssets()
     {
+        if (_session is not null) _session.Diagnostic -= LogOperation;
         if (_session is not null && _refreshOfficerAssets is not null)
             _session.OfficerDefinitionsChanged -= _refreshOfficerAssets;
         _refreshOfficerAssets = null;

@@ -41,6 +41,8 @@ public sealed record KinshipOverview(int ForceId, int RulerId, string RulerName,
 {
     public ImmutableArray<KinshipPersonView> AuthoredChildren { get; init; } = [];
     public bool RulerCanAct { get; init; }
+    public ImmutableArray<KinshipPersonView> LateSpouses { get; init; } = [];
+    public int MarriageCostStep { get; init; }
     public int MarriageSpouseLimit { get; init; }
     public string MarriageRankName { get; init; } = "";
     public ImmutableArray<MarriageRankLimit> MarriageRankLimits { get; init; } = [];
@@ -155,6 +157,20 @@ public sealed partial class GameSession
     private string ChildBiography(VirtualChildRecord child) => Personnel.OfficerBiographyText.Child(child, Name,
         id => _definition.Rules.Military?.Tactics.GetValueOrDefault(id)?.Category);
 
+    internal void RepairMissingKinshipIdentities()
+    {
+        bool changed = false;
+        foreach (var child in Snapshot.Simulation.VirtualChildren.Where(c => c.Named &&
+            !Definitions.OfficerIds.Contains(c.Id)))
+        {
+            _definition.Append(KinshipDefinition(child));
+            _simulation.ReserveOfficerId(child.Id);
+            changed = true;
+        }
+        if (!changed) return;
+        _capture = null; HasUnsavedChanges = true; RefreshDefinitions();
+    }
+
     private void PublishKinshipIdentities(IReadOnlyList<DomainEvent> events)
     {
         var ids = events.Select(fact => fact switch
@@ -202,12 +218,13 @@ public sealed partial class GameSession
             .OrderBy(c => c.BornXun).ThenBy(c => c.Id).Select(Child).ToImmutableArray();
         var pregnancies = world.Simulation.Pregnancies.Where(p => p.ForceId == forceId && !p.Completed)
             .OrderBy(p => p.Id).Select(p => new KinshipPregnancyView(p.Id, p.MotherId, Name(p.MotherId),
-                p.ProgressXun, p.CareChoice, Math.Max(0, PregnancyRecord.BirthXun - p.ProgressXun),
+                p.ProgressXun, p.CareChoice, Math.Max(0, p.Duration - p.ProgressXun),
                 NameKey(p.MotherId))).ToImmutableArray();
         int spouseCount = ruler?.Relations?.Count(r => r.Kind == OfficerRelationKind.Spouse) ?? 0;
-        int nextCost = KinshipRules.MarriageCost(spouseCount);
+        var marriageRank = KinshipRules.MarriageRank(politics, force?.RankId);
+        int nextCost = KinshipRules.MarriageCost(spouseCount, marriageRank);
         return new(forceId, rulerId, Name(rulerId), Portrait(rulerId), ruler?.IsFemale ?? false, familyKey,
-            spouseCount, sworn.Length, Math.Max(0, 2 - sworn.Length), KinshipRules.SwornCost, nextCost, spouses, sworn, children,
+            spouseCount, sworn.Length, Math.Max(0, KinshipRules.SwornLimit - sworn.Length), KinshipRules.SwornCost, nextCost, spouses, sworn, children,
             pregnancies, world.Simulation.SwornBrotherhoodEnabled, world.Simulation.MarriageEnabled,
             world.Simulation.VirtualChildrenEnabled, world.Simulation.TraineePromotionEnabled,
             world.Simulation.AdultPreset, children.Any(c => !c.Named), false,
@@ -219,25 +236,42 @@ public sealed partial class GameSession
                     !world.Simulation.VirtualChildren.Any(c => c.Id == p.Id))
                 .OrderBy(p => p.Id).Select(p => p.Id)),
             RulerCanAct = ruler is { Status: OfficerStatus.Ruler, IsServing: true, Acted: false },
+            LateSpouses = ruler is null ? [] : [.. (ruler.Relations ?? [])
+                .Where(r => r.Kind == OfficerRelationKind.Spouse && world.Officers.Any(o => o.Id == r.OtherId && o.Status == OfficerStatus.Dead))
+                .Select(r => new KinshipPersonView(r.OtherId, Name(r.OtherId), Portrait(r.OtherId), false, 0, OfficerStatus.Dead, NameKey(r.OtherId)))],
+            MarriageCostStep = marriageRank?.MarriageCostStep ?? 1000,
             MarriageSpouseLimit = KinshipRules.MarriageSpouseLimit(politics, force?.RankId),
             MarriageRankName = ranks.FirstOrDefault(rank => rank.Id == force?.RankId && !rank.IsUnranked)?.Name ?? "无爵位",
-            MarriageRankLimits = [new("无爵位", 1), .. ranks.Where(rank => !rank.IsUnranked)
+            MarriageRankLimits = [new("无爵位", KinshipRules.MarriageSpouseLimit(politics, null)), .. ranks.Where(rank => !rank.IsUnranked)
                 .OrderBy(rank => rank.Precedence).Select(rank =>
                     new MarriageRankLimit(rank.Name, KinshipRules.MarriageSpouseLimit(politics, rank.Id)))]
         };
     }
 
-    public ImmutableArray<KinshipCandidateView> KinshipCandidates(int forceId, string mode)
+    // Only the oath page uses this projection. The sovereign and succession state do not change.
+    public KinshipOverview OathOverview(int forceId, int actorId)
+    {
+        var overview = Kinship(forceId);
+        var actor = Snapshot.Officers.FirstOrDefault(o => o.Id == actorId && o.OwnerId == forceId && o.IsServing);
+        if (actor is null) return overview;
+        var peers = Persons(Snapshot, (actor.Relations ?? []).Where(r => r.Kind == OfficerRelationKind.SwornBrother).Select(r => r.OtherId));
+        return overview with { RulerId = actor.Id, RulerName = Name(actor.Id), RulerNameKey = NameKey(actor.Id),
+            RulerPortrait = Portrait(actor.Id), RulerIsFemale = actor.IsFemale,
+            RulerCanAct = !actor.Acted && !Snapshot.Simulation.Tasks.Any(t => t.OfficerId == actor.Id && t.Journey is not null),
+            Sworn = peers, SwornCount = peers.Length, SwornRemaining = Math.Max(0, KinshipRules.SwornLimit - peers.Length) };
+    }
+
+    public ImmutableArray<KinshipCandidateView> KinshipCandidates(int forceId, string mode, int? actorId = null)
     {
         var world = Snapshot;
         var force = world.Forces.FirstOrDefault(f => f.Id == forceId);
-        int rulerId = force?.LeaderId ?? -1;
+        int rulerId = mode is "sworn" or "break" ? actorId ?? force?.LeaderId ?? -1 : force?.LeaderId ?? -1;
         var ruler = world.Officers.FirstOrDefault(o => o.Id == rulerId);
         if (ruler is null) return [];
         bool marriageFull = mode == "marriage" && LivingSpouses(world, ruler).Length >=
             KinshipRules.MarriageSpouseLimit(_definition.Rules.Politics, force?.RankId);
         var list = ImmutableArray.CreateBuilder<KinshipCandidateView>();
-        var groupReason = mode == "sworn" ? KinshipSwornGroupReason(forceId) : null;
+        var groupReason = mode == "sworn" ? KinshipSwornGroupReason(forceId, rulerId) : null;
         foreach (var officer in world.Officers.Where(o => o.OwnerId == forceId && o.IsServing && (o.Id != rulerId || mode == "mentor"))
             .OrderBy(o => o.Id))
         {
@@ -246,6 +280,7 @@ public sealed partial class GameSession
                 "sworn" => SwornReason(world, forceId, ruler, officer) is { Length: > 0 } restriction
                     ? restriction : groupReason!([officer.Id]),
                 "marriage" => MarriageReason(world, ruler, officer, marriageFull),
+                "break" when officer.Status == OfficerStatus.Ruler => "不能逐出君主",
                 "break" => officer.Relations is { } rel && rel.Any(r => r.Kind == OfficerRelationKind.SwornBrother && r.OtherId == rulerId)
                     ? (officer.SettlementId == ruler.SettlementId && officer.SettlementId is not null ? "" : "不在同一据点")
                     : "不是义兄弟",
@@ -265,15 +300,20 @@ public sealed partial class GameSession
             .ThenBy(candidate => candidate.OfficerId).ToImmutableArray();
     }
 
-    public Func<int[], string> KinshipSwornGroupReason(int forceId)
+    public Func<int[], string> KinshipSwornGroupReason(int forceId, int? actorId = null)
     {
         var world = Snapshot;
         var officers = world.Officers.ToDictionary(officer => officer.Id);
-        int? rulerId = world.Forces.FirstOrDefault(force => force.Id == forceId)?.LeaderId;
+        int? rulerId = actorId ?? world.Forces.FirstOrDefault(force => force.Id == forceId)?.LeaderId;
         if (rulerId is not int id || !officers.TryGetValue(id, out var ruler)) return _ => "君主不可用";
         return targets =>
         {
-            int? blocker = KinshipRules.SwornGroupBlocker(officers, KinshipRules.SwornGroup(ruler, targets));
+            var group = KinshipRules.SwornGroup(ruler, targets);
+            foreach (int newcomer in targets)
+                foreach (int member in group)
+                    if (officers.TryGetValue(newcomer, out var first) && officers.TryGetValue(member, out var second) &&
+                        KinshipRules.IsBloodKin(first, second, world.Simulation.VirtualChildren)) return $"与{Name(member)}有血缘";
+            int? blocker = KinshipRules.SwornGroupBlocker(officers, group);
             return blocker is int person ? $"{Name(person)}名额已满" : "";
         };
     }
@@ -281,14 +321,11 @@ public sealed partial class GameSession
     private string SwornReason(WorldSnapshot world, int forceId, OfficerState ruler, OfficerState officer)
     {
         if (world.Simulation.Tasks.Any(task => task.OfficerId == officer.Id && task.Journey is not null)) return "正在途中";
-        if (officer.IsFemale != ruler.IsFemale) return "性别不同";
         if (KinshipRules.IsBloodKin(ruler, officer, world.Simulation.VirtualChildren)) return "有血缘";
         if (officer.Relations is { } rel && rel.Any(r => r.Kind == OfficerRelationKind.SwornBrother && r.OtherId == ruler.Id))
             return "已经是义兄弟";
-        if ((ruler.Relations?.Count(r => r.Kind == OfficerRelationKind.SwornBrother) ?? 0) >= 2) return "君主名额已满";
-        if ((officer.Relations?.Count(r => r.Kind == OfficerRelationKind.SwornBrother) ?? 0) >= 2) return "对方名额已满";
-        if (AffinityDistance(ruler.Affinity, officer.Affinity) > 30) return "相性不合";
-        if (officer.LoyaltyTo(forceId) < 85) return "忠诚不足";
+        if ((ruler.Relations?.Count(r => r.Kind == OfficerRelationKind.SwornBrother) ?? 0) >= KinshipRules.SwornLimit) return "组内名额已满";
+        if (officer.Relations?.Any(r => r.Kind == OfficerRelationKind.SwornBrother) == true) return "已有义兄弟";
         return "";
     }
 
@@ -328,7 +365,7 @@ public sealed partial class GameSession
     private KinshipChildView Child(VirtualChildRecord child) => new(child.Id, child.FullName, child.GivenName,
         Name(child.MotherId), child.Named, child.IsFemale, child.Talent, TalentName(child.Talent), child.PortraitKey, child.Initial,
         child.Current, child.GrowthSteps, child.BornXun, KinshipTraining.NextTeachingXun(child),
-        KinshipTraining.AdultXun(child.BornXun, child.Preset), child.MentorId,
+        KinshipTraining.AdultXun(child), child.MentorId,
         child.MentorId is int id ? Name(id) : null, child.MentorId is int mentorId ? NameKey(mentorId) : null,
         child.Preset, child.IsWeak, child.IsAdult, child.Injury,
         child.PendingTacticChoices.IsDefault ? [] : child.PendingTacticChoices,

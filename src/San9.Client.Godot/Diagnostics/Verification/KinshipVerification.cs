@@ -216,7 +216,7 @@ public partial class ClientVerification
         await Shot("kinship-04d-wedding-event.png", () => entry.PreviewEvent("kinship-ui-event_wedding"));
         session.AdvanceXun();
         if (!overview.Spouses.IsEmpty)
-            await VerifyMarriagePages(entry, directory, Math.Max(overview.MarriageSpouseLimit, overview.Spouses.Length), overview.Spouses.Length);
+            await VerifyMarriagePages(entry, directory, Math.Max(1, overview.Spouses.Length + (overview.MarriageSpouseRemaining > 0 ? 1 : 0)), overview.Spouses.Length);
 
         Check(session.SetPregnancyChanceDebug(1000), "Could not configure the pregnancy fixture.");
         for (int i = 0; i < 30; i++)

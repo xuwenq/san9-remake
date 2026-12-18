@@ -297,15 +297,12 @@ public partial class TraineeHudEntry : Node
         var simulation = world.Simulation;
         var forces = simulation.Controls.Where(seat => seat.Kind == ControllerKind.Player)
             .Select(seat => seat.ForceId).ToHashSet();
-        if (IsEnabled)
-            foreach (var record in simulation.Trainees.Where(record => forces.Contains(record.ForceId) &&
-                record.Stage == TraineeStage.Training))
-            {
-                if (record.PendingMenu.IsEmpty && record.MentorId is not null) continue;
-                int id = record.OfficerId;
-                AddEntry(record.PendingMenu.IsEmpty ? "等待拜师" : "培养待选择",
-                    () => { if (OverviewForOfficer(id) is { } overview) Open(overview); });
-            }
+        if (IsEnabled && (simulation.Trainees.Any(t => forces.Contains(t.ForceId)) ||
+            world.Officers.Any(o => o.OwnerId is int owner && forces.Contains(owner) && simulation.PromotedOfficers.Contains(o.Id))))
+        {
+            var active = simulation.Trainees.Where(t => forces.Contains(t.ForceId)).ToArray();
+            AddEntry(active.Any(t => !t.PendingMenu.IsEmpty) ? "培养待选择" : "小兵名册 · F4", OpenRoster);
+        }
         if (!simulation.VirtualChildrenEnabled) return;
         foreach (var child in simulation.VirtualChildren.Where(child => !child.IsAdult && forces.Contains(child.ForceId))
             .OrderBy(child => child.ForceId != Session.View.PlayerForceId).ThenBy(child => child.BornXun).ThenBy(child => child.Id))
@@ -360,7 +357,7 @@ public partial class TraineeHudEntry : Node
     {
         if (input is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F4 }) return;
         GetViewport().SetInputAsHandled();
-        Open();
+        OpenRoster();
     }
 
     public override void _ExitTree() => _ui.Dispose();
@@ -383,6 +380,70 @@ public partial class TraineeHudEntry : Node
     }
 
     /// <summary>Opens the page that matches the candidate's stage; event 25 takes priority over the training page.</summary>
+    private AcceptDialog? _roster;
+    private void OpenRoster()
+    {
+        if (!IsEnabled || !Anchor.Turn.IsStrategy || Overlay.HasModal || _page is not null || _roster is not null) return;
+        var world = Session.Snapshot;
+        var forces = world.Simulation.Controls.Where(c => c.Kind == ControllerKind.Player).Select(c => c.ForceId).ToHashSet();
+        var dialog = _roster = new AcceptDialog { Title = "小兵名册 · 培养中与在任毕业生", OkButtonText = "返回", Exclusive = true };
+        var scroll = new ScrollContainer { CustomMinimumSize = new(600, 360) };
+        var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        dialog.AddChild(scroll); scroll.AddChild(rows);
+        foreach (var record in world.Simulation.Trainees.Where(t => forces.Contains(t.ForceId)))
+        {
+            int id = record.OfficerId;
+            var overview = Session.Trainee(record.ForceId)!;
+            string status = record.Stage == TraineeStage.WaitingForActivation ? "待提拔" :
+                record.Stage == TraineeStage.Completed ? "待入仕" : overview.IsPaused ? "暂离" :
+                overview.HasOpenMenu ? "待选兵法" : record.MentorId is null or -1 ? "待拜师" : "培养中";
+            var name = Session.Definitions.Officers.FirstOrDefault(p => p.Id == id)?.Name ?? "待补全";
+            var mentor = overview.MentorNameKey is { } key ? TraineeCopy.Of(Texts, key) : "无";
+            var row = new Button { Text = $"{name}　{status}　剩余 {record.Countdown}/{record.TrainingDuration} 旬　导师：{mentor}",
+                Disabled = record.Stage != TraineeStage.Training, CustomMinimumSize = new(0, 42) };
+            row.Pressed += () => { dialog.Hide(); if (OverviewForOfficer(id) is { } current) Open(current); };
+            rows.AddChild(row);
+        }
+        foreach (var officer in world.Officers.Where(o => o.IsServing && o.OwnerId is int owner && forces.Contains(owner) &&
+            world.Simulation.PromotedOfficers.Contains(o.Id)))
+        {
+            var person = Session.Definitions.Officers.FirstOrDefault(p => p.Id == officer.Id);
+            rows.AddChild(new Label { Text = $"{person?.Name}　已出师　忠诚 {officer.Loyalty}", TooltipText = person?.Biography ?? "" });
+        }
+        if (rows.GetChildCount() == 0) rows.AddChild(new Label { Text = "暂无培养记录" });
+        dialog.VisibilityChanged += () => { if (!dialog.Visible) { _roster = null; dialog.QueueFree(); } };
+        AddChild(dialog); dialog.PopupCentered(new(660, 460));
+    }
+
+    private void EditProfile(TraineeOverview overview)
+    {
+        var person = Session.Definitions.Officers.FirstOrDefault(p => p.Id == overview.OfficerId);
+        if (person is null || _page is null) return;
+        var dialog = new ConfirmationDialog { Title = "提拔 · 姓名与培养期", OkButtonText = "确定", CancelButtonText = "取消",
+            DialogHideOnOk = false, Exclusive = true };
+        var body = new VBoxContainer(); dialog.AddChild(body);
+        var surname = new LineEdit { Text = person.Surname, PlaceholderText = "姓", MaxLength = 2 };
+        var given = new LineEdit { Text = person.GivenName, PlaceholderText = "名", MaxLength = 2 };
+        body.AddChild(new Label { Text = "姓、名分别为一至两个汉字" }); body.AddChild(surname); body.AddChild(given);
+        body.AddChild(new Label { Text = "培养总旬数（已过旬数不重置）" });
+        var duration = new SpinBox { MinValue = 1, MaxValue = 99, Value = overview.TrainingDuration, Rounded = true };
+        body.AddChild(duration);
+        var error = new Label(); body.AddChild(error);
+        dialog.Confirmed += () =>
+        {
+            duration.Apply();
+            var result = Session.Apply(Session.Request(new TraineeProfileOperation(person.Id, surname.Text.Trim(), given.Text.Trim(), (int)duration.Value)));
+            if (result.Disposition != SessionDisposition.Accepted)
+            { error.Text = "请检查姓名、重名及培养总旬数（须大于已过旬数）。"; return; }
+            RefreshTexts();
+            dialog.Hide();
+            _followUps.Enqueue((person.Id, FollowUp.Mentor));
+            _page?.QueueFree(); _page = null;
+        };
+        dialog.Canceled += dialog.QueueFree;
+        _page.AddChild(dialog); dialog.PopupCentered(new(490, 330));
+    }
+
     internal void Open()
     {
         if (Overview() is { } overview) Open(overview);
@@ -392,7 +453,7 @@ public partial class TraineeHudEntry : Node
     {
         if (!IsEnabled || !Anchor.Turn.IsStrategy || Overlay.HasModal || _page is not null) return;
         if (overview.HasOpenMenu) { ShowDialog(overview); return; }
-        if (overview.Stage == TraineeStage.Training && overview.MentorId is null) { ShowMentor(overview); return; }
+        if (overview.Stage == TraineeStage.Training && overview.MentorId is null or -1) { ShowMentor(overview); return; }
         ShowMain(overview);
     }
 
@@ -664,6 +725,7 @@ public partial class TraineeHudEntry : Node
     {
         var window = new TraineeMentorView
         {
+            EditProfile = () => EditProfile(overview),
             Texts = Texts, Service = Service, Textures = _ui, Screen = MentorScreen(overview),
             TacticRows = BuildTacticGrid(),
             Closed = () => _page = null,
@@ -704,15 +766,15 @@ public partial class TraineeHudEntry : Node
             TacticRows = BuildTacticGrid(), LearnedTactics = overview.LearnedTactics,
             PortraitKey = overview.PortraitKey, OfficerId = overview.OfficerId, OfficerNameKey = overview.NameKey,
             Closed = () => _page = null,
-            Chosen = project => Decide(() =>
+            TryChoose = project =>
             {
+                if (!Session.CanEditWorld) { Show("请等当前操作完成后再选择。", 5); return false; }
                 var outcome = Session.ChooseTeachingProject(overview.OfficerId, project);
-                if (!outcome.Accepted) return "该项目未获接受，选项仍然保留。";
-                // The original animation and the words it precedes are one operation; queue them together so no
-                // other event's dialogue can slip between the student's 习得 and 「完成了」.
+                if (!outcome.Accepted) { Show("该项目未获接受，请重新选择。", 5); return false; }
                 EnqueueTeaching(outcome, overview, Names(overview.OfficerId));
-                return $"已选择「{TraineeCopy.Of(Texts, TraineeTextKeys.Project(project))}」，习得 {outcome.Learned.Length} 项兵法。";
-            })
+                Show($"已选择「{TraineeCopy.Of(Texts, TraineeTextKeys.Project(project))}」，习得 {outcome.Learned.Length} 项兵法。", 5);
+                return true;
+            }
         };
         _page = window;
         Overlay.AddPriorityWorkflow(window);

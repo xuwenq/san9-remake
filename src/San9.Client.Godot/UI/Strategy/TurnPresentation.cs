@@ -283,6 +283,7 @@ public sealed class TurnPresentation(GameSession session, bool enterStrategy = f
     private void FailPresentation(Exception error)
     {
         Day?.EndSceneFastForward();
+        SessionLog.Current?.Write($"presentation failed screen={Screen} {error}");
         Error = error.Message; _presentationFailed = true; Screen = TurnScreen.Failed;
     }
 
@@ -291,8 +292,9 @@ public sealed class TurnPresentation(GameSession session, bool enterStrategy = f
         if (_pending is not { IsCompleted: true }) return false;
         try
         {
-            var transitions = _pending.PreparedTransitions;
+            // Complete releases the session even when the worker faulted. Reading PreparedTransitions first can throw before that cleanup.
             var result = _pending.Complete();
+            var transitions = _pending.PreparedTransitions;
             if (result.Disposition == SessionDisposition.AlreadyProcessed)
             {
                 // G13：序号落后说明上一轮其实已经提交成功，只是提交后步骤出错才进了 Failed。状态已经推进，
@@ -325,6 +327,7 @@ public sealed class TurnPresentation(GameSession session, bool enterStrategy = f
         catch (Exception error)
         {
             // G13：首次异常必须留下完整堆栈，否则玩家只能反馈「推进失败：None」这种无法定位的信息。
+            SessionLog.Current?.Write($"publish failed screen={Screen} {SessionLog.Describe(session.Snapshot.Simulation)} {error}");
             global::Godot.GD.PrintErr($"[San9] TurnPresentation.Publish failed: {error}");
             Error = error.Message;
             _retryScreen = Screen;

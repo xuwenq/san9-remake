@@ -18,7 +18,7 @@ public static class PortraitUsage
         var catalog = await ContentCatalogFiles.LoadAsync(root, token, player);
         byte[]? personal = await PlayerDefinitionFiles.ReadOptionalAsync(player.Officers, token);
         var defaults = new Dictionary<string, IReadOnlyDictionary<int, OfficerDefaults>>(StringComparer.OrdinalIgnoreCase);
-        var users = new HashSet<(string Key, string Name)>();
+        var users = new HashSet<(string Key, int Id, string Name, string? Scenario)>();
         await ReadDefaults(PackageFiles.Resolve(root, catalog.OfficerDefaults));
         foreach (var entry in catalog.Scenarios)
         {
@@ -30,18 +30,22 @@ public static class PortraitUsage
             await using var stream = File.OpenRead(path);
             var scenario = await JsonSerializer.DeserializeAsync<ScenarioPeople>(stream, ScenarioContentFiles.DataJsonOptions, token)
                 ?? throw new InvalidDataException($"剧本 {entry.Id} 缺少武将资料。");
-            string Scope(string name) => $"{name}（剧本 {entry.Id}）";
             var additional = scenario.AdditionalOfficerDefaults.ToDictionary(o => o.Id);
             foreach (var person in additional.Values)
-                if (person.PortraitKey is { } key) users.Add((key, Scope(person.Name)));
+                if (person.PortraitKey is { } key) users.Add((key, person.Id, person.Name, entry.Id));
             foreach (var person in scenario.Officers)
                 if (person.Overrides.PortraitKey?.Value is { } key)
                 {
                     var profile = additional.GetValueOrDefault(person.Id) ?? people.GetValueOrDefault(person.Id);
-                    users.Add((key, Scope(profile?.Name ?? $"武将 {person.Id}")));
+                    users.Add((key, person.Id, profile?.Name ?? $"武将 {person.Id}", entry.Id));
                 }
         }
-        return users.OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
+        return users.GroupBy(p => (p.Key, p.Id, p.Name)).Select(group =>
+        {
+            var scenarios = group.Select(p => p.Scenario).OfType<string>().Distinct().ToArray();
+            string detail = scenarios.Length == 0 ? "" : $"（剧本 {string.Join("、", scenarios)}）";
+            return (group.Key.Key, Name: group.Key.Name + detail);
+        }).OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
 
         async Task<IReadOnlyDictionary<int, OfficerDefaults>> ReadDefaults(string path)
         {
@@ -51,7 +55,7 @@ public static class PortraitUsage
                 throw new InvalidDataException("人物资料版本不符，请重建内容包。");
             var index = PlayerOfficerFiles.Merge(data, personal).Officers.ToDictionary(o => o.Id);
             foreach (var person in index.Values)
-                if (person.PortraitKey is { } key) users.Add((key, person.Name));
+                if (person.PortraitKey is { } key) users.Add((key, person.Id, person.Name, null));
             defaults.Add(path, index);
             return index;
         }

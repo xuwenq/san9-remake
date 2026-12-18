@@ -1,0 +1,60 @@
+{
+  "id": "414-portrait-publish",
+  "title": "防止对白取景保存失败破坏立绘清单及旧图",
+  "reason": "防止对白取景保存失败破坏立绘清单及旧图",
+  "files": [
+    "src/San9.Application/Authoring/PortraitEditorWorkspace.cs",
+    "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+    "tests/San9.Application.Tests/PortraitEditorWorkspaceTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitEditorWorkspace.cs",
+      "old": "        string path = ContentMode\n            ? IsAuthored(key)\n                ? $\"images/dialogue02/person-{Pack.Portraits.Single(p => Pack.Key(p.Id) == key).Id}{Extension}\"\n                : $\"images/dialogue02/person-{Portrait(key).Id.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}{Extension}\"\n",
+      "new": "        string path = ContentMode\n            ? $\"images/dialogue02/person-{Portrait(key).Id.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}{Extension}\"\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitEditorWorkspace.cs",
+      "old": "                bool exists = File.Exists(path);\n                AtomicWrite(path, bytes);\n                if (!exists) created.Add(path);",
+      "new": "                AtomicWrite(path, bytes);\n                created.Add(path);\n                ImageAssetFiles.VerifyFile(Root, file);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitEditorWorkspace.cs",
+      "old": "File.Move(temporary, path, overwrite: true);",
+      "new": "File.Move(temporary, path, overwrite: false);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitEditorWorkspace.cs",
+      "old": "if (_ownedImages.Count == 0 || !Directory.Exists(Root)) return;",
+      "new": "if (ContentMode || _ownedImages.Count == 0 || !Directory.Exists(Root)) return;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitEditorWorkspace.cs",
+      "old": "            AtomicFile.Write(manifestPath, manifest, CheckSnapshot);\n            string framingPath = Path.Combine(Root, PortraitFramingFiles.FileName);\n            byte[] framingBytes = PortraitFramingFiles.Serialize(framings);\n            if (!File.Exists(framingPath) || !File.ReadAllBytes(framingPath).AsSpan().SequenceEqual(framingBytes))\n                AtomicFile.Write(framingPath, framingBytes, () => { });\n",
+      "new": "            // The manifest is the commit point. Never remove images referenced by a published manifest.\n            string framingPath = Path.Combine(Root, PortraitFramingFiles.FileName);\n            byte[] framingBytes = PortraitFramingFiles.Serialize(framings);\n            byte[]? previous = File.Exists(framingPath) ? File.ReadAllBytes(framingPath) : null;\n            bool changed = previous is null || !previous.AsSpan().SequenceEqual(framingBytes);\n            if (changed) AtomicFile.Write(framingPath, framingBytes);\n            try { AtomicFile.Write(manifestPath, manifest, CheckSnapshot); }\n            catch\n            {\n                if (changed && File.ReadAllBytes(framingPath).AsSpan().SequenceEqual(framingBytes))\n                {\n                    if (previous is null) File.Delete(framingPath);\n                    else AtomicFile.Write(framingPath, previous);\n                }\n                throw;\n            }\n            created.Clear();\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitEditorWorkspace.cs",
+      "old": "            var referenced = next.Assets.Select(a => a.Path).ToHashSet(StringComparer.Ordinal);",
+      "new": "            // The backup manifest must still have its source images.\n            var referenced = next.Assets.Concat(package.Assets).Select(a => a.Path).ToHashSet(StringComparer.Ordinal);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+      "old": "return bytes.Length > 0 ? bytes : image.Encode();",
+      "new": "return bytes.Length > 0 ? bytes : throw new InvalidDataException(\"WebP 编码失败，未保存立绘。\");"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/PortraitEditorWorkspaceTests.cs",
+      "old": "            workspace.SetCutoutFraming(key, framing);\n            workspace.Save();\n            var reloaded",
+      "new": "            workspace.SetCutoutFraming(key, framing);\n            string framingPath = Path.Combine(root, PortraitFramingFiles.FileName);\n            byte[] before = File.ReadAllBytes(workspace.ManifestPath);\n            Directory.CreateDirectory(framingPath);\n            var failure = Record.Exception(workspace.Save);\n            Assert.True(failure is IOException or UnauthorizedAccessException);\n            Assert.Equal(before, File.ReadAllBytes(workspace.ManifestPath));\n            Assert.True(workspace.HasChanges);\n            Directory.Delete(framingPath);\n            workspace.Save();\n            var reloaded"
+    }
+  ]
+}

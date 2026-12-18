@@ -95,7 +95,7 @@ public partial class PersonnelCommandView : FixedPage
             var targetPerson = Draft.View.Officers.SingleOrDefault(p => p.Id == Draft.TargetId);
             Properties(at + new Vector2(312,48),
                 new(CommandText.Resolve(Texts, "label.force"), targetPerson?.OwnerId is int owner ? Texts.Resolve(Draft.View.Forces.Single(f => f.Id == owner).NameKey) : targetPerson is null ? "" : "—", 80),
-                new(CommandText.Resolve(Texts, "label.loyalty"), targetPerson?.OwnerId is null ? "" : Math.Min(100,Draft.View.World.Officers.Single(p => p.Id == targetPerson.Id).Loyalty).ToString(), 40));
+                new(CommandText.Resolve(Texts, "label.loyalty"), targetPerson?.OwnerId is null ? "" : Draft.View.World.Officers.Single(p => p.Id == targetPerson.Id).Loyalty.ToString(), 40));
             window.ActionButton(CommandText.Resolve(Texts, "label.actor"), "edit", new(0,216,104,40), SelectOfficers).Disabled = Draft.Candidates.IsEmpty;
             AdvisedRoster(at + new Vector2(104,216));
         }

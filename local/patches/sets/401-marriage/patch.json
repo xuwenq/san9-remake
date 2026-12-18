@@ -1,0 +1,234 @@
+{
+  "id": "401-marriage",
+  "title": "婚姻与忠诚",
+  "reason": "配偶列表、线性费用与爵位席位",
+  "files": [
+    "src/San9.Core/Simulation/KinshipRules.cs",
+    "src/San9.Core/Simulation/Economy/RecruitmentRules.cs",
+    "src/San9.Core/Simulation/Economy/EconomicCycle.cs",
+    "src/San9.Core/Simulation/SimulationEngine.Editor.cs",
+    "src/San9.Application/Presentation/WorldEditorDraft.cs",
+    "src/San9.Application/Presentation/AppointmentDraft.cs",
+    "src/San9.Application/Presentation/PersonnelCatalog.cs",
+    "src/San9.Application/Presentation/WorldMessageContext.cs",
+    "src/San9.Client.Godot/UI/Strategy/MissionCommandView.cs",
+    "src/San9.Client.Godot/UI/Strategy/PersonnelCommandView.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+    "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+    "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+    "tests/San9.Application.Tests/WorldMessageContextTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "    private const int MaximumMarriageSpouses = 8;\n\n    public static int MarriageSpouseLimit(PoliticalRulebook politics, int? rankId)\n    {\n        if (rankId is not int id || !politics.Ranks.TryGetValue(id, out var rank) || rank.IsUnranked)\n            return 1;\n        if (id == politics.ImperialRankId || id == politics.ProclamationRankId)\n            return MaximumMarriageSpouses;\n        return Math.Min(MaximumMarriageSpouses - 1, 2 + politics.Ranks.Values.Count(\n            lower => !lower.IsUnranked && lower.Precedence < rank.Precedence));\n    }\n    private const int MarriageBaseCost = 3000;\n",
+      "new": "    public const int SpouseLoyalty = 255;\n    public static int MarriageSpouseLimit(PoliticalRulebook politics, int? rankId)\n    {\n        if (rankId is not int id || !politics.Ranks.TryGetValue(id, out var rank) || rank.IsUnranked) return 3;\n        if (id == politics.ImperialRankId || id == politics.ProclamationRankId) return 108;\n        int step = politics.Ranks.Values.Count(r => !r.IsUnranked && r.Precedence <= rank.Precedence);\n        int steps = politics.Ranks.Values.Count(r => !r.IsUnranked) - 1;\n        return 3 + (int)Math.Round(105d * step / steps, MidpointRounding.AwayFromZero);\n    }\n\n    internal static bool IsRulerSpouse(WorldMutation world, OfficerState person, int forceId) =>\n        world.Forces.TryGetValue(forceId, out var force) && force.LeaderId is int ruler &&\n        (HasRelation(person, OfficerRelationKind.Spouse, ruler) ||\n         world.AllOfficers.TryGetValue(ruler, out var leader) && HasRelation(leader, OfficerRelationKind.Spouse, person.Id));\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "        return spouseCount >= 31\n            ? int.MaxValue\n            : (int)Math.Min(int.MaxValue, (long)MarriageBaseCost << spouseCount);\n    }\n\n",
+      "new": "        return (int)Math.Min(int.MaxValue, (spouseCount + 1L) * 1000);\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "second.OwnerId!.Value, 100",
+      "new": "second.OwnerId!.Value, SpouseLoyalty"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/Economy/RecruitmentRules.cs",
+      "old": "        // 君主配偶的忠诚锁死 100：任何招揽、离间或事件都不能把它拉下来。\n        if (world.Forces.TryGetValue(forceId, out var force) && force.LeaderId is int ruler &&\n            (KinshipRules.HasRelation(person, OfficerRelationKind.Spouse, ruler) ||\n             world.AllOfficers.TryGetValue(ruler, out var leader) && KinshipRules.HasRelation(leader, OfficerRelationKind.Spouse, personId)))\n            value = 100;\n",
+      "new": "        if (KinshipRules.IsRulerSpouse(world, person, forceId)) value = KinshipRules.SpouseLoyalty;\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/Economy/EconomicCycle.cs",
+      "old": "int loyalty = Math.Clamp(person.Loyalty + (paid ? 1 : -1), 0, 255);",
+      "new": "int loyalty = KinshipRules.IsRulerSpouse(world, person, force.Id) ? KinshipRules.SpouseLoyalty :\n                Math.Clamp(person.Loyalty + (paid ? 1 : -1), 0, 255);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.Editor.cs",
+      "old": "person.Loyalty, 0, 100",
+      "new": "person.Loyalty, 0, 255"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/WorldEditorDraft.cs",
+      "old": "\"忠诚\", 0, 100",
+      "new": "\"忠诚\", 0, 255"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/AppointmentDraft.cs",
+      "old": "Math.Min(100, person.Loyalty)",
+      "new": "person.Loyalty"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/PersonnelCatalog.cs",
+      "old": "Math.Min(100, people[id].Loyalty)",
+      "new": "people[id].Loyalty"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/WorldMessageContext.cs",
+      "old": "Math.Min(100, p.Loyalty)",
+      "new": "p.Loyalty"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/MissionCommandView.cs",
+      "old": "Math.Min(100,target.Loyalty)",
+      "new": "target.Loyalty"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/PersonnelCommandView.cs",
+      "old": "Math.Min(100,Draft.View.World.Officers.Single(p => p.Id == targetPerson.Id).Loyalty)",
+      "new": "Draft.View.World.Officers.Single(p => p.Id == targetPerson.Id).Loyalty"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "配偶忠诚锁定 100",
+      "new": "配偶忠诚锁定 255"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "配偶忠诚锁定 100",
+      "new": "配偶忠诚锁定 255"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "费用按婚姻累计翻倍",
+      "new": "每婚一次加 1,000 金（含已故配偶）"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "Math.Max(Overview.MarriageSpouseLimit, Overview.Spouses.Length)",
+      "new": "Math.Max(1, Overview.Spouses.Length + (Overview.MarriageSpouseRemaining > 0 ? 1 : 0))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "        Ruler(194);",
+      "new": "        Ruler(194);\n        Layout.AddChild(KinshipChrome.Action(Textures, new(402, 108, 220, 44),\n            $\"配偶一览 {Overview.Spouses.Length}/{Overview.MarriageSpouseLimit}\", 18, OpenRoster));"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "    private void SelectSpouse()",
+      "new": "    private void OpenRoster()\n    {\n        var dialog = new AcceptDialog { Title = $\"配偶一览 · 剩余 {Overview.MarriageSpouseRemaining} 席\", OkButtonText = \"返回\" };\n        var scroll = new ScrollContainer { CustomMinimumSize = new(530, 390) };\n        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };\n        dialog.AddChild(scroll);\n        scroll.AddChild(rows);\n        void Jump(int index)\n        {\n            dialog.Hide();\n            _spouseIndex = index;\n            ShowSpouse();\n        }\n        if (Overview.MarriageSpouseRemaining > 0 && !Overview.RulerIsFemale)\n        {\n            var invite = new Button { Text = $\"前往迎娶空席 · {Overview.NextMarriageCost:N0} 金\" };\n            invite.Pressed += () => Jump(Overview.Spouses.Length);\n            rows.AddChild(invite);\n        }\n        for (int i = 0; i < Overview.Spouses.Length; i++)\n        {\n            int index = i;\n            var spouse = Overview.Spouses[i];\n            var row = new Button { Text = $\"{i + 1}　{PersonName(spouse.Name, spouse.NameKey)}　忠诚 {spouse.Loyalty}\",\n                CustomMinimumSize = new(0, 40) };\n            row.Pressed += () => Jump(index);\n            rows.AddChild(row);\n        }\n        dialog.VisibilityChanged += () => { if (!dialog.Visible) dialog.QueueFree(); };\n        AddChild(dialog);\n        dialog.PopupCentered(new(580, 490));\n    }\n\n    private void SelectSpouse()"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "Marry(1, 1, 3).Accepted);\n        Assert.Equal(before - 3000",
+      "new": "Marry(1, 1, 3).Accepted);\n        Assert.Equal(before - 1000"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "Assert.Equal(100, spouse",
+      "new": "Assert.Equal(255, spouse"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "InlineData(0, 1, CommandRejection.KinshipQuotaFull)",
+      "new": "InlineData(0, 3, CommandRejection.KinshipQuotaFull)"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "InlineData(8, 8, CommandRejection.KinshipQuotaFull)",
+      "new": "InlineData(8, 107, CommandRejection.None)"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "InlineData(8, 9, CommandRejection.KinshipQuotaFull)",
+      "new": "InlineData(8, 108, CommandRejection.KinshipQuotaFull)"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "BothHighestRanksAtEight",
+      "new": "BothHighestRanksAt108"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "1, 2, 3, 4, 5, 6, 7, 8, 8",
+      "new": "3, 18, 33, 48, 63, 78, 93, 108, 108"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "1, KinshipRules.MarriageSpouseLimit(politics, null)",
+      "new": "3, KinshipRules.MarriageSpouseLimit(politics, null)"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "    public void MarriagePriceDoublesAndSaturatesWithoutWrapping()\n    {\n        Assert.Equal(3000, KinshipRules.MarriageCost(0));\n        Assert.Equal(6000, KinshipRules.MarriageCost(1));\n        Assert.Equal(1572864000, KinshipRules.MarriageCost(19));\n        Assert.Equal(int.MaxValue, KinshipRules.MarriageCost(20));\n        Assert.Equal(int.MaxValue, KinshipRules.MarriageCost(32));\n    }\n\n",
+      "new": "    public void MarriagePriceIncreasesLinearlyWithoutWrapping()\n    {\n        Assert.Equal(1000, KinshipRules.MarriageCost(0));\n        Assert.Equal(2000, KinshipRules.MarriageCost(1));\n        Assert.Equal(3000, KinshipRules.MarriageCost(2));\n        Assert.Equal(108000, KinshipRules.MarriageCost(107));\n        Assert.Equal(int.MaxValue, KinshipRules.MarriageCost(int.MaxValue));\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "QuarterlyPromotionOpensASecondMarriageSeat",
+      "new": "QuarterlyPromotionExpandsMarriageSeats"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "Assert.Equal(0, session.Kinship(1).MarriageSpouseRemaining);\n        Assert.Equal(\"配偶名额已满\", Bride(session, 43).Reason);",
+      "new": "Assert.Equal(2, session.Kinship(1).MarriageSpouseRemaining);\n        Assert.True(Bride(session, 43).Eligible);"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "Assert.Equal(2, overview.MarriageSpouseLimit);\n        Assert.Equal(1, overview.MarriageSpouseRemaining);",
+      "new": "Assert.True(overview.MarriageSpouseLimit > 3);\n        Assert.Equal(overview.MarriageSpouseLimit - 1, overview.MarriageSpouseRemaining);"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "1, after.MarriageSpouseRemaining",
+      "new": "3, after.MarriageSpouseRemaining"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "6000, after.NextMarriageCost",
+      "new": "2000, after.NextMarriageCost"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "alreadyHasFamily ? CommandRejection.KinshipQuotaFull : CommandRejection.None,\n            engine.Marry",
+      "new": "CommandRejection.None,\n            engine.Marry"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "6000, Assert.Single(marriage.Events",
+      "new": "2000, Assert.Single(marriage.Events"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/WorldMessageContextTests.cs",
+      "old": "100, query.Query(\"person.loyalty\"",
+      "new": "150, query.Query(\"person.loyalty\""
+    }
+  ]
+}

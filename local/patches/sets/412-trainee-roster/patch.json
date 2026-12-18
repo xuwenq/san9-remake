@@ -1,0 +1,116 @@
+{
+  "id": "412-trainee-roster",
+  "title": "小兵提拔姓名与个人培养期、名册入口、教学失败保留选择",
+  "reason": "小兵提拔姓名与个人培养期、名册入口、教学失败保留选择",
+  "files": [
+    "src/San9.Application/SessionProtocol.cs",
+    "src/San9.Application/GameSession.Operations.cs",
+    "src/San9.Client.Godot/UI/Personnel/TraineeViews.cs",
+    "src/San9.Client.Godot/UI/Personnel/TraineeHudEntry.cs",
+    "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Application/SessionProtocol.cs",
+      "old": "[JsonDerivedType(typeof(TraineeMentorOperation)",
+      "new": "[JsonDerivedType(typeof(TraineeProfileOperation), \"trainee-profile\")]\n[JsonDerivedType(typeof(TraineeMentorOperation)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/SessionProtocol.cs",
+      "old": "public sealed record TraineeMentorOperation(",
+      "new": "public sealed record TraineeProfileOperation(int OfficerId, string Surname, string GivenName, int Duration) : SessionOperation;\npublic sealed record TraineeMentorOperation("
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "ChronicleEntry? Note, ImmutableArray<DeploymentPreset> DeploymentPresets);",
+      "new": "ChronicleEntry? Note, ImmutableArray<DeploymentPreset> DeploymentPresets,\n        San9.Content.Scenarios.SessionDefinitions? UpdatedIdentity);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "            var candidate = input.Simulation.Fork();",
+      "new": "            San9.Content.Scenarios.SessionDefinitions? updatedIdentity = null;\n            var candidate = input.Simulation.Fork();"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "                case TraineeMentorOperation mentorChoice:",
+      "new": "                case TraineeProfileOperation profile:\n                {\n                    var record = candidate.Trainees.FirstOrDefault(t => t.OfficerId == profile.OfficerId);\n                    var person = input.Definition.Definitions.Officers.FirstOrDefault(p => p.Id == profile.OfficerId);\n                    static bool ValidPart(string? part) => part is { Length: 1 or 2 } && part.All(c => c is >= '\\u4e00' and <= '\\u9fff');\n                    if (request.ControllerId != \"player\" || candidate.Boundary != SimulationBoundary.Stable ||\n                        originalAi.Continuation is not null || person is null || record is not { Stage: TraineeStage.Training } ||\n                        !IsPlayerForce(candidate, record.ForceId) || !ValidPart(profile.Surname) || !ValidPart(profile.GivenName) ||\n                        profile.Duration is < 1 or > 99 || record.Countdown <= 0)\n                        return Rejected(SessionRejection.InvalidRequest);\n                    string name = profile.Surname + profile.GivenName;\n                    if (input.Definition.Content.OfficerCatalog.Values.Concat(input.Definition.Definitions.Officers)\n                        .Any(p => p.Id != person.Id && p.Name == name) ||\n                        candidate.Snapshot.Simulation.VirtualChildren.Any(c => c.Named && c.FullName == name))\n                        return Rejected(SessionRejection.InvalidRequest);\n                    int elapsed = record.TrainingDuration - record.Countdown;\n                    if (profile.Duration <= elapsed) return Rejected(SessionRejection.InvalidRequest);\n                    updatedIdentity = input.Definition.PrepareIdentity(person with { Name = name, Surname = profile.Surname }, true);\n                    candidate.ReplaceTrainee(record with { TrainingDuration = profile.Duration, Countdown = profile.Duration - elapsed });\n                    break;\n                }\n                case TraineeMentorOperation mentorChoice:"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "history, completed, note, deploymentPresets);",
+      "new": "history, completed, note, deploymentPresets, updatedIdentity);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "                _simulation = commit.Simulation;",
+      "new": "                if (commit.UpdatedIdentity is { } updated) _definition.PublishIdentity(updated);\n                _simulation = commit.Simulation;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "            RunPostCommit(\"PublishKinshipIdentities\"",
+      "new": "            if (prepared.Commit.UpdatedIdentity is not null) RunPostCommit(\"RefreshTraineeProfile\", RefreshDefinitions);\n            RunPostCommit(\"PublishKinshipIdentities\""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeViews.cs",
+      "old": "    public TraineeMentorScreen Screen",
+      "new": "    public Action? EditProfile { get; init; }\n    public TraineeMentorScreen Screen"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeViews.cs",
+      "old": "        _policy = Screen.Policies.FirstOrDefault",
+      "new": "        if (EditProfile is not null)\n            AddChild(CommandWindow.CreateActionButton(Textures, \"姓名与培养期\", \"edit\",\n                new Rect2(RefPos(310, 920), new Vector2(180, 32)), EditProfile, 16));\n        _policy = Screen.Policies.FirstOrDefault"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeHudEntry.cs",
+      "old": "        if (IsEnabled)\n            foreach (var record in simulation.Trainees.Where(record => forces.Contains(record.ForceId) &&\n                record.Stage == TraineeStage.Training))\n            {\n                if (record.PendingMenu.IsEmpty && record.MentorId is not null) continue;\n                int id = record.OfficerId;\n                AddEntry(record.PendingMenu.IsEmpty ? \"等待拜师\" : \"培养待选择\",\n                    () => { if (OverviewForOfficer(id) is { } overview) Open(overview); });\n            }\n",
+      "new": "        if (IsEnabled && (simulation.Trainees.Any(t => forces.Contains(t.ForceId)) ||\n            world.Officers.Any(o => o.OwnerId is int owner && forces.Contains(owner) && simulation.PromotedOfficers.Contains(o.Id))))\n        {\n            var active = simulation.Trainees.Where(t => forces.Contains(t.ForceId)).ToArray();\n            AddEntry(active.Any(t => !t.PendingMenu.IsEmpty) ? \"培养待选择\" : \"小兵名册 · F4\", OpenRoster);\n        }\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeHudEntry.cs",
+      "old": "        Open();\n    }\n\n    public override void _ExitTree()",
+      "new": "        OpenRoster();\n    }\n\n    public override void _ExitTree()"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeHudEntry.cs",
+      "old": "    internal void Open()\n",
+      "new": "    private AcceptDialog? _roster;\n    private void OpenRoster()\n    {\n        if (!IsEnabled || !Anchor.Turn.IsStrategy || Overlay.HasModal || _page is not null || _roster is not null) return;\n        var world = Session.Snapshot;\n        var forces = world.Simulation.Controls.Where(c => c.Kind == ControllerKind.Player).Select(c => c.ForceId).ToHashSet();\n        var dialog = _roster = new AcceptDialog { Title = \"小兵名册 · 培养中与在任毕业生\", OkButtonText = \"返回\", Exclusive = true };\n        var scroll = new ScrollContainer { CustomMinimumSize = new(600, 360) };\n        var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };\n        dialog.AddChild(scroll); scroll.AddChild(rows);\n        foreach (var record in world.Simulation.Trainees.Where(t => forces.Contains(t.ForceId)))\n        {\n            int id = record.OfficerId;\n            var overview = Session.Trainee(record.ForceId)!;\n            string status = record.Stage == TraineeStage.WaitingForActivation ? \"待提拔\" :\n                record.Stage == TraineeStage.Completed ? \"待入仕\" : overview.IsPaused ? \"暂离\" :\n                overview.HasOpenMenu ? \"待选兵法\" : record.MentorId is null or -1 ? \"待拜师\" : \"培养中\";\n            var name = Session.Definitions.Officers.FirstOrDefault(p => p.Id == id)?.Name ?? \"待补全\";\n            var mentor = overview.MentorNameKey is { } key ? TraineeCopy.Of(Texts, key) : \"无\";\n            var row = new Button { Text = $\"{name}　{status}　剩余 {record.Countdown}/{record.TrainingDuration} 旬　导师：{mentor}\",\n                Disabled = record.Stage != TraineeStage.Training, CustomMinimumSize = new(0, 42) };\n            row.Pressed += () => { dialog.Hide(); if (OverviewForOfficer(id) is { } current) Open(current); };\n            rows.AddChild(row);\n        }\n        foreach (var officer in world.Officers.Where(o => o.IsServing && o.OwnerId is int owner && forces.Contains(owner) &&\n            world.Simulation.PromotedOfficers.Contains(o.Id)))\n        {\n            var person = Session.Definitions.Officers.FirstOrDefault(p => p.Id == officer.Id);\n            rows.AddChild(new Label { Text = $\"{person?.Name}　已出师　忠诚 {officer.Loyalty}\", TooltipText = person?.Biography ?? \"\" });\n        }\n        if (rows.GetChildCount() == 0) rows.AddChild(new Label { Text = \"暂无培养记录\" });\n        dialog.VisibilityChanged += () => { if (!dialog.Visible) { _roster = null; dialog.QueueFree(); } };\n        AddChild(dialog); dialog.PopupCentered(new(660, 460));\n    }\n\n    private void EditProfile(TraineeOverview overview)\n    {\n        var person = Session.Definitions.Officers.FirstOrDefault(p => p.Id == overview.OfficerId);\n        if (person is null || _page is null) return;\n        var dialog = new ConfirmationDialog { Title = \"提拔 · 姓名与培养期\", OkButtonText = \"确定\", CancelButtonText = \"取消\",\n            DialogHideOnOk = false, Exclusive = true };\n        var body = new VBoxContainer(); dialog.AddChild(body);\n        var surname = new LineEdit { Text = person.Surname, PlaceholderText = \"姓\", MaxLength = 2 };\n        var given = new LineEdit { Text = person.GivenName, PlaceholderText = \"名\", MaxLength = 2 };\n        body.AddChild(new Label { Text = \"姓、名分别为一至两个汉字\" }); body.AddChild(surname); body.AddChild(given);\n        body.AddChild(new Label { Text = \"培养总旬数（已过旬数不重置）\" });\n        var duration = new SpinBox { MinValue = 1, MaxValue = 99, Value = overview.TrainingDuration, Rounded = true };\n        body.AddChild(duration);\n        var error = new Label(); body.AddChild(error);\n        dialog.Confirmed += () =>\n        {\n            duration.Apply();\n            var result = Session.Apply(Session.Request(new TraineeProfileOperation(person.Id, surname.Text.Trim(), given.Text.Trim(), (int)duration.Value)));\n            if (result.Disposition != SessionDisposition.Accepted)\n            { error.Text = \"请检查姓名、重名及培养总旬数（须大于已过旬数）。\"; return; }\n            RefreshTexts();\n            dialog.Hide();\n            _followUps.Enqueue((person.Id, FollowUp.Mentor));\n            _page?.QueueFree(); _page = null;\n        };\n        dialog.Canceled += dialog.QueueFree;\n        _page.AddChild(dialog); dialog.PopupCentered(new(490, 330));\n    }\n\n    internal void Open()\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeHudEntry.cs",
+      "old": "overview.Stage == TraineeStage.Training && overview.MentorId is null) { ShowMentor",
+      "new": "overview.Stage == TraineeStage.Training && overview.MentorId is null or -1) { ShowMentor"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeHudEntry.cs",
+      "old": "            Texts = Texts, Service = Service, Textures = _ui, Screen = MentorScreen(overview),",
+      "new": "            EditProfile = () => EditProfile(overview),\n            Texts = Texts, Service = Service, Textures = _ui, Screen = MentorScreen(overview),"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/TraineeHudEntry.cs",
+      "old": "            Chosen = project => Decide(() =>\n            {\n                var outcome = Session.ChooseTeachingProject(overview.OfficerId, project);\n                if (!outcome.Accepted) return \"该项目未获接受，选项仍然保留。\";\n                // The original animation and the words it precedes are one operation; queue them together so no\n                // other event's dialogue can slip between the student's 习得 and 「完成了」.\n                EnqueueTeaching(outcome, overview, Names(overview.OfficerId));\n                return $\"已选择「{TraineeCopy.Of(Texts, TraineeTextKeys.Project(project))}」，习得 {outcome.Learned.Length} 项兵法。\";\n            })\n",
+      "new": "            TryChoose = project =>\n            {\n                if (!Session.CanEditWorld) { Show(\"请等当前操作完成后再选择。\", 5); return false; }\n                var outcome = Session.ChooseTeachingProject(overview.OfficerId, project);\n                if (!outcome.Accepted) { Show(\"该项目未获接受，请重新选择。\", 5); return false; }\n                EnqueueTeaching(outcome, overview, Names(overview.OfficerId));\n                Show($\"已选择「{TraineeCopy.Of(Texts, TraineeTextKeys.Project(project))}」，习得 {outcome.Learned.Length} 项兵法。\", 5);\n                return true;\n            }\n"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs",
+      "old": "    private static GameSession Started(int countdown)",
+      "new": "    [Fact]\n    public void PromotionProfilePreservesElapsedXunsAndSurvivesReload()\n    {\n        var source = Scenario(day: 21);\n        var game = Started(source, 7);\n        var op = new TraineeProfileOperation(OfficerId, \"夏侯\", \"清\", 15);\n        Assert.Equal(SessionDisposition.Rejected, game.Apply(game.Request(op with { Duration = 2 })).Disposition);\n        Assert.Equal(SessionDisposition.Accepted, game.Apply(game.Request(op)).Disposition);\n        var restored = SaveService.Decode(SaveService.Encode(game), source);\n        Assert.Equal(\"夏侯清\", restored.Definitions.Officers.Single(p => p.Id == OfficerId).Name);\n        Assert.Equal(13, restored.Trainees.Single().Countdown);\n    }\n\n    private static GameSession Started(int countdown)"
+    }
+  ]
+}

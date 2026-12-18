@@ -1,0 +1,49 @@
+{
+  "id": "420-child-snapshot",
+  "title": "恢复虚拟子女会话身份并防止旬推进投影崩溃",
+  "reason": "恢复虚拟子女会话身份并防止旬推进投影崩溃",
+  "files": [
+    "src/San9.Application/Presentation/StrategySnapshot.cs",
+    "src/San9.Application/GameSession.Kinship.cs",
+    "src/San9.Application/GameSession.Lifecycle.cs",
+    "tests/San9.Application.Tests/KinshipSeatSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/StrategySnapshot.cs",
+      "old": "    private readonly IReadOnlyDictionary<int, OfficerDisplayDefinition> _officers;",
+      "new": "    private readonly IReadOnlyDictionary<int, OfficerDisplayDefinition> _officers;\n    private readonly ScenarioInitialState _definition;\n    private readonly SessionDefinitions _additions;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/StrategySnapshot.cs",
+      "old": "        Rules = rules;",
+      "new": "        _definition = definition; _additions = additions ?? SessionDefinitions.Empty;\n        Rules = rules;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/StrategySnapshot.cs",
+      "old": "    public StrategySnapshot Project(WorldSnapshot world, CompanionSettings? companion = null) => new(this, world, companion);",
+      "new": "    public StrategySnapshot Project(WorldSnapshot world, CompanionSettings? companion = null)\n    {\n        // An old save may contain an admitted virtual child without its session display identity.\n        // A resolution transition is projected before post-commit identity repair, so synthesize a\n        // transient projection identity from authoritative child state instead of aborting the advance.\n        var missing = world.Simulation.VirtualChildren.Where(child => child.Named &&\n            world.Officers.Any(officer => officer.Id == child.Id) && !_officers.ContainsKey(child.Id) &&\n            !_additions.OfficerIds.Contains(child.Id)).ToArray();\n        if (missing.Length == 0) return new(this, world, companion);\n        var people = _additions.Officers.ToBuilder();\n        var identities = _additions.Identities.ToBuilder();\n        var ids = _additions.OfficerIds.ToHashSet();\n        foreach (var child in missing)\n        {\n            var person = OfficerDefaults.Create(child.Id) with\n            {\n                NameKey = $\"kinship.{child.Id}.name\", Name = child.FullName, Surname = child.Surname,\n                Biography = \"虚拟子女\", PortraitKey = child.PortraitKey, IsFemale = child.IsFemale,\n                BirthYear = world.Clock.Year - 16, LifespanTier = child.LifespanTier,\n                Personality = child.Personality, Affinity = child.Affinity, BloodlineId = child.FatherId\n            };\n            people.Add(person); identities.Add(SessionDefinitions.Identity(person)); ids.Add(child.Id);\n        }\n        var additions = _additions with\n        {\n            OfficerIds = [.. ids.Order()],\n            Identities = [.. identities.OrderBy(person => person.Id)],\n            Officers = [.. people.OrderBy(person => person.Id)]\n        };\n        return new(new StrategySnapshotSource(_definition, Rules, additions), world, companion);\n    }"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "    private void PublishKinshipIdentities(IReadOnlyList<DomainEvent> events)",
+      "new": "    internal void RepairMissingKinshipIdentities()\n    {\n        bool changed = false;\n        foreach (var child in Snapshot.Simulation.VirtualChildren.Where(c => c.Named &&\n            (c.IsAdult || Snapshot.Officers.Any(o => o.Id == c.Id)) && !Definitions.OfficerIds.Contains(c.Id)))\n        {\n            _definition.Append(KinshipDefinition(child));\n            changed = true;\n        }\n        if (!changed) return;\n        _capture = null; HasUnsavedChanges = true; RefreshDefinitions();\n    }\n\n    private void PublishKinshipIdentities(IReadOnlyList<DomainEvent> events)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Lifecycle.cs",
+      "old": "        session.RepairMissingTraineeIdentities();",
+      "new": "        session.RepairMissingKinshipIdentities();\n        session.RepairMissingTraineeIdentities();"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "    [Fact]\n    public void TwoChildrenKeepIndependentProjectChoicesThroughSaveAndSettlement()",
+      "new": "    [Fact]\n    public void MissingAdmittedChildIdentityIsRebuiltBeforeTheNextAdvance()\n    {\n        var fixture = G01ScenarioTests.Fixture();\n        var scenario = fixture with\n        {\n            Officers = [.. fixture.Officers.Select(person => person.State.Id == 1\n                ? person with { State = person.State with { Surname = \"曹\", Relations = [new(OfficerRelationKind.Spouse, 41)] } }\n                : person), Woman(41, spouse: 1)]\n        };\n        var session = GameSession.Start(scenario, 321);\n        var child = session.DiagnosticAddChild(1, new SimulationEngine.KinshipDiagnosticSeed(\n            \"安\", KinshipTalentType.Strategist, KinshipPortraitCategory.CivilMale, 0, false,\n            new(30, 45, 45, 30), 9, 1, (int)(session.Snapshot.Clock.DayNumber / 10)));\n        Assert.True(session.ChooseChildMentor(1, child.Id, 1, 0).Accepted);\n        var snapshot = session.Capture();\n        var definitions = snapshot.Definitions with\n        {\n            OfficerIds = [.. snapshot.Definitions.OfficerIds.Where(id => id != child.Id)],\n            Identities = [.. snapshot.Definitions.Identities.Where(id => id.Id != child.Id)],\n            Officers = [.. snapshot.Definitions.Officers.Where(id => id.Id != child.Id)]\n        };\n        var brokenOldSave = snapshot with { Definitions = definitions };\n        var restored = GameSession.Restore(scenario, brokenOldSave);\n        Assert.Contains(restored.Definitions.OfficerIds, id => id == child.Id);\n        // This transition used to throw KeyNotFoundException while projecting the newly admitted officer.\n        restored.AdvanceXun();\n        Assert.Contains(restored.Snapshot.Officers, officer => officer.Id == child.Id);\n    }\n\n    [Fact]\n    public void TwoChildrenKeepIndependentProjectChoicesThroughSaveAndSettlement()"
+    }
+  ]
+}

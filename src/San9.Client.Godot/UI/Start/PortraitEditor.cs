@@ -90,12 +90,15 @@ public partial class PortraitEditor : ModalView
                 !users.Any(user => user.Contains(filter, StringComparison.OrdinalIgnoreCase))) continue;
             var item = _list.CreateItem(root); item.SetMetadata(0, key);
             item.SetText(0, (modified ? "* " : "") + name); item.SetTooltipText(0, name);
-            item.SetText(1, users.Length == 0 ? "未使用" : users.Length <= 2 ? string.Join("、", users) : $"{users.Length}人");
+            item.SetText(1, users.Length == 0 ? "未使用" : UserNames(users));
             item.SetTooltipText(1, users.Length == 0 ? "未使用" : string.Join("、", users));
             if (key == _current) item.Select(0);
         }
         _refreshing = false;
     }
+    private static string UserNames(string[] users) => users.Length > 2 ? $"{users.Length}人" :
+        string.Join("、", users.Select(name => name.Split("（剧本 ", 2)[0]));
+
     private string[] PortraitUsers(string key) => _savedReferences[key].ToArray();
 
     private void Select(string key)
@@ -154,12 +157,12 @@ public partial class PortraitEditor : ModalView
         }
         _name.Editable = _workspace.IsAuthored(_current);
         _identity.Text = cutout is null
-            ? $"{portrait.Image.Width}×{portrait.Image.Height} · 无无背景立绘"
+            ? $"{portrait.Image.Width}×{portrait.Image.Height} · 未配透明立绘"
             : $"{portrait.Image.Width}×{portrait.Image.Height} · 无背景 {cutout.Image.Width}×{cutout.Image.Height}";
         var references = PortraitUsers(_current);
         _references.Visible = references.Length > 0;
-        _references.Text = references.Length <= 2 ? "使用者：" + string.Join("、", references) : $"使用者：{references.Length}人";
-        _references.TooltipText = string.Join("、", references.Take(12)) + (references.Length > 12 ? "…" : "");
+        _references.Text = "使用者：" + UserNames(references);
+        _references.TooltipText = string.Join("\n", references.Take(12)) + (references.Length > 12 ? "…" : "");
         UpdateCoordinates(portrait); _canvas.QueueRedraw(); _previews.QueueRedraw(); UpdateHistory();
     }
     private void Restore(bool basis)
@@ -283,6 +286,6 @@ public partial class PortraitEditor : ModalView
         using var gd = Image.CreateFromData(image.Width, image.Height, false,
             image.Channels switch { 1 => Image.Format.L8, 3 => Image.Format.Rgb8, _ => Image.Format.Rgba8 }, image.Pixels);
         byte[] bytes = gd.SaveWebpToBuffer(lossy: true, quality: 0.9f);
-        return bytes.Length > 0 ? bytes : image.Encode();
+        return bytes.Length > 0 ? bytes : throw new InvalidDataException("WebP 编码失败，未保存立绘。");
     }
 }

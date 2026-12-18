@@ -1,0 +1,53 @@
+{
+  "id": "405-marriage-default",
+  "title": "默认配偶上限从无爵位三人线性递增至皇帝七十二人",
+  "reason": "默认配偶上限从无爵位三人线性递增至皇帝七十二人",
+  "files": [
+    "src/San9.Core/Simulation/KinshipRules.cs",
+    "tests/San9.Core.Tests/KinshipSystemsTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "        int id = rank.Id;\n        if (id == politics.ImperialRankId || id == politics.ProclamationRankId) return 108;\n",
+      "new": ""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "int steps = politics.Ranks.Values.Count(r => !r.IsUnranked) - 1;",
+      "new": "int steps = politics.Ranks.Values.Count(r => !r.IsUnranked);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "105d * step / steps",
+      "new": "(72d - 3) * step / steps"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "8, 107, CommandRejection.None",
+      "new": "8, 71, CommandRejection.None"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "8, 108, CommandRejection.KinshipQuotaFull",
+      "new": "8, 72, CommandRejection.KinshipQuotaFull"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "MarriageLimitsFollowRankOrderAndKeepBothHighestRanksAt108",
+      "new": "MarriageLimitsRiseLinearlyFromThreeToSeventyTwo"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "3, 18, 33, 48, 63, 78, 93, 108, 108",
+      "new": "3, 12, 20, 29, 38, 46, 55, 63, 72"
+    }
+  ]
+}

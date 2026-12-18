@@ -201,9 +201,7 @@ public sealed class PortraitEditorWorkspace : IDisposable
         ValidateCutout(image);
         _ = Portrait(key);
         string path = ContentMode
-            ? IsAuthored(key)
-                ? $"images/dialogue02/person-{Pack.Portraits.Single(p => Pack.Key(p.Id) == key).Id}{Extension}"
-                : $"images/dialogue02/person-{Portrait(key).Id.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}{Extension}"
+            ? $"images/dialogue02/person-{Portrait(key).Id.ToString(CultureInfo.InvariantCulture)}-{Guid.NewGuid():N}{Extension}"
             : $"images/cutout-{Guid.NewGuid():N}.png";
         var framing = Cutout(key)?.Framing ?? DialoguePortraitFraming.Default;
         try { framing.Validate(image.Width, image.Height); }
@@ -472,9 +470,9 @@ public sealed class PortraitEditorWorkspace : IDisposable
                 byte[] bytes = _encoder is null ? png : _encoder(decoded);
                 string path = PackageFiles.Resolve(Root, file.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                bool exists = File.Exists(path);
                 AtomicWrite(path, bytes);
-                if (!exists) created.Add(path);
+                created.Add(path);
+                ImageAssetFiles.VerifyFile(Root, file);
             }
             // 2. Apply the draft to the content package.
             var package = _content!;
@@ -580,18 +578,31 @@ public sealed class PortraitEditorWorkspace : IDisposable
             byte[] manifest = JsonSerializer.SerializeToUtf8Bytes(next, PackageFiles.JsonOptions);
             string manifestPath = ManifestPath;
             if (File.Exists(manifestPath)) File.Copy(manifestPath, manifestPath + ".bak", overwrite: true);
-            AtomicFile.Write(manifestPath, manifest, CheckSnapshot);
+            // The manifest is the commit point. Never remove images referenced by a published manifest.
             string framingPath = Path.Combine(Root, PortraitFramingFiles.FileName);
             byte[] framingBytes = PortraitFramingFiles.Serialize(framings);
-            if (!File.Exists(framingPath) || !File.ReadAllBytes(framingPath).AsSpan().SequenceEqual(framingBytes))
-                AtomicFile.Write(framingPath, framingBytes, () => { });
+            byte[]? previous = File.Exists(framingPath) ? File.ReadAllBytes(framingPath) : null;
+            bool changed = previous is null || !previous.AsSpan().SequenceEqual(framingBytes);
+            if (changed) AtomicFile.Write(framingPath, framingBytes);
+            try { AtomicFile.Write(manifestPath, manifest, CheckSnapshot); }
+            catch
+            {
+                if (changed && File.ReadAllBytes(framingPath).AsSpan().SequenceEqual(framingBytes))
+                {
+                    if (previous is null) File.Delete(framingPath);
+                    else AtomicFile.Write(framingPath, previous);
+                }
+                throw;
+            }
+            created.Clear();
             _expected = manifest; _saved = Pack; _savedPortraits = _portraits; _content = next; _contentFramings = framings;
             _undo.Clear(); _redo.Clear();
             var baselines = _created.Values.SelectMany(p => new[] { p.Image.Path, p.Cutout?.Path })
                 .OfType<string>().Concat(_opened.ImageFiles().Select(p => p.Path)).ToHashSet(StringComparer.Ordinal);
             foreach (string path in _images.Keys.Where(p => !baselines.Contains(p) || File.Exists(PackageFiles.Resolve(Root, p))).ToArray())
                 _images.Remove(path);
-            var referenced = next.Assets.Select(a => a.Path).ToHashSet(StringComparer.Ordinal);
+            // The backup manifest must still have its source images.
+            var referenced = next.Assets.Concat(package.Assets).Select(a => a.Path).ToHashSet(StringComparer.Ordinal);
             foreach (string old in removedPaths)
             {
                 if (referenced.Contains(old) || baselines.Contains(old)) continue;
@@ -614,7 +625,7 @@ public sealed class PortraitEditorWorkspace : IDisposable
         {
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { output.Write(bytes); output.Flush(true); }
-            File.Move(temporary, path, overwrite: true);
+            File.Move(temporary, path, overwrite: false);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
@@ -623,7 +634,7 @@ public sealed class PortraitEditorWorkspace : IDisposable
     {
         // Only remove images observed in this session, after the published manifest has been verified.
         // Keep opening baselines alive until close so Restore remains valid after saving.
-        if (_ownedImages.Count == 0 || !Directory.Exists(Root)) return;
+        if (ContentMode || _ownedImages.Count == 0 || !Directory.Exists(Root)) return;
         try
         {
             using var publicationLock = LockPublication();

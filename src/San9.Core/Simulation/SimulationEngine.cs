@@ -68,10 +68,13 @@ public sealed partial class SimulationEngine
 
     public void SetPkSettings(bool otherOrders, bool otherTactics, bool battleDeaths, bool traineePromotion,
         bool swornBrotherhood, bool marriage, bool virtualChildren, KinshipAdultPreset adultPreset,
-        bool? enhancedPregnancyChance = null)
+        bool? enhancedPregnancyChance = null, int? maxConcurrentPregnancies = null, int? childrenPerSpouse = null,
+        FamilyPeriods? periods = null)
     {
         if (_world.IsExecuting || _world.Simulation.Boundary != SimulationBoundary.Stable)
             throw new InvalidOperationException("PK settings require a stable world.");
+        if (periods is { Valid: false } || maxConcurrentPregnancies is < 1 or > 3 || childrenPerSpouse is < 1 or > 4 || !Enum.IsDefined(adultPreset))
+            throw new ArgumentException("Invalid kinship settings.");
         _world.EnterExecution();
         try
         {
@@ -86,6 +89,9 @@ public sealed partial class SimulationEngine
                 MarriageEnabled = marriage,
                 VirtualChildrenEnabled = virtualChildren,
                 EnhancedPregnancyChance = enhancedPregnancyChance ?? mutation.Simulation.EnhancedPregnancyChance,
+                MaxConcurrentPregnancies = maxConcurrentPregnancies ?? mutation.Simulation.MaxConcurrentPregnancies,
+                ChildrenPerSpouse = childrenPerSpouse ?? mutation.Simulation.ChildrenPerSpouse,
+                CustomPeriods = periods ?? (adultPreset == mutation.Simulation.AdultPreset ? mutation.Simulation.CustomPeriods : null),
                 AdultPreset = adultPreset
             });
             _world.Commit(mutation);

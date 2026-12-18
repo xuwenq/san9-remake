@@ -56,7 +56,7 @@ internal static class TraineeSpecialEvents
         // +3 xun and the one-shot extended flag; the growth that C=2 would have awarded is skipped.
         Commit(context, record with
         {
-            Countdown = Math.Min(TraineeRecord.InitialCountdown, record.Countdown + 3), Flags = record.Flags | TraineeFlags.Extended
+            Countdown = Math.Min(record.TrainingDuration, record.Countdown + 3), Flags = record.Flags | TraineeFlags.Extended
         }, 5);
         return true;
     }

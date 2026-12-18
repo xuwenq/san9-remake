@@ -617,6 +617,19 @@ public sealed partial class SharedDataEditorWorkspaceTests : IDisposable
     }
 
     [Fact]
+    public async Task MarriageOverridesSurviveRankPublication()
+    {
+        await Create();
+        var workspace = await SharedDataEditorWorkspace.OpenAsync(Player);
+        workspace.SetRank(workspace.GetRank(8000) with { SpouseLimit = 12, FirstMarriageCost = 400, MarriageCostStep = 0 });
+        await workspace.SaveAsync();
+        var loaded = await ScenarioContentFiles.LoadScenarioAsync(Path.Combine(_root, "b"), player: Player);
+        var rule = loaded.Information.Ranks.Single().ToRule();
+        Assert.Equal(12, rule.SpouseLimit);
+        Assert.Equal(400, San9.Core.Simulation.KinshipRules.MarriageCost(5, rule));
+    }
+
+    [Fact]
     public async Task FormationOfficeAndRankDraftsRestoreIndependentlyAndSaveTogether()
     {
         await Create(); var workspace = await SharedDataEditorWorkspace.OpenAsync(Player);

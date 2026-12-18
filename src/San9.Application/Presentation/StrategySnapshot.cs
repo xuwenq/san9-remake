@@ -202,6 +202,14 @@ public sealed class StrategySnapshot
     private readonly TreasureRulebook arrivalTreasures;
     private readonly Dictionary<int, ArrivalEstimate> arrivals = [];
 
+    internal int? VisibleHostileArrival(int unitId)
+    {
+        if (!World.Simulation.OtherForceOrdersVisible || military is null) return null;
+        if (!arrivals.TryGetValue(unitId, out var estimate))
+            arrivals.Add(unitId, estimate = (arrivalForecast ??= new(World, military, RegionCityIds, arrivalTreasures)).Estimate(unitId));
+        return estimate.Status == ArrivalEstimateStatus.Known ? estimate.Days : null;
+    }
+
     public ArrivalEstimate UnitArrival(int unitId)
     {
         if (military is null || !World.Units.Any(u => u.Id == unitId && u.OwnerId == PlayerForceId))

@@ -44,7 +44,11 @@ internal sealed class ScenarioSessionDefinition
     /// <summary>Replaces the display identity of a candidate that was rerolled while still waiting.</summary>
     internal void Replace(OfficerDefaults person) => Assign(person, replace: true);
 
-    private void Assign(OfficerDefaults person, bool replace)
+    private void Assign(OfficerDefaults person, bool replace) => Definitions = PrepareIdentity(person, replace);
+
+    internal void PublishIdentity(SessionDefinitions prepared) => Definitions = prepared;
+
+    internal SessionDefinitions PrepareIdentity(OfficerDefaults person, bool replace)
     {
         ArgumentNullException.ThrowIfNull(person);
         bool exists = Definitions.Officers.Any(p => p.Id == person.Id);
@@ -65,7 +69,7 @@ internal sealed class ScenarioSessionDefinition
             Officers = ImmutableArray.CreateRange(officers.OrderBy(p => p.Id).ToArray())
         };
         next.Validate(Content);
-        Definitions = next;
+        return next;
     }
 
 

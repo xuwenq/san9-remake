@@ -7,7 +7,26 @@ namespace San9.Application.Tests;
 public sealed class KinshipSeatSessionTests
 {
     [Fact]
-    public void QuarterlyPromotionOpensASecondMarriageSeat()
+    public void CustomRankQuotesAndChargesTheSameMarriageCost()
+    {
+        var fixture = PoliticalEventSessionTests.Scenario();
+        var scenario = fixture with
+        {
+            Forces = fixture.Forces.Select(f => f.Id == 1 ? f with { RankId = 700 } : f).ToArray(),
+            Information = fixture.Information with { Ranks = fixture.Information.Ranks.Select(r => r.Id == 700
+                ? r with { SpouseLimit = 2, FirstMarriageCost = 450, MarriageCostStep = 75 } : r).ToArray() },
+            Officers = [.. fixture.Officers, Woman(41)]
+        };
+        var session = GameSession.Start(scenario, 17);
+        Assert.Equal(2, session.Kinship(1).MarriageSpouseLimit);
+        Assert.Equal(450, session.Kinship(1).NextMarriageCost);
+        var result = session.Marry(1, 1, 41);
+        Assert.Equal(450, Assert.Single(result.Events.OfType<MarriageFormedEvent>()).Cost);
+        Assert.Equal(525, session.Kinship(1).NextMarriageCost);
+    }
+
+    [Fact]
+    public void QuarterlyPromotionExpandsMarriageSeats()
     {
         var fixture = PoliticalEventSessionTests.Scenario();
         var scenario = fixture with
@@ -21,14 +40,14 @@ public sealed class KinshipSeatSessionTests
         };
         var session = GameSession.Start(scenario, 17);
         Assert.True(session.Marry(1, 1, 41).Accepted);
-        Assert.Equal(0, session.Kinship(1).MarriageSpouseRemaining);
-        Assert.Equal("配偶名额已满", Bride(session, 43).Reason);
+        Assert.Equal(2, session.Kinship(1).MarriageSpouseRemaining);
+        Assert.True(Bride(session, 43).Eligible);
         for (int i = 0; i < 3; i++) session.AdvanceXun();
 
         var overview = session.Kinship(1);
         Assert.Equal("州牧", overview.MarriageRankName);
-        Assert.Equal(2, overview.MarriageSpouseLimit);
-        Assert.Equal(1, overview.MarriageSpouseRemaining);
+        Assert.True(overview.MarriageSpouseLimit > 3);
+        Assert.Equal(overview.MarriageSpouseLimit - 1, overview.MarriageSpouseRemaining);
         Assert.True(Bride(session, 43).Eligible);
         Assert.True(session.Marry(1, 1, 43).Accepted);
     }
@@ -60,10 +79,11 @@ public sealed class KinshipSeatSessionTests
 
         var after = session.Kinship(1);
         Assert.Empty(after.Spouses);
+        Assert.Equal(41, Assert.Single(after.LateSpouses).Id);
         Assert.Empty(after.Sworn);
-        Assert.Equal(1, after.MarriageSpouseRemaining);
-        Assert.Equal(2, after.SwornRemaining);
-        Assert.Equal(6000, after.NextMarriageCost);
+        Assert.Equal(3, after.MarriageSpouseRemaining);
+        Assert.Equal(4, after.SwornRemaining);
+        Assert.Equal(2000, after.NextMarriageCost);
         Assert.True(Bride(session, 43).Eligible);
     }
 
@@ -86,6 +106,38 @@ public sealed class KinshipSeatSessionTests
         Assert.Contains(child.Id, restored.Definitions.OfficerIds);
         Assert.DoesNotContain(restored.Snapshot.Officers, officer => officer.Id == child.Id);
         Assert.Contains(restored.Kinship(1).Children, record => record.Id == child.Id && record.Named && !record.IsAdult);
+    }
+
+    [Fact]
+    public void MissingNamedChildIdentityIsRebuiltBeforeAdmission()
+    {
+        var fixture = G01ScenarioTests.Fixture();
+        var scenario = fixture with
+        {
+            Officers = [.. fixture.Officers.Select(person => person.State.Id == 1
+                ? person with { State = person.State with { Surname = "曹", Relations = [new(OfficerRelationKind.Spouse, 41)] } }
+                : person), Woman(41, spouse: 1)]
+        };
+        var session = GameSession.Start(scenario, 321);
+        var child = session.DiagnosticAddChild(1, new SimulationEngine.KinshipDiagnosticSeed(
+            "安", KinshipTalentType.Strategist, KinshipPortraitCategory.CivilMale, 0, false,
+            new(30, 45, 45, 30), 9, 1, (int)(session.Snapshot.Clock.DayNumber / 10) - 107));
+        var snapshot = session.Capture();
+        var definitions = snapshot.Definitions with
+        {
+            OfficerIds = [.. snapshot.Definitions.OfficerIds.Where(id => id != child.Id)],
+            Identities = [.. snapshot.Definitions.Identities.Where(id => id.Id != child.Id)],
+            Officers = [.. snapshot.Definitions.Officers.Where(id => id.Id != child.Id)]
+        };
+        var brokenOldSave = snapshot with { Definitions = definitions };
+        var restored = GameSession.Restore(scenario, brokenOldSave);
+        Assert.Contains(restored.Definitions.OfficerIds, id => id == child.Id);
+        // This transition used to throw KeyNotFoundException while projecting the newly admitted officer.
+        Assert.DoesNotContain(restored.Snapshot.Officers, officer => officer.Id == child.Id);
+        restored.AdvanceXun();
+        Assert.Contains(restored.Snapshot.Officers, officer => officer.Id == child.Id);
+        var again = Persistence.SaveService.Decode(Persistence.SaveService.Encode(restored), scenario);
+        Assert.Equal(child.FullName, again.Definitions.Officers.Single(p => p.Id == child.Id).Name);
     }
 
     [Fact]

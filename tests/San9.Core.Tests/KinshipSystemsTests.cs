@@ -116,10 +116,10 @@ public sealed class KinshipSystemsTests
     }
 
     [Fact]
-    public void SwornBrotherhoodRejectsWrongSexAndOverspending()
+    public void SwornBrotherhoodAllowsMixedGroupButRejectsOverspending()
     {
         var engine = new SimulationEngine(Ready());
-        Assert.Equal(CommandRejection.InvalidKinshipTarget, engine.SwearBrotherhood(1, 1, 3).Rejection);
+        Assert.True(engine.SwearBrotherhood(1, 1, 3).Accepted);
         var poor = EngineWith(m => m.Replace(m.AllCorps.Values.Single(c => c.IsRoot && c.OwnerId == 1) with
         { Treasury = new CorpsTreasury(1499, 1000) }));
         Assert.Equal(CommandRejection.KinshipFunds, poor.SwearBrotherhood(1, 1, 2).Rejection);
@@ -131,20 +131,20 @@ public sealed class KinshipSystemsTests
         var engine = new SimulationEngine(Ready());
         var before = engine.Snapshot.Corps.Single(c => c.IsRoot && c.OwnerId == 1).Treasury.Money;
         Assert.True(engine.Marry(1, 1, 3).Accepted);
-        Assert.Equal(before - 3000, engine.Snapshot.Corps.Single(c => c.IsRoot && c.OwnerId == 1).Treasury.Money);
+        Assert.Equal(before - 1000, engine.Snapshot.Corps.Single(c => c.IsRoot && c.OwnerId == 1).Treasury.Money);
         var spouse = engine.Snapshot.Officers.Single(o => o.Id == 3);
-        Assert.Equal(100, spouse.LoyaltyTo(1));
+        Assert.Equal(255, spouse.LoyaltyTo(1));
         Assert.True(OfficerRelations.HasRelation(engine.Snapshot.Officers.Single(o => o.Id == 1), spouse));
         // 君主本旬已行动，再娶另一人应被拒，而不是扣第二档的钱。
         Assert.NotEqual(CommandRejection.None, engine.Marry(1, 1, 5).Rejection);
     }
 
     [Theory]
-    [InlineData(0, 1, CommandRejection.KinshipQuotaFull)]
+    [InlineData(0, 3, CommandRejection.KinshipQuotaFull)]
     [InlineData(1, 1, CommandRejection.None)]
     [InlineData(7, 7, CommandRejection.None)]
-    [InlineData(8, 8, CommandRejection.KinshipQuotaFull)]
-    [InlineData(8, 9, CommandRejection.KinshipQuotaFull)]
+    [InlineData(8, 71, CommandRejection.None)]
+    [InlineData(8, 72, CommandRejection.KinshipQuotaFull)]
     public void MarriageQuotaCountsExistingSpouses(int rank, int spouseCount, CommandRejection expected)
     {
         var engine = EngineWith(mutation =>
@@ -179,6 +179,27 @@ public sealed class KinshipSystemsTests
         }
     }
 
+    [Fact]
+    public void NonRulerCanFormFiveMemberGroupWithoutReducingSpouseLoyalty()
+    {
+        var engine = EngineWith(m =>
+        {
+            foreach (int id in new[] { 101, 102, 103, 104 }) AddRelative(m, id, false);
+            var root = m.AllCorps.Values.Single(c => c.IsRoot && c.OwnerId == 1);
+            m.Replace(root with { Treasury = root.Treasury with { Money = 10000 } });
+            m.Replace((m.AllOfficers[2] with { Affinity = 0 }).WithLoyalty(1, 12));
+        });
+        Assert.True(engine.Marry(1, 1, 3).Accepted);
+        Assert.True(engine.SwearBrotherhoodTogether(1, 2, [3, 101, 102, 103]).Accepted);
+        var people = engine.Snapshot.Officers.ToDictionary(o => o.Id);
+        Assert.Equal(255, people[3].Loyalty);
+        Assert.True(people[2].Acted);
+        Assert.Equal(0, KinshipRules.SwornCount(people[1]));
+        foreach (int id in new[] { 2, 3, 101, 102, 103 }) Assert.Equal(4, KinshipRules.SwornCount(people[id]));
+        Assert.False(engine.SwearBrotherhood(1, 104, 101).Accepted);
+        Assert.False(engine.SwearBrotherhood(1, 101, 104).Accepted);
+    }
+
     private static int RankId(int order) => 100 - order * 3;
 
     private static SimulationRules MarriageRules() => new()
@@ -189,12 +210,12 @@ public sealed class KinshipSystemsTests
     };
 
     [Fact]
-    public void MarriageLimitsFollowRankOrderAndKeepBothHighestRanksAtEight()
+    public void MarriageLimitsRiseLinearlyFromThreeToSeventyTwo()
     {
         var politics = MarriageRules().Politics;
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 8 }, Enumerable.Range(0, 9)
+        Assert.Equal(new[] { 3, 12, 21, 30, 39, 45, 54, 63, 72 }, Enumerable.Range(0, 9)
             .Select(order => KinshipRules.MarriageSpouseLimit(politics, RankId(order))));
-        Assert.Equal(1, KinshipRules.MarriageSpouseLimit(politics, null));
+        Assert.Equal(3, KinshipRules.MarriageSpouseLimit(politics, null));
     }
 
     private static void Link(WorldMutation mutation, int firstId, OfficerRelationKind kind, int secondId)
@@ -243,7 +264,7 @@ public sealed class KinshipSystemsTests
         Assert.Equal(alreadyHasFamily ? 1 : 0, KinshipRules.SwornCount(ruler));
         Assert.Equal(alreadyHasFamily ? 1 : 0, KinshipRules.SpouseCount(ruler));
         Assert.Equal(CommandRejection.InvalidKinshipTarget, engine.Marry(1, 2, 3).Rejection);
-        Assert.Equal(alreadyHasFamily ? CommandRejection.KinshipQuotaFull : CommandRejection.None,
+        Assert.Equal(CommandRejection.None,
             engine.Marry(1, 2, 103).Rejection);
     }
 
@@ -271,7 +292,7 @@ public sealed class KinshipSystemsTests
         Assert.True(KinshipRules.HasRelation(ruler, OfficerRelationKind.Spouse, 3));
         var marriage = engine.Marry(1, 1, 102);
         Assert.True(marriage.Accepted);
-        Assert.Equal(6000, Assert.Single(marriage.Events.OfType<MarriageFormedEvent>()).Cost);
+        Assert.Equal(2000, Assert.Single(marriage.Events.OfType<MarriageFormedEvent>()).Cost);
         SimulationEngineTests.Advance(engine);
         Assert.True(engine.SwearBrotherhood(1, 1, 103).Accepted);
     }
@@ -298,13 +319,13 @@ public sealed class KinshipSystemsTests
     }
 
     [Fact]
-    public void MarriagePriceDoublesAndSaturatesWithoutWrapping()
+    public void MarriagePriceIncreasesLinearlyWithoutWrapping()
     {
-        Assert.Equal(3000, KinshipRules.MarriageCost(0));
-        Assert.Equal(6000, KinshipRules.MarriageCost(1));
-        Assert.Equal(1572864000, KinshipRules.MarriageCost(19));
-        Assert.Equal(int.MaxValue, KinshipRules.MarriageCost(20));
-        Assert.Equal(int.MaxValue, KinshipRules.MarriageCost(32));
+        Assert.Equal(1000, KinshipRules.MarriageCost(0));
+        Assert.Equal(2000, KinshipRules.MarriageCost(1));
+        Assert.Equal(3000, KinshipRules.MarriageCost(2));
+        Assert.Equal(108000, KinshipRules.MarriageCost(107));
+        Assert.Equal(int.MaxValue, KinshipRules.MarriageCost(int.MaxValue));
     }
 
     [Theory]
@@ -406,7 +427,7 @@ public sealed class KinshipSystemsTests
         m.Replace(ruler);
         m.Replace(m.AllOfficers[2] with { IsFemale = true });
         Assert.Equal(3, KinshipPregnancy.ChooseMother(m, ruler, 1)?.Id);
-        var child = Child(KinshipRules.CurrentXun(m.Clock), 1) with { MotherId = 3 };
+        var child = Child(KinshipRules.CurrentXun(m.Clock) - 9, 1) with { MotherId = 3 };
         m.SetSimulation(m.Simulation with { VirtualChildren = [child] });
         Assert.Equal(2, KinshipPregnancy.ChooseMother(m, ruler, 1)?.Id);
         m.SetSimulation(m.Simulation with { VirtualChildren = [child, child with { Id = 91, MotherId = 2 }] });
@@ -424,20 +445,21 @@ public sealed class KinshipSystemsTests
     }
 
     [Fact]
-    public void ActualConceptionSelectsTheChildlessSpouseAndDoesNotOpenASecondPregnancy()
+    public void ConcurrentPregnanciesUseDistinctSpouses()
     {
         var engine = EngineWith(m =>
         {
             m.Replace(m.AllOfficers[1] with { Relations = [new(OfficerRelationKind.Spouse, 3), new(OfficerRelationKind.Spouse, 2)] });
             m.Replace(m.AllOfficers[2] with { IsFemale = true, Relations = [new(OfficerRelationKind.Spouse, 1)] });
             m.Replace(m.AllOfficers[3] with { Relations = [new(OfficerRelationKind.Spouse, 1)] });
-            m.SetSimulation(m.Simulation with { VirtualChildren = [Child(KinshipRules.CurrentXun(m.Clock), 1)] });
+            m.SetSimulation(m.Simulation with { VirtualChildren = [Child(KinshipRules.CurrentXun(m.Clock) - 9, 1)] });
         });
         Assert.True(engine.SetPregnancyChanceDebug(1000));
         var started = Assert.Single(SimulationEngineTests.Advance(engine).Events.OfType<PregnancyStartedEvent>());
         Assert.Equal(2, started.MotherId);
+        Assert.Equal(3, Assert.Single(SimulationEngineTests.Advance(engine).Events.OfType<PregnancyStartedEvent>()).MotherId);
         Assert.Empty(SimulationEngineTests.Advance(engine).Events.OfType<PregnancyStartedEvent>());
-        Assert.Single(engine.Snapshot.Simulation.Pregnancies.Where(pregnancy => !pregnancy.Completed));
+        Assert.Equal(2, engine.Snapshot.Simulation.Pregnancies.Count(p => !p.Completed));
     }
 
     // 旬首那一刻边界通常还挂着别的待决（决斗、狙击、民情），答完才落地成 Stable；调度只按 Stable 判会把
@@ -552,6 +574,35 @@ public sealed class KinshipSystemsTests
     }
 
     [Fact]
+    public void CustomCalendarKeepsExistingChildScheduleAndRejectsImpossibleLessons()
+    {
+        var periods = new FamilyPeriods { Adult = 36, Opening = 4, Interval = 3, Pregnancy = 12, Recovery = 6, Trainee = 18 };
+        var child = Child(50, 2) with { Periods = periods, GrowthSteps = 8 };
+        Assert.Equal(78, KinshipTraining.NextTeachingXun(child));
+        Assert.Equal(86, KinshipTraining.AdultXun(child));
+        Assert.False((periods with { Adult = 28 }).Valid);
+        Assert.True(periods.Valid);
+        Assert.Equal(108, KinshipTraining.AdultXun(0, KinshipAdultPreset.ThreeYears));
+    }
+
+    [Fact]
+    public void PregnancyKeepsItsDurationAcrossSettingsChanges()
+    {
+        var engine = EngineWith(m =>
+        {
+            Link(m, 1, OfficerRelationKind.Spouse, 3);
+            m.SetSimulation(m.Simulation with { CustomPeriods = new FamilyPeriods { Pregnancy = 3 } });
+        });
+        Assert.True(engine.SetPregnancyChanceDebug(1000));
+        SimulationEngineTests.Advance(engine);
+        Assert.Equal(3, Assert.Single(engine.Snapshot.Simulation.Pregnancies).Duration);
+        engine.SetPkSettings(false, false, false, true, true, true, true, KinshipAdultPreset.ThreeYears,
+            periods: new FamilyPeriods { Pregnancy = 12 });
+        for (int i = 0; i < 2; i++) Assert.Empty(SimulationEngineTests.Advance(engine).Events.OfType<ChildBornEvent>());
+        Assert.Single(SimulationEngineTests.Advance(engine).Events.OfType<ChildBornEvent>());
+    }
+
+    [Fact]
     public void NineTeachingXunOnlyGrowAndAdultEntersOfficerList()
     {
         var engine = EngineWith(m => m.SetSimulation(m.Simulation with
@@ -574,7 +625,7 @@ public sealed class KinshipSystemsTests
         var person = adult.Snapshot.Officers.Single(o => o.Id == 90);
         Assert.Equal(OfficerStatus.Serving, person.Status);
         Assert.Equal(1, person.OwnerId);
-        Assert.Equal(95, person.LoyaltyTo(1));
+        Assert.Equal(255, person.LoyaltyTo(1));
         Assert.Equal(1, person.ParentId);
     }
 

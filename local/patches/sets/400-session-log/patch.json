@@ -1,0 +1,173 @@
+{
+  "id": "400-session-log",
+  "title": "持久日志与回合诊断",
+  "reason": "定位推进停滞",
+  "files": [
+    "src/San9.Client.Godot/Persistence/SessionLog.cs",
+    "src/San9.Application/GameSession.Operations.cs",
+    "src/San9.Application/GameSession.Background.cs",
+    "src/San9.Client.Godot/Main.cs",
+    "src/San9.Client.Godot/UI/Strategy/SessionUiHost.cs",
+    "src/San9.Client.Godot/Diagnostics/DebugPanel.cs",
+    "src/San9.Client.Godot/UI/Strategy/TurnPresentation.cs",
+    "src/San9.Client.Godot/UI/Strategy/StrategyHud.Turn.cs",
+    "src/San9.Client.Godot/UI/System/SystemMenuPanel.cs",
+    "tests/San9.Client.Godot.Tests/SessionLogTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "add_file",
+      "file": "src/San9.Client.Godot/Persistence/SessionLog.cs",
+      "content": "using System.Text;\nusing San9.Core.Simulation;\n\nnamespace San9.Client.Godot;\n\n// Diagnostics are local to the client; no command payloads, save contents or RNG state.\ninternal sealed class SessionLog(string root, long limit = 2 * 1024 * 1024)\n{\n    internal static SessionLog? Current { get; set; }\n    internal string FilePath { get; } = Path.Combine(root, \"logs\", \"game.log\");\n    private readonly object _gate = new();\n    private string? _failure;\n\n    internal void Write(string message)\n    {\n        lock (_gate)\n        {\n            try\n            {\n                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);\n                var file = new FileInfo(FilePath);\n                if (file.Exists && file.Length >= limit) File.Move(FilePath, FilePath + \".1\", true);\n                File.AppendAllText(FilePath, $\"{DateTimeOffset.Now:O} {message}\\n\", Encoding.UTF8);\n                _failure = null;\n            }\n            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)\n            { _failure = e.Message; }\n        }\n    }\n\n    internal string Export(string state)\n    {\n        lock (_gate)\n        {\n            Write(\"diagnostic \" + state);\n            if (_failure is not null) throw new IOException(_failure);\n            string path = Path.Combine(Path.GetDirectoryName(FilePath)!, \"diagnostic.txt\");\n            File.WriteAllLines(path, new[] { FilePath + \".1\", FilePath }.Where(File.Exists)\n                .SelectMany(file => File.ReadLines(file)).TakeLast(500), Encoding.UTF8);\n            return path;\n        }\n    }\n\n    internal static string Describe(SimulationState state) =>\n        $\"boundary={state.Boundary} control={state.ActiveControl} childDecisions=\" +\n        string.Join(\",\", KinshipXun.PendingDecisions(state).Select(c =>\n            $\"{c.Id}:{(!c.Named ? \"name\" : c.PendingTeaching is not null ? \"teaching\" : \"tactic\")}\")) +\n        \" trainees=\" + string.Join(\",\", state.Trainees.Select(t =>\n            $\"{t.OfficerId}:{t.Stage}:left={t.Countdown}:mentor={t.MentorId}:choices={t.PendingMenu.Length}:flags={t.Flags}\"));\n}\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "    public SessionResult Apply(SessionRequest request)\n    {\n        if (_executing) return Rejected(SessionRejection.NotStable);",
+      "new": "    public event Action<string>? Diagnostic;\n\n    private void TraceOperation(SessionRequest? request, string status, Exception? error = null)\n    {\n        if (Diagnostic is not { } sink) return;\n        try\n        {\n            string type = request?.Operation is CommandOperation command ? command.Command?.GetType().Name ?? \"null\" :\n                request?.Operation?.GetType().Name ?? \"none\";\n            sink($\"seq={request?.Sequence ?? NextOperationSequence} op={type} day={Snapshot.Clock.DayNumber} \" +\n                $\"boundary={Snapshot.Simulation.Boundary} aiPending={_originalAi.Continuation is not null} {status} {error}\");\n        }\n        catch (Exception) { /* A diagnostic listener must never affect publication. */ }\n    }\n\n    public SessionResult Apply(SessionRequest request)\n    {\n        if (_executing)\n        {\n            TraceOperation(request, \"rejected NotStable\");\n            return Rejected(SessionRejection.NotStable);\n        }\n        TraceOperation(request, \"begin sync\");"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "catch\n        {\n            _executing = false;",
+      "new": "catch (Exception error)\n        {\n            _executing = false;\n            TraceOperation(request, \"calculation failed\", error);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "        return prepared.Result;",
+      "new": "        if (Diagnostic is not null)\n            TraceOperation(request, $\"end {prepared.Result.Disposition} reason={prepared.Result.Rejection} command={prepared.Result.CommandRejection} {prepared.Result.AutomaticResponseFailure}\");\n        return prepared.Result;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "            PostCommitFailures.Add(",
+      "new": "            TraceOperation(null, $\"post-commit failed step={step} previousSeq={NextOperationSequence - 1}\", error);\n            PostCommitFailures.Add("
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Background.cs",
+      "old": "        var input = CaptureOperationInput();",
+      "new": "        TraceOperation(request, \"begin background\");\n        var input = CaptureOperationInput();"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Background.cs",
+      "old": "            catch\n            {\n                _owner._executing = false;",
+      "new": "            catch (Exception error)\n            {\n                _owner._executing = false;\n                _owner.TraceOperation(_request, \"background failed\", error);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/Main.cs",
+      "old": "            _directories = _directories.ApplyOverrides(options);",
+      "new": "            _directories = _directories.ApplyOverrides(options);\n            SessionLog.Current = new SessionLog(DataPaths.Root);\n            SessionLog.Current.Write($\"startup pid={System.Environment.ProcessId} build={typeof(Main).Assembly.ManifestModule.ModuleVersionId}\");"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/Main.cs",
+      "old": "            GD.PushError($\"客户端内容加载失败",
+      "new": "            SessionLog.Current?.Write($\"startup failed {e}\");\n            GD.PushError($\"客户端内容加载失败"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/Main.cs",
+      "old": "        RememberWindow();\n        _windowDisplay",
+      "new": "        SessionLog.Current?.Write(\"shutdown\");\n        RememberWindow();\n        _windowDisplay"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/SessionUiHost.cs",
+      "old": "        _session = _pending!;",
+      "new": "        _session = _pending!;\n        _session.Diagnostic += LogOperation;\n        SessionLog.Current?.Write($\"activate kind={_pendingKind} scenario={Content.Scenario.ScenarioId} day={Session.Snapshot.Clock.DayNumber} seq={Session.NextOperationSequence}\");"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/SessionUiHost.cs",
+      "old": "        if (_session is not null && _refreshOfficerAssets is not null)",
+      "new": "        if (_session is not null) _session.Diagnostic -= LogOperation;\n        if (_session is not null && _refreshOfficerAssets is not null)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/SessionUiHost.cs",
+      "old": "            RestoreSession(error.Message);",
+      "new": "            SessionLog.Current?.Write($\"bind failed {error}\");\n            RestoreSession(error.Message);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/SessionUiHost.cs",
+      "old": "            GD.PushWarning(error.ToString());\n            if (token.IsCancellationRequested",
+      "new": "            SessionLog.Current?.Write($\"autosave failed {error}\");\n            GD.PushWarning(error.ToString());\n            if (token.IsCancellationRequested"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/SessionUiHost.cs",
+      "old": "        _pending = null;\n        _bound = false;",
+      "new": "        SessionLog.Current?.Write($\"switch failed {error}\");\n        _pending = null;\n        _bound = false;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/SessionUiHost.cs",
+      "old": "    public override void _Process(double delta)\n    {",
+      "new": "    private static void LogOperation(string message) => SessionLog.Current?.Write(message);\n\n    private string DiagnosticState() =>\n        $\"day={Session.Snapshot.Clock.DayNumber} seq={Session.NextOperationSequence} screen={Hud.Turn.Screen} \" +\n        $\"paused={Hud.Turn.Paused} computing={Hud.Turn.IsComputing} modal={Hud.OverlayHost.HasModal} \" +\n        $\"mapReady={World.IsVisibleReady} canEdit={Session.CanEditWorld} \" +\n        $\"postErrors={Session.PostCommitFailures.Count} {SessionLog.Describe(Session.Snapshot.Simulation)}\";\n\n    internal string ExportDiagnostics()\n    {\n        try\n        {\n            if (SessionLog.Current is not { } log) return \"日志未初始化\";\n            return \"最近诊断已导出：\" + log.Export(DiagnosticState());\n        }\n        catch (Exception e) { return \"诊断导出失败：\" + e.Message; }\n    }\n\n#if SAN9_EXPORT_IMPORTER\n    public override void _Input(InputEvent input)\n    {\n        if (input is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F3 } || IsSwitching || Hud is null) return;\n        GetViewport().SetInputAsHandled();\n        _autoSaveNotice.Text = ExportDiagnostics();\n        _autoSaveNotice.Show();\n        _noticeRemaining = 8;\n    }\n#endif\n\n    private (TurnScreen Screen, long Sequence, long Publication)? _lastProgress;\n    private double _unchangedSeconds;\n    public override void _Process(double delta)\n    {\n        if (!IsSwitching && Hud?.Turn is { } turn && SessionLog.Current is { } log)\n        {\n            var progress = (turn.Screen, Session.NextOperationSequence, turn.Publication);\n            if (_lastProgress != progress || turn.IsStrategy || turn.Paused) _unchangedSeconds = 0;\n            else if ((_unchangedSeconds += delta) >= 30)\n            {\n                log.Write(\"unchanged 30s \" + DiagnosticState());\n                _unchangedSeconds = 0;\n            }\n            _lastProgress = progress;\n        }"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/Diagnostics/DebugPanel.cs",
+      "old": "        Heading(body, \"势力控制\");",
+      "new": "        Action(body, \"导出最近诊断\", () => Feedback(Host.ExportDiagnostics(), error: false));\n        Heading(body, \"势力控制\");"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/TurnPresentation.cs",
+      "old": "        Error = error.Message; _presentationFailed",
+      "new": "        SessionLog.Current?.Write($\"presentation failed screen={Screen} {error}\");\n        Error = error.Message; _presentationFailed"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/TurnPresentation.cs",
+      "old": "            var transitions = _pending.PreparedTransitions;\n            var result = _pending.Complete();",
+      "new": "            // Complete releases the session even when the worker faulted. Reading PreparedTransitions first can throw before that cleanup.\n            var result = _pending.Complete();\n            var transitions = _pending.PreparedTransitions;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/TurnPresentation.cs",
+      "old": "            global::Godot.GD.PrintErr(",
+      "new": "            SessionLog.Current?.Write($\"publish failed screen={Screen} {SessionLog.Describe(session.Snapshot.Simulation)} {error}\");\n            global::Godot.GD.PrintErr("
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/StrategyHud.Turn.cs",
+      "old": "        if (GetNodeOrNull<TraineeHudEntry>(\"TraineeEntry\")?.HasSpeechPresentation == true) return;\n        if (!Interaction.CanAdvance) return;\n        if (GetNodeOrNull<KinshipHudEntry>(\"KinshipEntry\")?.OpenPendingDecision() == true) return;\n        if (!Turn.Request(requireConfirmation)) return;",
+      "new": "        void Blocked(string reason) => SessionLog.Current?.Write(\n            $\"advance blocked reason={reason} screen={Turn.Screen} {SessionLog.Describe(Session.Snapshot.Simulation)}\");\n        if (GetNodeOrNull<TraineeHudEntry>(\"TraineeEntry\")?.HasSpeechPresentation == true) { Blocked(\"training-ui\"); return; }\n        if (!Interaction.CanAdvance) { Blocked(\"interaction\"); return; }\n        if (GetNodeOrNull<KinshipHudEntry>(\"KinshipEntry\")?.OpenPendingDecision() == true) { Blocked(\"child-choice\"); return; }\n        if (!Turn.Request(requireConfirmation)) { Blocked(\"turn\"); return; }"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/SystemMenuPanel.cs",
+      "old": "catch (SaveException error) { if (!token.IsCancellationRequested)",
+      "new": "catch (SaveException error) { SessionLog.Current?.Write($\"slot failed {error}\"); if (!token.IsCancellationRequested)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/SystemMenuPanel.cs",
+      "old": "catch (SaveException error)\n        {\n            if (!token.IsCancellationRequested) ShowLoadFailure",
+      "new": "catch (SaveException error)\n        {\n            SessionLog.Current?.Write($\"load failed {error}\");\n            if (!token.IsCancellationRequested) ShowLoadFailure"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/SystemMenuPanel.cs",
+      "old": "catch (Exception error)\n        {\n            if (!token.IsCancellationRequested) ShowLoadFailure",
+      "new": "catch (Exception error)\n        {\n            SessionLog.Current?.Write($\"load failed {error}\");\n            if (!token.IsCancellationRequested) ShowLoadFailure"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/SystemMenuPanel.cs",
+      "old": "catch (SaveException error)\n        {\n            if (!token.IsCancellationRequested)\n                ((SaveLoadView)",
+      "new": "catch (SaveException error)\n        {\n            SessionLog.Current?.Write($\"save failed {error}\");\n            if (!token.IsCancellationRequested)\n                ((SaveLoadView)"
+    },
+    {
+      "type": "add_file",
+      "file": "tests/San9.Client.Godot.Tests/SessionLogTests.cs",
+      "content": "namespace San9.Client.Godot.Tests;\n\npublic sealed class SessionLogTests\n{\n    [Fact]\n    public void ExportIncludesPreviousSegmentAndLatestState()\n    {\n        string root = Directory.CreateTempSubdirectory().FullName;\n        try\n        {\n            var log = new SessionLog(root, 128);\n            log.Write(\"待取名 \" + new string('x', 150));\n            string text = File.ReadAllText(log.Export(\"screen=Playing\"));\n            Assert.Contains(\"待取名\", text);\n            Assert.Contains(\"screen=Playing\", text);\n            Assert.DoesNotContain(\"待取名\", File.ReadAllText(log.FilePath));\n        }\n        finally { Directory.Delete(root, true); }\n    }\n\n    [Fact]\n    public void UnavailableDirectoryDoesNotBreakPlayButExportReportsFailure()\n    {\n        string file = Path.GetTempFileName();\n        try\n        {\n            var log = new SessionLog(file);\n            log.Write(\"begin\");\n            Assert.Throws<IOException>(() => log.Export(\"state\"));\n        }\n        finally { File.Delete(file); }\n    }\n}\n"
+    }
+  ]
+}

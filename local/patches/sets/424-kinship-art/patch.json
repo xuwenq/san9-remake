@@ -1,0 +1,97 @@
+{
+  "id": "424-kinship-art",
+  "title": "亲属簿册统一墨底、铜纹、立绘边框与操作区",
+  "reason": "亲属簿册统一墨底、铜纹、立绘边框与操作区",
+  "files": [
+    "src/San9.Client.Godot/UI/Personnel/KinshipChrome.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+    "src/San9.Client.Godot/export_presets.cfg"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChrome.cs",
+      "old": "    protected void Ruler(float x)",
+      "new": "    protected void Inset(Rect2 bounds, bool copper = false)\n    {\n        Layout.AddChild(new TextureRect { Position = bounds.Position, Size = bounds.Size,\n            Texture = Textures.Get(copper ? \"kinship-ui-panel_copper\" : \"kinship-ui-panel_ink\", this),\n            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore });\n    }\n\n    protected AcceptDialog Roster(string title)\n    {\n        var theme = new Theme { DefaultFont = GetThemeFont(\"font\"), DefaultFontSize = 17 };\n        foreach (string type in new[] { \"Button\", \"LineEdit\", \"Label\" })\n        {\n            theme.SetColor(\"font_color\", type, new Color(\"f3e5bf\"));\n            theme.SetColor(\"font_hover_color\", type, new Color(\"ffe7a2\"));\n            theme.SetColor(\"font_disabled_color\", type, new Color(\"b8aa91\"));\n        }\n        foreach (var (state, fill, edge) in new[] { (\"normal\", \"242929\", \"796341\"), (\"hover\", \"433722\", \"cda45c\"),\n            (\"pressed\", \"5a3022\", \"e3ba75\"), (\"disabled\", \"201f20\", \"50463a\") })\n            theme.SetStylebox(state, \"Button\", KinshipChrome.Box(new Color(fill), new Color(edge)));\n        theme.SetStylebox(\"normal\", \"LineEdit\", KinshipChrome.Box(new Color(\"141b20\"), new Color(\"836f4c\")));\n        var panel = KinshipChrome.Box(new Color(\"191f24\"), new Color(\"b49560\"));\n        panel.ContentMarginLeft = panel.ContentMarginRight = panel.ContentMarginTop = panel.ContentMarginBottom = 14;\n        theme.SetStylebox(\"panel\", \"AcceptDialog\", panel);\n        return new AcceptDialog { Theme = theme, Title = title, OkButtonText = \"返回\", Exclusive = true };\n    }\n\n    protected void Ruler(float x)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "        Ruler(194);",
+      "new": "        Inset(new(64, 102, 896, 548));\n        Inset(new(100, 664, 740, 56), true);\n        Center(Layout, $\"{Overview.MarriageRankName}　　配偶 {Overview.Spouses.Length} / {Overview.MarriageSpouseLimit}　　空席 {Overview.MarriageSpouseRemaining}　　下次婚礼 {Overview.NextMarriageCost:N0} 金\",\n            new(110, 675, 720, 34), 18, new Color(\"f2d8a6\"));\n        Ruler(190);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "new(402, 108, 220, 44)",
+      "new": "new(426, 110, 172, 42)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "$\"配偶一览 {Overview.Spouses.Length}/{Overview.MarriageSpouseLimit}\"",
+      "new": "\"配偶一览\""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "new(462, 637, 100, 32)",
+      "new": "new(452, 580, 120, 32)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "new AcceptDialog { Title = $\"配偶一览 · 剩余 {Overview.MarriageSpouseRemaining} 席\", OkButtonText = \"返回\" }",
+      "new": "Roster($\"配偶一览 · 剩余 {Overview.MarriageSpouseRemaining} 席\")"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };",
+      "new": "        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };\n        rows.AddThemeConstantOverride(\"separation\", 7);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "        MakeSlot(64, \"发起人\", Overview.RulerId, PersonName(Overview.RulerName, Overview.RulerNameKey), Overview.RulerPortrait);\n        Layout.AddChild(KinshipChrome.Action(Textures, new(394, 118, 240, 42), \"更换发起人 / 结义一览\", 17, Browse));\n        for (int i = 0; i < Overview.Sworn.Length; i++)\n        {\n            var person = Overview.Sworn[i];\n            float x = 390 + i % 2 * 280, y = 205 + i / 2 * 160;\n            Layout.AddChild(new AsyncPortrait { Service = Service, Role = person.PortraitKey,\n                View = San9.Content.Images.PortraitView.Face, Position = new(x, y), Size = new(96, 120), MouseFilter = MouseFilterEnum.Ignore });\n            Layout.AddChild(KinshipChrome.Action(Textures, new(x + 100, y + 16, 155, 42),\n                PersonName(person.Name, person.NameKey), 17, () => ManageOath(person)));\n            Center(Layout, $\"忠诚 {person.Loyalty}\", new(x + 100, y + 66, 155, 32), 16);\n        }\n        if (Overview.SwornRemaining > 0)\n            Layout.AddChild(KinshipChrome.Action(Textures, new(514, 540, 270, 48),\n                $\"选择结义对象 · 余 {Overview.SwornRemaining} 席\", 18, SelectSeat));\n    }\n\n",
+      "new": "        Inset(new(48, 102, 928, 548));\n        MakeSlot(76, \"发起人\", Overview.RulerId, PersonName(Overview.RulerName, Overview.RulerNameKey), Overview.RulerPortrait);\n        Center(Layout, $\"结义同伴　{Overview.SwornCount} / 4\", new(396, 113, 254, 40), 22, new Color(\"e3c88c\"));\n        Layout.AddChild(KinshipChrome.Action(Textures, new(688, 114, 238, 40), \"结义一览 · 更换发起人\", 17, Browse));\n        for (int i = 0; i < 4; i++)\n        {\n            float x = 385 + i % 2 * 285, y = 168 + i / 2 * 181;\n            Inset(new(x, y, 276, 170), true);\n            if (i >= Overview.Sworn.Length)\n            {\n                Center(Layout, \"空席\", new(x, y + 32, 276, 42), 23, new Color(\"b9a582\"));\n                Layout.AddChild(KinshipChrome.Action(Textures, new(x + 60, y + 88, 156, 38), \"选择武将\", 16, SelectSeat));\n                continue;\n            }\n            var person = Overview.Sworn[i];\n            Layout.AddChild(new AsyncPortrait { Service = Service, Role = person.PortraitKey,\n                View = San9.Content.Images.PortraitView.Face, Position = new(x + 15, y + 24), Size = new(96, 120), MouseFilter = MouseFilterEnum.Ignore });\n            Layout.AddChild(new NinePatchRect { Position = new(x + 11, y + 20), Size = new(104, 128), DrawCenter = false,\n                Texture = Textures.Get(\"detail-portrait-frame\", this), PatchMarginLeft = 17, PatchMarginRight = 17,\n                PatchMarginTop = 17, PatchMarginBottom = 17, MouseFilter = MouseFilterEnum.Ignore });\n            Center(Layout, PersonName(person.Name, person.NameKey), new(x + 118, y + 23, 145, 36), 21);\n            Center(Layout, $\"忠诚　{person.Loyalty}\", new(x + 118, y + 63, 145, 28), 16, new Color(\"e3c88c\"));\n            Layout.AddChild(KinshipChrome.Action(Textures, new(x + 137, y + 102, 108, 36), \"破誓\", 16, () => ManageOath(person), cancel: true));\n        }\n        Center(Layout, $\"每人 {Overview.SwornCost:N0} 金　·　消耗发起人本旬行动\", new(385, 535, 560, 34), 17);\n        Center(Layout, Overview.RulerCanAct ? \"可一次选择多名武将共同结义\" : \"发起人本旬无法行动，可在一览中更换\",\n            new(385, 575, 560, 34), 16, new Color(\"dbc294\"));\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "new AcceptDialog { Title = \"结义一览 · 点击成员切换发起人\", OkButtonText = \"返回\" }",
+      "new": "Roster(\"结义一览 · 点击成员切换发起人\")"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "var row = new HBoxContainer(); rows.AddChild(row);",
+      "new": "var row = new HBoxContainer(); row.AddThemeConstantOverride(\"separation\", 8); rows.AddChild(row);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "var search = new LineEdit { PlaceholderText = \"搜索武将姓名\" };",
+      "new": "var search = new LineEdit { PlaceholderText = \"搜索武将姓名\", CustomMinimumSize = new(0, 38) };"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "点击组员可破誓",
+      "new": "点击破誓按钮可解除关系"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/export_presets.cfg",
+      "old": "application/product_version=\"0.5.2.8\"",
+      "new": "application/product_version=\"0.5.2.9\""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/export_presets.cfg",
+      "old": "application/file_version=\"0.5.2.8\"",
+      "new": "application/file_version=\"0.5.2.9\""
+    }
+  ]
+}

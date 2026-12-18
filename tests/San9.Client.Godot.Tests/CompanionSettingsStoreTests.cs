@@ -24,6 +24,7 @@ public sealed class CompanionSettingsStoreTests : IDisposable
             DisableComputerForceConsolidation = true,
             DisableComputerRewardTimingRestrictions = true,
             DisableComputerPrisonerExecution = true,
+            SimplifyPrisonerReturn = true,
             DisablePlayerPrisonerExecution = true,
             InfiniteLifespan = true,
             EnableNavalTacticFallback = true, TacticAllocation = new(0, 1, 2, 3, 4),

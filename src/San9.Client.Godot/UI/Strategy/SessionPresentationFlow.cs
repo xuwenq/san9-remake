@@ -201,7 +201,8 @@ public partial class SessionPresentationFlow : Node
                 Submit = Turn.Respond,
                 Finished = CloseDecision,
                 Media = SceneMedia,
-                SkipIntroduction = draft.Diplomacy is { } diplomacy && !_diplomacyNarrated.Add(diplomacy.TaskId),
+                SkipIntroduction = (draft.Diplomacy is { } diplomacy && !_diplomacyNarrated.Add(diplomacy.TaskId)) ||
+                    (draft.Role == "prisoner-return" && Session.Companion.SimplifyPrisonerReturn),
                 BeginMusic = Music.Begin
             };
             ShowWindow(_decision, () => _decision = null, InteractionBlock.Orders | InteractionBlock.Continuation);

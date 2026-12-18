@@ -1,0 +1,37 @@
+{
+  "id": "415-prisoner-dialogue",
+  "title": "收到俘虏交还请求直接进入交涉，保留条件与选择",
+  "reason": "收到俘虏交还请求直接进入交涉，保留条件与选择",
+  "files": [
+    "src/San9.Core/Domain/CompanionSettings.cs",
+    "src/San9.Client.Godot/UI/System/CompanionSettingsView.Options.cs",
+    "src/San9.Client.Godot/UI/Strategy/SessionPresentationFlow.cs",
+    "tests/San9.Client.Godot.Tests/CompanionSettingsStoreTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Domain/CompanionSettings.cs",
+      "old": "    [JsonRequired] public bool DisablePlayerPrisonerExecution",
+      "new": "    [JsonIgnore] public bool SimplifyPrisonerReturn { get; init; }\n    [JsonInclude, JsonPropertyName(\"simplifyPrisonerReturn\"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]\n    internal bool? SavedSimplifyPrisonerReturn\n    {\n        get => SimplifyPrisonerReturn ? true : null;\n        init => SimplifyPrisonerReturn = value ?? false;\n    }\n    [JsonRequired] public bool DisablePlayerPrisonerExecution"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/CompanionSettingsView.Options.cs",
+      "old": "                new ToggleOption(\"禁止玩家势力处斩俘虏\",",
+      "new": "                new ToggleOption(\"简化俘虏交还对话\", \"收到交还请求时直接进入交涉，保留报价、还价、决定和结果。不会自动交还俘虏。\",\n                    settings => settings.SimplifyPrisonerReturn,\n                    (settings, value) => settings with { SimplifyPrisonerReturn = value }),\n                new ToggleOption(\"禁止玩家势力处斩俘虏\","
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/SessionPresentationFlow.cs",
+      "old": "SkipIntroduction = draft.Diplomacy is { } diplomacy && !_diplomacyNarrated.Add(diplomacy.TaskId),",
+      "new": "SkipIntroduction = (draft.Diplomacy is { } diplomacy && !_diplomacyNarrated.Add(diplomacy.TaskId)) ||\n                    (draft.Role == \"prisoner-return\" && Session.Companion.SimplifyPrisonerReturn),"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Client.Godot.Tests/CompanionSettingsStoreTests.cs",
+      "old": "            DisablePlayerPrisonerExecution = true,",
+      "new": "            SimplifyPrisonerReturn = true,\n            DisablePlayerPrisonerExecution = true,"
+    }
+  ]
+}

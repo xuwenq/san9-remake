@@ -13,19 +13,34 @@ public static class KinshipRules
         Math.Max(0, 10 * (enhanced ? EnhancedPregnancyPercent : StandardPregnancyPercent) - children * 2);
 
     public const int SwornCost = 1500;
-    private const int MaximumMarriageSpouses = 8;
+    public const int SpouseLoyalty = 255;
+    public static PeerageRule? MarriageRank(PoliticalRulebook politics, int? rankId) =>
+        (rankId ?? politics.InitialRankId) is int id ? politics.Ranks.GetValueOrDefault(id) : null;
 
     public static int MarriageSpouseLimit(PoliticalRulebook politics, int? rankId)
     {
-        if (rankId is not int id || !politics.Ranks.TryGetValue(id, out var rank) || rank.IsUnranked)
-            return 1;
-        if (id == politics.ImperialRankId || id == politics.ProclamationRankId)
-            return MaximumMarriageSpouses;
-        return Math.Min(MaximumMarriageSpouses - 1, 2 + politics.Ranks.Values.Count(
-            lower => !lower.IsUnranked && lower.Precedence < rank.Precedence));
+        var rank = MarriageRank(politics, rankId);
+        if (rank?.SpouseLimit is int limit) return limit;
+        if (rank is null || rank.IsUnranked) return 3;
+        int step = politics.Ranks.Values.Count(r => !r.IsUnranked && r.Precedence <= rank.Precedence);
+        int steps = politics.Ranks.Values.Count(r => !r.IsUnranked);
+        return DefaultSpouseLimit(step, steps);
     }
-    private const int MarriageBaseCost = 3000;
-    internal const int SwornLimit = 2;
+
+    public static int DefaultSpouseLimit(int step, int steps)
+    {
+        if (step <= 0 || steps <= 0) return 3;
+        // Interpolate in groups of three, rounding a midpoint toward the higher rank.
+        const int minimum = 3, maximum = 72, group = 3;
+        return minimum + group * (int)Math.Round((maximum - minimum) / (double)group * step / steps, MidpointRounding.AwayFromZero);
+    }
+
+    internal static bool IsRulerSpouse(WorldMutation world, OfficerState person, int forceId) =>
+        world.Forces.TryGetValue(forceId, out var force) && force.LeaderId is int ruler &&
+        (HasRelation(person, OfficerRelationKind.Spouse, ruler) ||
+         world.AllOfficers.TryGetValue(ruler, out var leader) && HasRelation(leader, OfficerRelationKind.Spouse, person.Id));
+
+    public const int SwornLimit = 4;
 
     internal static int CurrentXun(GameClock clock) => (int)(clock.DayNumber / 10);
 
@@ -109,12 +124,10 @@ public static class KinshipRules
     {
         if (target.OwnerId != forceId || !target.IsServing || target.Status == OfficerStatus.Captive ||
             world.IsTraveling(target.Id)) return CommandRejection.InvalidKinshipTarget;
-        if (target.Id == ruler.Id || target.IsFemale != ruler.IsFemale) return CommandRejection.InvalidKinshipTarget;
+        if (target.Id == ruler.Id) return CommandRejection.InvalidKinshipTarget;
         if (IsBloodKin(ruler, target, world.Simulation.VirtualChildren)) return CommandRejection.InvalidKinshipTarget;
         if (HasRelation(ruler, OfficerRelationKind.SwornBrother, target.Id)) return CommandRejection.KinshipAlreadyExists;
-        if (SwornCount(ruler) >= SwornLimit || SwornCount(target) >= SwornLimit) return CommandRejection.KinshipQuotaFull;
-        if (AffinityDistance(ruler.Affinity, target.Affinity) > 30) return CommandRejection.KinshipConditionFailed;
-        if (world.Forces.TryGetValue(forceId, out _) && target.LoyaltyTo(forceId) < 85) return CommandRejection.KinshipConditionFailed;
+        if (SwornCount(ruler) >= SwornLimit || SwornCount(target) != 0) return CommandRejection.KinshipQuotaFull;
         return CommandRejection.None;
     }
 
@@ -135,12 +148,10 @@ public static class KinshipRules
         return CommandRejection.None;
     }
 
-    public static int MarriageCost(int spouseCount)
+    public static int MarriageCost(int spouseCount, PeerageRule? rank = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(spouseCount);
-        return spouseCount >= 31
-            ? int.MaxValue
-            : (int)Math.Min(int.MaxValue, (long)MarriageBaseCost << spouseCount);
+        return (int)Math.Min(int.MaxValue, (rank?.FirstMarriageCost ?? 1000) + (long)spouseCount * (rank?.MarriageCostStep ?? 1000));
     }
 
     internal static void MarkActed(WorldMutation world, OfficerState ruler) => world.Replace(ruler with { Acted = true });
@@ -161,6 +172,8 @@ public static class KinshipRules
         return null;
     }
 
+    private static int OathLoyalty(int current, int bonus) => current >= 100 ? current : Math.Min(100, current + bonus);
+
     internal static void AddSwornGroup(WorldMutation world, OfficerState ruler, int[] group,
         IReadOnlyList<int> newcomers, List<DomainEvent> events)
     {
@@ -177,11 +190,11 @@ public static class KinshipRules
 
         int forceId = ruler.OwnerId!.Value;
         var updatedRuler = world.Officers[ruler.Id];
-        world.Replace(updatedRuler.WithLoyalty(forceId, Math.Min(100, updatedRuler.LoyaltyTo(forceId) + 10 * newcomers.Count)));
+        world.Replace(updatedRuler.WithLoyalty(forceId, OathLoyalty(updatedRuler.LoyaltyTo(forceId), 10 * newcomers.Count)));
         foreach (int id in newcomers)
         {
             var newcomer = world.Officers[id];
-            world.Replace(newcomer.WithLoyalty(forceId, Math.Min(100, newcomer.LoyaltyTo(forceId) + 10)));
+            world.Replace(newcomer.WithLoyalty(forceId, OathLoyalty(newcomer.LoyaltyTo(forceId), 10)));
             events.Add(new SwornBrotherhoodFormedEvent(world.Clock, forceId, ruler.Id, id));
         }
     }
@@ -191,7 +204,7 @@ public static class KinshipRules
     {
         var (first, second) = OfficerRelations.LinkBoth(ruler, OfficerRelationKind.Spouse, target);
         world.Replace(first);
-        world.Replace(second.WithLoyalty(second.OwnerId!.Value, 100));
+        world.Replace(second.WithLoyalty(second.OwnerId!.Value, SpouseLoyalty));
         events.Add(new MarriageFormedEvent(world.Clock, ruler.OwnerId!.Value, ruler.Id, target.Id, cost));
     }
 
@@ -215,7 +228,7 @@ public static class KinshipRules
             newTarget = WithoutRelation(newTarget, OfficerRelationKind.SwornBrother, otherId);
             if (!world.AllOfficers.TryGetValue(otherId, out var other)) continue;
             var reduced = WithoutRelation(other, OfficerRelationKind.SwornBrother, target.Id);
-            if (other.IsServing && other.OwnerId == forceId)
+            if (other.IsServing && other.OwnerId == forceId && !IsRulerSpouse(world, other, forceId))
             {
                 reduced = reduced.WithLoyalty(forceId, Math.Max(0, other.LoyaltyTo(forceId) - 5));
                 events.Add(new OfficerLoyaltyChangedEvent(world.Clock, otherId, forceId,

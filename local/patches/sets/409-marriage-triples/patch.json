@@ -1,0 +1,23 @@
+{
+  "id": "409-marriage-triples",
+  "title": "爵位自动配偶上限按三人一档取整",
+  "reason": "爵位自动配偶上限按三人一档取整",
+  "files": [
+    "src/San9.Core/Simulation/KinshipRules.cs",
+    "tests/San9.Core.Tests/KinshipSystemsTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "return 3 + (int)Math.Round((72d - 3) * step / steps, MidpointRounding.AwayFromZero);",
+      "new": "// Interpolate in groups of three, rounding a midpoint toward the higher rank.\n        const int minimum = 3, maximum = 72, group = 3;\n        return minimum + group * (int)Math.Round((maximum - minimum) / (double)group * step / steps, MidpointRounding.AwayFromZero);"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "3, 12, 20, 29, 38, 46, 55, 63, 72",
+      "new": "3, 12, 21, 30, 39, 45, 54, 63, 72"
+    }
+  ]
+}

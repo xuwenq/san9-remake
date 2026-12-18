@@ -177,7 +177,7 @@ public sealed class WorldMessageContext
                 "person.is-free" => Flag(p.Status == OfficerStatus.Free),
                 "person.personality" => new(p.Personality), "person.righteousness" => new(p.Righteousness),
                 "person.ambition" => new(p.Ambition), "person.injury" => new(p.Injury),
-                "person.loyalty" => new(Math.Min(100, p.Loyalty)),
+                "person.loyalty" => new(p.Loyalty),
                 "person.war" => new(_abilities.Evaluate(p, _world.Treasures).War),
                 "person.intelligence" => new(_abilities.Evaluate(p, _world.Treasures).Intelligence),
                 "person.leadership" => new(_abilities.Evaluate(p, _world.Treasures).Leadership),

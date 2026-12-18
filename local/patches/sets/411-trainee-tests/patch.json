@@ -1,0 +1,22 @@
+{
+  "id": "411-trainee-tests",
+  "title": "修正小兵回归断言",
+  "reason": "修正小兵回归断言",
+  "files": [
+    "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs",
+      "old": "Assert.Single(restored.Definitions.Officers.Where(p => p.Id == id))",
+      "new": "Assert.Single(restored.Definitions.Officers, p => p.Id == id)"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs",
+      "old": "Assert.Single(again.Snapshot.Officers.Where(o => o.Id == id))",
+      "new": "Assert.Single(again.Snapshot.Officers, p => p.Id == id)"
+    }
+  ]
+}

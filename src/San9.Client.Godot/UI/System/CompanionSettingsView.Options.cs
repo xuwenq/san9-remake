@@ -164,6 +164,9 @@ public partial class CompanionSettingsView
             ]),
             new("俘虏处置",
             [
+                new ToggleOption("简化俘虏交还对话", "收到交还请求时直接进入交涉，保留报价、还价、决定和结果。不会自动交还俘虏。",
+                    settings => settings.SimplifyPrisonerReturn,
+                    (settings, value) => settings with { SimplifyPrisonerReturn = value }),
                 new ToggleOption("禁止玩家势力处斩俘虏", "玩家势力不能处斩普通俘虏，包含手动处斩及委任军团；不包括君主处置。",
                     settings => settings.DisablePlayerPrisonerExecution,
                     (settings, value) => settings with { DisablePlayerPrisonerExecution = value }),

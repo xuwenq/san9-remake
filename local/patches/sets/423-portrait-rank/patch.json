@@ -1,0 +1,91 @@
+{
+  "id": "423-portrait-rank",
+  "title": "按编号和姓名合并跨剧本引用，爵位编辑显示真实默认人数",
+  "reason": "按编号和姓名合并跨剧本引用，爵位编辑显示真实默认人数",
+  "files": [
+    "src/San9.Application/Authoring/PortraitUsage.cs",
+    "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+    "src/San9.Core/Simulation/KinshipRules.cs",
+    "src/San9.Client.Godot/UI/Start/RankEditorPage.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitUsage.cs",
+      "old": "new HashSet<(string Key, string Name)>()",
+      "new": "new HashSet<(string Key, int Id, string Name, string? Scenario)>()"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitUsage.cs",
+      "old": "            string Scope(string name) => $\"{name}（剧本 {entry.Id}）\";\n",
+      "new": ""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitUsage.cs",
+      "old": "users.Add((key, Scope(person.Name)))",
+      "new": "users.Add((key, person.Id, person.Name, entry.Id))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitUsage.cs",
+      "old": "users.Add((key, Scope(profile?.Name ?? $\"武将 {person.Id}\")))",
+      "new": "users.Add((key, person.Id, profile?.Name ?? $\"武将 {person.Id}\", entry.Id))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitUsage.cs",
+      "old": "users.Add((key, person.Name))",
+      "new": "users.Add((key, person.Id, person.Name, null))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Authoring/PortraitUsage.cs",
+      "old": "return users.OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();",
+      "new": "return users.GroupBy(p => (p.Key, p.Id, p.Name)).Select(group =>\n        {\n            var scenarios = group.Select(p => p.Scenario).OfType<string>().Distinct().ToArray();\n            string detail = scenarios.Length == 0 ? \"\" : $\"（剧本 {string.Join(\"、\", scenarios)}）\";\n            return (group.Key.Key, Name: group.Key.Name + detail);\n        }).OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+      "old": "    private string[] PortraitUsers(string key)",
+      "new": "    private static string UserNames(string[] users) => users.Length > 2 ? $\"{users.Length}人\" :\n        string.Join(\"、\", users.Select(name => name.Split(\"（剧本 \", 2)[0]));\n\n    private string[] PortraitUsers(string key)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+      "old": "users.Length <= 2 ? string.Join(\"、\", users) : $\"{users.Length}人\"",
+      "new": "UserNames(users)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+      "old": "references.Length <= 2 ? \"使用者：\" + string.Join(\"、\", references) : $\"使用者：{references.Length}人\"",
+      "new": "\"使用者：\" + UserNames(references)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+      "old": "string.Join(\"、\", references.Take(12))",
+      "new": "string.Join(\"\\n\", references.Take(12))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/PortraitEditor.cs",
+      "old": "无无背景立绘",
+      "new": "未配透明立绘"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "        // Interpolate in groups of three, rounding a midpoint toward the higher rank.",
+      "new": "        return DefaultSpouseLimit(step, steps);\n    }\n\n    public static int DefaultSpouseLimit(int step, int steps)\n    {\n        if (step <= 0 || steps <= 0) return 3;\n        // Interpolate in groups of three, rounding a midpoint toward the higher rank."
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/RankEditorPage.cs",
+      "old": "        Number(marriage, \"配偶上限（-1 自动）\", rank.SpouseLimit ?? -1, -1, 999,\n            v => Edit(id, p => p with { SpouseLimit = v < 0 ? null : (int)v }), \"RankSpouseLimit\",\n            \"-1 按爵位自动计算；0 禁止新婚；调低上限不解除已有婚姻。\");\n",
+      "new": "        var ranked = Workspace.OrderedRanks.Where(r => !r.IsUnranked).ToArray();\n        int step = rank.IsUnranked ? 0 : ranked.Count(r => r.Precedence <= rank.Precedence);\n        int standard = San9.Core.Simulation.KinshipRules.DefaultSpouseLimit(step, ranked.Length);\n        ContentEditorControls.Caption(marriage, \"配偶上限\");\n        var limits = new HBoxContainer(); marriage.AddChild(limits);\n        var limit = ContentEditorControls.NumericInput(limits, rank.SpouseLimit ?? standard, 0, 999,\n            Guard<double>(value => Edit(id, p => p with { SpouseLimit = (int)value })), \"RankSpouseLimit\",\n            \"直接修改人数；0 禁止新增婚姻。恢复默认后随爵位顺序调整。\");\n        var reset = new Button { Text = $\"默认值 {standard}\" };\n        reset.Pressed += () => { limit.SetValueNoSignal(standard); Edit(id, p => p with { SpouseLimit = null }); SelectEntry(id); };\n        limits.AddChild(reset);\n"
+    }
+  ]
+}

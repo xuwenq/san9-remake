@@ -79,7 +79,8 @@ internal static class EconomicCycle
             int chance = EconomyMath.SalaryLoyaltyChance(paid, force.Trust, distance, person.Righteousness);
             int roll = (int)(world.NextRandom("personnel-salary-loyalty") % 100);
             if (roll >= chance) continue;
-            int loyalty = Math.Clamp(person.Loyalty + (paid ? 1 : -1), 0, 255);
+            int loyalty = KinshipRules.IsRulerSpouse(world, person, force.Id) ? KinshipRules.SpouseLoyalty :
+                Math.Clamp(person.Loyalty + (paid ? 1 : -1), 0, 255);
             if (loyalty == person.Loyalty) continue;
             world.Replace(person.WithLoyalty(force.Id, loyalty));
             events.Add(new OfficerLoyaltyChangedEvent(world.Clock, person.Id, force.Id, person.Loyalty, loyalty,

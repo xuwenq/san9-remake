@@ -1,0 +1,273 @@
+{
+  "id": "406-child-settings",
+  "title": "孕期十八旬、并行孕期与三年成年",
+  "reason": "孕期十八旬、并行孕期与三年成年",
+  "files": [
+    "src/San9.Core/Simulation/KinshipRecords.cs",
+    "src/San9.Core/Simulation/KinshipTraining.cs",
+    "src/San9.Core/Simulation/SimulationState.cs",
+    "src/San9.Core/Simulation/WorldInvariants.cs",
+    "src/San9.Core/Simulation/KinshipPregnancy.cs",
+    "src/San9.Core/Simulation/SimulationEngine.cs",
+    "src/San9.Application/SessionProtocol.cs",
+    "src/San9.Application/GameSession.Operations.cs",
+    "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+    "tests/San9.Core.Tests/KinshipSystemsTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRecords.cs",
+      "old": "OneXun = 1, TwelveXun",
+      "new": "OneXun = 1, ThreeYears = 3, TwelveXun"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRecords.cs",
+      "old": "27 旬正常出生",
+      "new": "18 旬正常出生"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRecords.cs",
+      "old": "public const int BirthXun = 27;",
+      "new": "public const int BirthXun = 18;\n    public const int LegacyBirthXun = 27;\n    public const int RecoveryXuns = 9;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipTraining.cs",
+      "old": "=> bornXun + 13 * Multiplier(preset);",
+      "new": "=>\n        bornXun + (preset == KinshipAdultPreset.ThreeYears ? 108 : 13 * Multiplier(preset));"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipTraining.cs",
+      "old": "OpeningXun(child.BornXun, child.Preset) + child.GrowthSteps * Multiplier(child.Preset);",
+      "new": "OpeningXun(child.BornXun, child.Preset) + child.GrowthSteps *\n        (child.Preset == KinshipAdultPreset.ThreeYears ? 11 : Multiplier(child.Preset));"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipTraining.cs",
+      "old": "Add(child.ForceId, 95)",
+      "new": "Add(child.ForceId, 255)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipTraining.cs",
+      "old": "child.Id, child.Id, 95",
+      "new": "child.Id, child.Id, officer.Loyalty"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationState.cs",
+      "old": "= KinshipAdultPreset.OneXun;",
+      "new": "= KinshipAdultPreset.ThreeYears;\n    public int MaxConcurrentPregnancies { get; init; } = 3;\n    public int ChildrenPerSpouse { get; init; } = 2;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/WorldInvariants.cs",
+      "old": "if (sim.Pregnancies.IsDefault",
+      "new": "if (sim.MaxConcurrentPregnancies is < 1 or > 3 || sim.ChildrenPerSpouse is < 1 or > 4 ||\n            sim.Pregnancies.IsDefault"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/WorldInvariants.cs",
+      "old": "pregnancy.ProgressXun is < 0 or > PregnancyRecord.BirthXun",
+      "new": "pregnancy.ProgressXun is < 0 or > PregnancyRecord.LegacyBirthXun"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "        var state = KinshipRules.EnsureForce(world, pregnancy.ForceId, father);\n        KinshipRules.UpdateForce(world, state with { NextConceptionXun = currentXun + 12 });\n",
+      "new": ""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "        var virtualIds = virtualChildren.Select",
+      "new": "        // Birth records already persist through adulthood. Use their dates for per-mother cooldowns.\n        int now = KinshipRules.CurrentXun(world.Clock);\n        var unavailable = world.Simulation.Pregnancies.Where(p => !p.Completed).Select(p => p.MotherId)\n            .Concat(virtualChildren.Where(c => now - c.BornXun < PregnancyRecord.RecoveryXuns).Select(c => c.MotherId)).ToHashSet();\n        var virtualIds = virtualChildren.Select"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "            .OrderBy(candidate => ChildCount(candidate.Person!))",
+      "new": "            .Where(candidate => !unavailable.Contains(candidate.Person!.Id) && ChildCount(candidate.Person!) < world.Simulation.ChildrenPerSpouse)\n            .OrderBy(candidate => ChildCount(candidate.Person!))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "            if (world.Simulation.Pregnancies.Any(p => p.ForceId == force && !p.Completed)) continue;\n            var children = world.Simulation.VirtualChildren.Count(c => c.ForceId == force) +\n                world.Simulation.Pregnancies.Count(p => p.ForceId == force && !p.Completed);\n            if (children >= 8) continue;\n",
+      "new": "            int active = world.Simulation.Pregnancies.Count(p => p.ForceId == force && !p.Completed);\n            int children = world.Simulation.VirtualChildren.Count(c => c.ForceId == force);\n            if (active >= world.Simulation.MaxConcurrentPregnancies || children + active >= 8) continue;\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.cs",
+      "old": "bool? enhancedPregnancyChance = null)",
+      "new": "bool? enhancedPregnancyChance = null, int? maxConcurrentPregnancies = null, int? childrenPerSpouse = null)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.cs",
+      "old": "            throw new InvalidOperationException(\"PK settings require a stable world.\");",
+      "new": "            throw new InvalidOperationException(\"PK settings require a stable world.\");\n        if (maxConcurrentPregnancies is < 1 or > 3 || childrenPerSpouse is < 1 or > 4 || !Enum.IsDefined(adultPreset))\n            throw new ArgumentException(\"Invalid kinship settings.\");"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.cs",
+      "old": "                AdultPreset = adultPreset",
+      "new": "                MaxConcurrentPregnancies = maxConcurrentPregnancies ?? mutation.Simulation.MaxConcurrentPregnancies,\n                ChildrenPerSpouse = childrenPerSpouse ?? mutation.Simulation.ChildrenPerSpouse,\n                AdultPreset = adultPreset"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/SessionProtocol.cs",
+      "old": "= KinshipAdultPreset.OneXun;",
+      "new": "= KinshipAdultPreset.ThreeYears;\n    public int? MaxConcurrentPregnancies { get; init; }\n    public int? ChildrenPerSpouse { get; init; }"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "                    candidate.SetPkSettings(pk.",
+      "new": "                    if (pk.MaxConcurrentPregnancies is < 1 or > 3 || pk.ChildrenPerSpouse is < 1 or > 4 || !Enum.IsDefined(pk.AdultPreset))\n                        return Rejected(SessionRejection.InvalidRequest);\n                    candidate.SetPkSettings(pk."
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "pk.AdultPreset, pk.EnhancedPregnancyChance);",
+      "new": "pk.AdultPreset, pk.EnhancedPregnancyChance,\n                        pk.MaxConcurrentPregnancies, pk.ChildrenPerSpouse);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+      "old": "\"成年预设\", \"怀孕概率增强\"",
+      "new": "\"成年预设\", \"怀孕概率增强\", \"同时孕期上限\", \"每配偶子女上限\""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+      "old": "ColumnCount => 3",
+      "new": "ColumnCount => 4"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+      "old": "MinimumRows => 8",
+      "new": "MinimumRows => 10"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+      "old": "            AdultPreset = Initial.AdultPreset",
+      "new": "            MaxConcurrentPregnancies = Initial.MaxConcurrentPregnancies,\n            ChildrenPerSpouse = Initial.ChildrenPerSpouse,\n            AdultPreset = Initial.AdultPreset"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+      "old": "        Adult(\"12年\", 1,",
+      "new": "        Adult(\"3年\", 1, KinshipAdultPreset.ThreeYears);\n        Adult(\"12年\", 2,"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+      "old": "Adult(\"16年\", 2,",
+      "new": "Adult(\"16年\", 3,"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/System/KinshipPkSettingsView.cs",
+      "old": "        Note($\"每旬初始怀孕概率　关闭 {KinshipRules.StandardPregnancyPercent}%　开启 {KinshipRules.EnhancedPregnancyPercent}%\\n\" +\n            \"每多一名已出生子女，概率降低 0.2 个百分点。\", 6);\n    }\n\n",
+      "new": "        for (int i = 1; i <= 4; i++)\n        {\n            int n = i;\n            if (n <= 3) Option($\"{n}人\", n - 1, 6, () => _worldDraft = _worldDraft with { MaxConcurrentPregnancies = n },\n                () => _worldDraft.MaxConcurrentPregnancies == n);\n            Option($\"{n}人\", n - 1, 7, () => _worldDraft = _worldDraft with { ChildrenPerSpouse = n },\n                () => _worldDraft.ChildrenPerSpouse == n);\n        }\n        Note($\"每旬基础概率 {KinshipRules.StandardPregnancyPercent}% / 增强 {KinshipRules.EnhancedPregnancyPercent}%，每名子女减 0.2 个百分点。\\n孕期 18 旬，同一配偶产后冷却 9 旬。\", 8);\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "        var pregnancy = Overview.Pregnancies.FirstOrDefault();\n        if (pregnancy is null)\n        {\n            Label(\"当前无孕期\", L(152, 193, 320, 36), FS(22), HorizontalAlignment.Left, Text);\n        }\n        else\n        {\n            Label(PersonName(pregnancy.MotherName, pregnancy.MotherNameKey), L(152, 193, 250, 36), FS(22),\n                HorizontalAlignment.Left, Text);\n            SmallLabel($\"第 {pregnancy.Progress} / 27 旬 · 预计 {pregnancy.Remaining} 旬后分娩\", L(440, 198, 760, 28), FS(19),\n                HorizontalAlignment.Left, Gold);\n            Progress(152, 244, 620, 14, pregnancy.Progress);\n        }\n    }\n\n",
+      "new": "        if (Overview.Pregnancies.IsEmpty)\n            Label(\"当前无孕期\", L(152, 193, 320, 36), FS(22), HorizontalAlignment.Left, Text);\n        for (int i = 0; i < Overview.Pregnancies.Length; i++)\n        {\n            var pregnancy = Overview.Pregnancies[i];\n            int x = 152 + 400 * i;\n            Label(PersonName(pregnancy.MotherName, pregnancy.MotherNameKey), L(x, 193, 170, 36), FS(22),\n                HorizontalAlignment.Left, Text);\n            SmallLabel($\"{pregnancy.Progress}/{PregnancyRecord.BirthXun} 旬 · 余 {pregnancy.Remaining} 旬\", L(x + 175, 198, 215, 28), FS(19),\n                HorizontalAlignment.Left, Gold);\n            Progress(x, 244, 365, 14, pregnancy.Progress);\n        }\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "Math.Clamp(progress, 0, 27) / 27f",
+      "new": "Math.Clamp(progress, 0, PregnancyRecord.BirthXun) / (float)PregnancyRecord.BirthXun"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "        KinshipAdultPreset.TwelveXun => \"12年\",",
+      "new": "        KinshipAdultPreset.ThreeYears => \"3年\",\n        KinshipAdultPreset.TwelveXun => \"12年\","
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "Math.Clamp(progress, 0, 27) / 27f",
+      "new": "Math.Clamp(progress, 0, PregnancyRecord.BirthXun) / (float)PregnancyRecord.BirthXun"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "        KinshipAdultPreset.TwelveXun => \"12年\",\n        KinshipAdultPreset.SixteenXun => \"16年\",\n        _ => \"1年\"\n    };\n\n    private static int AdultXunOf(KinshipAdultPreset preset) => preset switch\n    {\n        KinshipAdultPreset.TwelveXun => 156,\n        KinshipAdultPreset.SixteenXun => 208,\n        _ => 13\n    };\n\n    private static string StateOf(KinshipChildView child) =>\n        child.IsAdult ? \"已成年\" : !child.Named ? \"待命名\" : child.AgeXun < 12 ? \"婴儿\" : \"培养中\";\n}\n\n/// <summary>单个子女的详情页：资质、成长、导师、取名都在同一张卡上完成。</summary>\npublic partial class KinshipChildDetailView : KinshipWindow\n{\n    public KinshipChildView Child { get; init; } = null!;\n    public Action<KinshipChildView, string> SubmitName { get; init; } = (_, _) => { };\n    public Action<KinshipChildView, int, int> ChooseMentor { get; init; } = (_, _, _) => { };\n    public Action<KinshipChildView, int> ChooseTactic { get; init; } = (_, _) => { };\n    public Action<KinshipChildView> OpenNameWindow { get; init; } = _ => { };\n    public Action PreviewAdult { get; init; } = () => { };\n    private int _policy;\n    private KinshipPickerView? _mentorPicker;\n    public Action Back { get; init; } = () => { };\n    protected override Rect2 FrameBounds => new(243.5f, 205.5f, 1200, 860);\n    protected override string TitleOverride => \"子女档案\";\n    protected override string? Subtitle => null;\n    protected override bool ShowClose => false;\n\n    protected override void Build()\n    {\n        Body.Visible = false;\n        _policy = Child.Policy;\n\n        PanelInset(RefRect(337, 426, 1014, 128), \"kinship-ui-panel_ink\");\n        At($\"{Child.Name}　{(Child.IsAdult ? \"成年\" : Child.Named ? \"培养中\" : \"待取名\")}　{Child.TalentName}\",\n            RefRect(355, 445, 976, 34), BodyStyle with { FontSize = 15 });\n        int currentXun = (int)(Session.Snapshot.Clock.DayNumber / 10);\n        At(Child.Named\n                ? $\"成长 {Child.GrowthSteps}/9　出生 {(currentXun <= Child.BornXun ? \"本旬\" : $\"{currentXun - Child.BornXun} 旬前\")}　成年 {(Child.AdultXun <= currentXun ? \"已成年\" : $\"{Child.AdultXun - currentXun} 旬后\")}\"\n                : \"资质待军师揭示　尚未开蒙\",\n            RefRect(355, 481, 620, 28), BodyStyle with { FontSize = 12 });\n        At($\"统率 {Child.Current.Leadership}　武力 {Child.Current.War}　\" +\n            $\"智力 {Child.Current.Intelligence}　政治 {Child.Current.Politics}\",\n            RefRect(690, 481, 641, 28), BodyStyle with { FontSize = 12 }).HorizontalAlignment = HorizontalAlignment.Right;\n        At($\"母亲：{PersonName(Child.MotherName, Child.MotherNameKey)}　体弱：{(Child.IsWeak ? \"是\" : \"否\")}　伤势：{Child.Injury}/3\",\n            RefRect(355, 515, 900, 26), BodyStyle with { FontSize = 12 });\n\n        PanelInset(RefRect(337, 578, 1014, 114), \"kinship-ui-panel_ink\");\n        At(\"导师\", RefRect(355, 597, 180, 32), HeadingStyle with { FontSize = 15 });\n        At(Child.MentorId is not null\n                ? PersonName(Child.MentorName ?? \"\", Child.MentorNameKey)\n                : \"尚未指定导师\",\n            RefRect(440, 597, 520, 32), BodyStyle);\n        At($\"成年预设　{PresetName(Child.Preset)}　培养方针　{PolicyName(Child.Policy)}\",\n            RefRect(440, 638, 800, 32), BodyStyle with { FontSize = 13 });\n\n        PanelInset(RefRect(339, 714, 1012, 86), \"kinship-ui-panel_ink\");\n        At(\"培养方针\", RefRect(357, 732, 150, 48), HeadingStyle with { FontSize = 15 });\n        string[] policies = [\"均衡\", \"严格\", \"亲授\"];\n        var policyButtons = new TraineeSkinButton[3];\n        for (int i = 0; i < policies.Length; i++)\n        {\n            int policy = i;\n            policyButtons[i] = NavButton(RefRect(500 + i * 150, 732, 140, 48), policies[i],\n                () =>\n                {\n                    _policy = policy;\n                    for (int j = 0; j < policyButtons.Length; j++) policyButtons[j].Selected = j == policy;\n                }, policy == _policy, policy == _policy);\n        }\n\n        if (Child.Named && !Child.PendingTacticChoices.IsDefaultOrEmpty)\n        {\n            At(\"培养事件给出四门兵法，任选一门；选择前本旬推进暂停。\", RefRect(356, 816, 780, 28),\n                BodyStyle with { FontSize = 12 });\n            for (int i = 0; i < Math.Min(4, Child.PendingTacticChoices.Length); i++)\n                RowButton(RefRect(900 + i * 112, 810, 104, 38),\n                    Child.PendingTacticNames[i], () => ChooseTactic(Child, Child.PendingTacticChoices[i]));\n        }\n        else if (!Child.Named)\n            At(\"姓氏已锁定；取名会打开独立窗体，错误只显示在输入框下。\",\n                RefRect(356, 816, 780, 28), BodyStyle with { FontSize = 12 });\n        else if (Child.IsAdult)\n            At(\"已成年并入仕，不再改名或指定导师。\", RefRect(356, 816, 700, 28),\n                BodyStyle with { FontSize = 12 });\n\n        ArtButton(\"kinship-ui-button_wood\", RefRect(343, 880, 165, 58), \"返回子女\", Back, 15);\n        if (!Child.Named)\n            ArtButton(\"kinship-ui-confirm_green\", RefRect(824, 880, 235, 58), \"前往取名\",\n                () => OpenNameWindow?.Invoke(Child), 15);\n        else if (!Child.IsAdult)\n            ArtButton(\"kinship-ui-button_green\", RefRect(824, 880, 235, 58), \"选择导师\",\n                OpenMentorPicker, 15);\n        ArtButton(\"kinship-ui-button_wood\", RefRect(1070, 880, 249, 58), \"预览元服\", PreviewAdult, 15);\n    }\n\n    private static string PresetName(KinshipAdultPreset preset) => preset switch\n    {\n        KinshipAdultPreset.TwelveXun => \"12年\",",
+      "new": "        KinshipAdultPreset.ThreeYears => \"3年\",\n        KinshipAdultPreset.TwelveXun => \"12年\",\n        KinshipAdultPreset.SixteenXun => \"16年\",\n        _ => \"1年\"\n    };\n\n    private static int AdultXunOf(KinshipAdultPreset preset) => preset switch\n    {\n        KinshipAdultPreset.TwelveXun => 156,\n        KinshipAdultPreset.SixteenXun => 208,\n        _ => 13\n    };\n\n    private static string StateOf(KinshipChildView child) =>\n        child.IsAdult ? \"已成年\" : !child.Named ? \"待命名\" : child.AgeXun < 12 ? \"婴儿\" : \"培养中\";\n}\n\n/// <summary>单个子女的详情页：资质、成长、导师、取名都在同一张卡上完成。</summary>\npublic partial class KinshipChildDetailView : KinshipWindow\n{\n    public KinshipChildView Child { get; init; } = null!;\n    public Action<KinshipChildView, string> SubmitName { get; init; } = (_, _) => { };\n    public Action<KinshipChildView, int, int> ChooseMentor { get; init; } = (_, _, _) => { };\n    public Action<KinshipChildView, int> ChooseTactic { get; init; } = (_, _) => { };\n    public Action<KinshipChildView> OpenNameWindow { get; init; } = _ => { };\n    public Action PreviewAdult { get; init; } = () => { };\n    private int _policy;\n    private KinshipPickerView? _mentorPicker;\n    public Action Back { get; init; } = () => { };\n    protected override Rect2 FrameBounds => new(243.5f, 205.5f, 1200, 860);\n    protected override string TitleOverride => \"子女档案\";\n    protected override string? Subtitle => null;\n    protected override bool ShowClose => false;\n\n    protected override void Build()\n    {\n        Body.Visible = false;\n        _policy = Child.Policy;\n\n        PanelInset(RefRect(337, 426, 1014, 128), \"kinship-ui-panel_ink\");\n        At($\"{Child.Name}　{(Child.IsAdult ? \"成年\" : Child.Named ? \"培养中\" : \"待取名\")}　{Child.TalentName}\",\n            RefRect(355, 445, 976, 34), BodyStyle with { FontSize = 15 });\n        int currentXun = (int)(Session.Snapshot.Clock.DayNumber / 10);\n        At(Child.Named\n                ? $\"成长 {Child.GrowthSteps}/9　出生 {(currentXun <= Child.BornXun ? \"本旬\" : $\"{currentXun - Child.BornXun} 旬前\")}　成年 {(Child.AdultXun <= currentXun ? \"已成年\" : $\"{Child.AdultXun - currentXun} 旬后\")}\"\n                : \"资质待军师揭示　尚未开蒙\",\n            RefRect(355, 481, 620, 28), BodyStyle with { FontSize = 12 });\n        At($\"统率 {Child.Current.Leadership}　武力 {Child.Current.War}　\" +\n            $\"智力 {Child.Current.Intelligence}　政治 {Child.Current.Politics}\",\n            RefRect(690, 481, 641, 28), BodyStyle with { FontSize = 12 }).HorizontalAlignment = HorizontalAlignment.Right;\n        At($\"母亲：{PersonName(Child.MotherName, Child.MotherNameKey)}　体弱：{(Child.IsWeak ? \"是\" : \"否\")}　伤势：{Child.Injury}/3\",\n            RefRect(355, 515, 900, 26), BodyStyle with { FontSize = 12 });\n\n        PanelInset(RefRect(337, 578, 1014, 114), \"kinship-ui-panel_ink\");\n        At(\"导师\", RefRect(355, 597, 180, 32), HeadingStyle with { FontSize = 15 });\n        At(Child.MentorId is not null\n                ? PersonName(Child.MentorName ?? \"\", Child.MentorNameKey)\n                : \"尚未指定导师\",\n            RefRect(440, 597, 520, 32), BodyStyle);\n        At($\"成年预设　{PresetName(Child.Preset)}　培养方针　{PolicyName(Child.Policy)}\",\n            RefRect(440, 638, 800, 32), BodyStyle with { FontSize = 13 });\n\n        PanelInset(RefRect(339, 714, 1012, 86), \"kinship-ui-panel_ink\");\n        At(\"培养方针\", RefRect(357, 732, 150, 48), HeadingStyle with { FontSize = 15 });\n        string[] policies = [\"均衡\", \"严格\", \"亲授\"];\n        var policyButtons = new TraineeSkinButton[3];\n        for (int i = 0; i < policies.Length; i++)\n        {\n            int policy = i;\n            policyButtons[i] = NavButton(RefRect(500 + i * 150, 732, 140, 48), policies[i],\n                () =>\n                {\n                    _policy = policy;\n                    for (int j = 0; j < policyButtons.Length; j++) policyButtons[j].Selected = j == policy;\n                }, policy == _policy, policy == _policy);\n        }\n\n        if (Child.Named && !Child.PendingTacticChoices.IsDefaultOrEmpty)\n        {\n            At(\"培养事件给出四门兵法，任选一门；选择前本旬推进暂停。\", RefRect(356, 816, 780, 28),\n                BodyStyle with { FontSize = 12 });\n            for (int i = 0; i < Math.Min(4, Child.PendingTacticChoices.Length); i++)\n                RowButton(RefRect(900 + i * 112, 810, 104, 38),\n                    Child.PendingTacticNames[i], () => ChooseTactic(Child, Child.PendingTacticChoices[i]));\n        }\n        else if (!Child.Named)\n            At(\"姓氏已锁定；取名会打开独立窗体，错误只显示在输入框下。\",\n                RefRect(356, 816, 780, 28), BodyStyle with { FontSize = 12 });\n        else if (Child.IsAdult)\n            At(\"已成年并入仕，不再改名或指定导师。\", RefRect(356, 816, 700, 28),\n                BodyStyle with { FontSize = 12 });\n\n        ArtButton(\"kinship-ui-button_wood\", RefRect(343, 880, 165, 58), \"返回子女\", Back, 15);\n        if (!Child.Named)\n            ArtButton(\"kinship-ui-confirm_green\", RefRect(824, 880, 235, 58), \"前往取名\",\n                () => OpenNameWindow?.Invoke(Child), 15);\n        else if (!Child.IsAdult)\n            ArtButton(\"kinship-ui-button_green\", RefRect(824, 880, 235, 58), \"选择导师\",\n                OpenMentorPicker, 15);\n        ArtButton(\"kinship-ui-button_wood\", RefRect(1070, 880, 249, 58), \"预览元服\", PreviewAdult, 15);\n    }\n\n    private static string PresetName(KinshipAdultPreset preset) => preset switch\n    {\n        KinshipAdultPreset.ThreeYears => \"3年\",\n        KinshipAdultPreset.TwelveXun => \"12年\","
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": " / 27 旬",
+      "new": " / {PregnancyRecord.BirthXun} 旬"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "KinshipAdultPreset.TwelveXun => 156",
+      "new": "KinshipAdultPreset.ThreeYears => 108,\n        KinshipAdultPreset.TwelveXun => 156"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "倍率 1年 / 12年 / 16年；成年分别为出生后 13 / 156 / 208 旬。",
+      "new": "预设 1年 / 3年 / 12年 / 16年：出生后 13 / 108 / 156 / 208 旬。"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "(KinshipAdultPreset.OneXun, \"1年\"),",
+      "new": "(KinshipAdultPreset.OneXun, \"1年\"), (KinshipAdultPreset.ThreeYears, \"3年\"),"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "760 + i * 220, 804, 200, 48",
+      "new": "760 + i * 168, 804, 158, 48"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "95, person.LoyaltyTo(1)",
+      "new": "255, person.LoyaltyTo(1)"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "var child = Child(KinshipRules.CurrentXun(m.Clock), 1) with { MotherId = 3 };",
+      "new": "var child = Child(KinshipRules.CurrentXun(m.Clock) - 9, 1) with { MotherId = 3 };"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "ActualConceptionSelectsTheChildlessSpouseAndDoesNotOpenASecondPregnancy",
+      "new": "ConcurrentPregnanciesUseDistinctSpouses"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "VirtualChildren = [Child(KinshipRules.CurrentXun(m.Clock), 1)]",
+      "new": "VirtualChildren = [Child(KinshipRules.CurrentXun(m.Clock) - 9, 1)]"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "        Assert.Empty(SimulationEngineTests.Advance(engine).Events.OfType<PregnancyStartedEvent>());\n        Assert.Single(engine.Snapshot.Simulation.Pregnancies.Where(pregnancy => !pregnancy.Completed));",
+      "new": "        Assert.Equal(3, Assert.Single(SimulationEngineTests.Advance(engine).Events.OfType<PregnancyStartedEvent>()).MotherId);\n        Assert.Empty(SimulationEngineTests.Advance(engine).Events.OfType<PregnancyStartedEvent>());\n        Assert.Equal(2, engine.Snapshot.Simulation.Pregnancies.Count(p => !p.Completed));"
+    }
+  ]
+}

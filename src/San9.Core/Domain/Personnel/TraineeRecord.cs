@@ -56,6 +56,7 @@ public sealed record TraineeRecord(int OfficerId, int ForceId)
     /// <summary>0 balanced, 1 strict, 2 hands-on.</summary>
     [JsonRequired] public int Policy { get; init; }
     [JsonRequired] public int Evaluation { get; init; }
+    public int TrainingDuration { get; init; } = InitialCountdown;
     [JsonRequired] public int Countdown { get; init; }
     [JsonRequired] public TraineeFlags Flags { get; init; }
     /// <summary>The resolving events still worth remembering, oldest first; 0 means empty.</summary>
@@ -84,7 +85,7 @@ public sealed record TraineeRecord(int OfficerId, int ForceId)
     public bool IsValid()
     {
         if (OfficerId < 0 || ForceId < 0 || !Enum.IsDefined(Stage) || TriggerCode is < 1 or > 15 ||
-            Policy is < 0 or > 2 || Evaluation is < 0 or > MaximumEvaluation || Countdown is < 0 or > InitialCountdown ||
+            Policy is < 0 or > 2 || Evaluation is < 0 or > MaximumEvaluation || TrainingDuration is < 1 or > 99 || Countdown < 0 || Countdown > TrainingDuration ||
             (Flags & ~(TraineeFlags.Extended | TraineeFlags.Away)) != 0) return false;
         if (!Base.IsNonnegative || !Caps.IsNonnegative) return false;
         if (InitialSum is < 0 or > 400 || Injury is < 0 or > 7) return false;

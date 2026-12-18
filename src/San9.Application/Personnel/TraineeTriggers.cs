@@ -106,9 +106,7 @@ internal static class TraineeTriggers
                 ScatterExclusions = rules.ScatterExclusions
             };
             var draft = TraineeGeneration.Generate(input, random);
-            session.CommitTrainee(fact.ForceId, draft.Record, random.State);
-            if (existing is null) session.AppendDefinition(draft.Definition);
-            else session.ReplaceTraineeIdentity(draft.Definition);
+            session.CommitTrainee(fact.ForceId, draft, random.State);
         }
     }
 

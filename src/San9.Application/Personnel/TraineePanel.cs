@@ -18,7 +18,8 @@ public sealed record TraineeOverview(int ForceId, int OfficerId, string? NameKey
     string? DiscovererNameKey = null)
 {
     /// <summary>What the original prints as 「已过一半」: the mid-term report frame, five xun in.</summary>
-    public bool HasPassedHalfway => Stage == TraineeStage.Training && Countdown <= TraineeRecord.InitialCountdown - 5;
+    public bool HasPassedHalfway => Stage == TraineeStage.Training && Countdown <= TrainingDuration / 2;
+    public int TrainingDuration { get; init; } = TraineeRecord.InitialCountdown;
 
     /// <summary>Whether event 25 is still waiting for the player to pick a slot.</summary>
     public bool HasOpenMenu => !PendingMenu.IsEmpty;
@@ -54,7 +55,7 @@ internal static class TraineePanel
             NameKeyOf(view, record.MentorId), record.PendingMenu, record.LearnedTactics.ToImmutableArray(),
             record.MasteredCategories, record.History, record.DiscovererId, NameKeyOf(view, record.DiscovererId))
         {
-            Affinity = record.Affinity
+            TrainingDuration = record.TrainingDuration, Affinity = record.Affinity
         };
     }
 

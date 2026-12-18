@@ -262,7 +262,7 @@ public static class TraineeScreens
         IReadOnlyDictionary<int, int>? tacticCategories = null) =>
         new(overview.OfficerId, overview.NameKey, overview.PortraitKey, mentorId, mentorNameKey, overview.Policy,
             TraineeTextKeys.Policy(overview.Policy), overview.Countdown,
-            San9.Core.Domain.TraineeRecord.InitialCountdown,
+            overview.TrainingDuration,
             overview.HasPassedHalfway, overview.Evaluation, Abilities(overview), History(overview),
             TacticGroups(overview.LearnedTactics, tacticCategories))
         {

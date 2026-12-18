@@ -123,6 +123,32 @@ public abstract partial class KinshipPortraitPage : FixedPage
 
     protected string PersonName(string fallback, string? key) => key is null ? fallback : TraineeCopy.Of(Texts, key);
 
+    protected void Inset(Rect2 bounds, bool copper = false)
+    {
+        Layout.AddChild(new TextureRect { Position = bounds.Position, Size = bounds.Size,
+            Texture = Textures.Get(copper ? "kinship-ui-panel_copper" : "kinship-ui-panel_ink", this),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore });
+    }
+
+    protected AcceptDialog Roster(string title)
+    {
+        var theme = new Theme { DefaultFont = GetThemeFont("font"), DefaultFontSize = 17 };
+        foreach (string type in new[] { "Button", "LineEdit", "Label" })
+        {
+            theme.SetColor("font_color", type, new Color("f3e5bf"));
+            theme.SetColor("font_hover_color", type, new Color("ffe7a2"));
+            theme.SetColor("font_disabled_color", type, new Color("b8aa91"));
+        }
+        foreach (var (state, fill, edge) in new[] { ("normal", "242929", "796341"), ("hover", "433722", "cda45c"),
+            ("pressed", "5a3022", "e3ba75"), ("disabled", "201f20", "50463a") })
+            theme.SetStylebox(state, "Button", KinshipChrome.Box(new Color(fill), new Color(edge)));
+        theme.SetStylebox("normal", "LineEdit", KinshipChrome.Box(new Color("141b20"), new Color("836f4c")));
+        var panel = KinshipChrome.Box(new Color("191f24"), new Color("b49560"));
+        panel.ContentMarginLeft = panel.ContentMarginRight = panel.ContentMarginTop = panel.ContentMarginBottom = 14;
+        theme.SetStylebox("panel", "AcceptDialog", panel);
+        return new AcceptDialog { Theme = theme, Title = title, OkButtonText = "返回", Exclusive = true };
+    }
+
     protected void Ruler(float x) => MakeSlot(x, "君主", Overview.RulerId,
         PersonName(Overview.RulerName, Overview.RulerNameKey), Overview.RulerPortrait);
 

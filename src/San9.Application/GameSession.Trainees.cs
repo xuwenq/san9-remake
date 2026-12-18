@@ -280,11 +280,47 @@ public sealed partial class GameSession
     internal ImmutableArray<TraineeTriggerFact> RouteTraineeFacts(ImmutableArray<TraineeTriggerFact> facts) =>
         _simulation.RouteTraineeFacts(facts);
 
-    internal void CommitTrainee(int forceId, TraineeRecord record, ulong randomState)
+    internal void CommitTrainee(int forceId, Personnel.TraineeDraft draft, ulong randomState)
     {
         RequireIdleForTrainees();
-        _simulation.CommitTrainee(forceId, record, randomState);
-        _view = _snapshotSource.Project(Snapshot, Companion);
+        int id = draft.Record.OfficerId;
+        if (draft.Definition.Id != id) throw new ArgumentException("Mismatched trainee identity.");
+        // Validate the identity before committing the record. Publish both before notifying UI observers.
+        var next = _definition.PrepareIdentity(draft.Definition, Definitions.Officers.Any(p => p.Id == id));
+        _simulation.CommitTrainee(forceId, draft.Record, randomState);
+        _definition.PublishIdentity(next);
+        _simulation.ReserveOfficerId(id);
+        RefreshDefinitions();
+    }
+
+    private void RepairMissingTraineeIdentities()
+    {
+        bool changed = false;
+        foreach (var record in Trainees.OrderBy(t => t.OfficerId))
+        {
+            int id = record.OfficerId;
+            if (Definitions.OfficerIds.Contains(id) || !OfficerIdentityRanges.Contains(OfficerIdentityRanges.Trainee, id)) continue;
+            var used = Definitions.Officers.Concat(_definition.Content.OfficerCatalog.Values).Select(p => p.Name)
+                .Concat(Snapshot.Simulation.VirtualChildren.Where(c => c.Named).Select(c => c.FullName)).ToHashSet();
+            var names = record.IsFemale ? TraineeFemaleNames : TraineeMaleNames;
+            int offset = id - OfficerIdentityRanges.Trainee;
+            var pair = (from surname in TraineeSurnames
+                        from i in Enumerable.Range(0, names.Length)
+                        let name = surname + names[(i + offset) % names.Length]
+                        where !used.Contains(name) select (surname, name)).First();
+            int portrait = Personnel.TraineeGeneration.FirstCandidatePortrait + (record.IsFemale ? 35 + offset % 15 : offset % 35);
+            _definition.Append(OfficerDefaults.Create(id) with
+            {
+                NameKey = $"created.{id}.name", Name = pair.name, Surname = pair.surname,
+                PortraitKey = $"portrait/{portrait}", BloodlineId = null, IsFemale = record.IsFemale,
+                BirthYear = record.BirthYear, Biography = "由兵士拔擢。旧档缺失的姓名和头像已重新分配。"
+            });
+            _simulation.ReserveOfficerId(id);
+            changed = true;
+        }
+        if (!changed) return;
+        HasUnsavedChanges = true;
+        RefreshDefinitions();
     }
 
     /// <summary>
@@ -318,6 +354,7 @@ public sealed partial class GameSession
 
     private void RefreshDefinitions()
     {
+        _capture = null;
         _snapshotSource = new(_definition.Content, _definition.Rules, _definition.Definitions);
         _view = _snapshotSource.Project(Snapshot, Companion);
         OfficerDefinitionsChanged?.Invoke();

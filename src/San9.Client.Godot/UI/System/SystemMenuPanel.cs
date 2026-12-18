@@ -121,7 +121,7 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
             ReplacePage(new SaveLoadView { State = Browser, Preferences = Preferences, Textures = _textures!, Service = Service, Closed = Close, Requested = Request });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (SaveException error) { if (!token.IsCancellationRequested) ShowLoadFailure(SaveFailureMessages.Describe(error)); }
+        catch (SaveException error) { SessionLog.Current?.Write($"slot failed {error}"); if (!token.IsCancellationRequested) ShowLoadFailure(SaveFailureMessages.Describe(error)); }
         finally { if (!token.IsCancellationRequested) HideBusy(); }
     }
     public void Close()
@@ -191,11 +191,13 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (SaveException error)
         {
+            SessionLog.Current?.Write($"load failed {error}");
             if (!token.IsCancellationRequested) ShowLoadFailure(SaveFailureMessages.Describe(error));
             GD.PushWarning(error.ToString());
         }
         catch (Exception error)
         {
+            SessionLog.Current?.Write($"load failed {error}");
             if (!token.IsCancellationRequested) ShowLoadFailure(error.Message);
             GD.PushWarning(error.ToString());
         }
@@ -219,6 +221,7 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (SaveException error)
         {
+            SessionLog.Current?.Write($"save failed {error}");
             if (!token.IsCancellationRequested)
                 ((SaveLoadView)_page!).ShowNotice($"储存失败：\n{SaveFailureMessages.Describe(error)}");
             GD.PushWarning(error.ToString());

@@ -1,0 +1,96 @@
+{
+  "id": "410-trainee-identity",
+  "title": "小兵身份预校验、旧档补建、教学后出师",
+  "reason": "小兵身份预校验、旧档补建、教学后出师",
+  "files": [
+    "src/San9.Application/ScenarioSessionDefinition.cs",
+    "src/San9.Application/Personnel/TraineeTriggers.cs",
+    "src/San9.Application/GameSession.Trainees.cs",
+    "src/San9.Application/GameSession.Lifecycle.cs",
+    "src/San9.Core/Simulation/TraineeGraduation.cs",
+    "src/San9.Core/Simulation/SimulationEngine.Trainees.cs",
+    "src/San9.Core/Simulation/TraineeMentors.cs",
+    "src/San9.Application/GameSession.Operations.cs",
+    "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Application/ScenarioSessionDefinition.cs",
+      "old": "private void Assign(OfficerDefaults person, bool replace)\n    {",
+      "new": "private void Assign(OfficerDefaults person, bool replace) => Definitions = PrepareIdentity(person, replace);\n\n    internal void PublishIdentity(SessionDefinitions prepared) => Definitions = prepared;\n\n    internal SessionDefinitions PrepareIdentity(OfficerDefaults person, bool replace)\n    {"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/ScenarioSessionDefinition.cs",
+      "old": "        Definitions = next;",
+      "new": "        return next;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Personnel/TraineeTriggers.cs",
+      "old": "            session.CommitTrainee(fact.ForceId, draft.Record, random.State);\n            if (existing is null) session.AppendDefinition(draft.Definition);\n            else session.ReplaceTraineeIdentity(draft.Definition);\n",
+      "new": "            session.CommitTrainee(fact.ForceId, draft, random.State);\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Trainees.cs",
+      "old": "    internal void CommitTrainee(int forceId, TraineeRecord record, ulong randomState)\n    {\n        RequireIdleForTrainees();\n        _simulation.CommitTrainee(forceId, record, randomState);\n        _view = _snapshotSource.Project(Snapshot, Companion);\n    }\n\n",
+      "new": "    internal void CommitTrainee(int forceId, Personnel.TraineeDraft draft, ulong randomState)\n    {\n        RequireIdleForTrainees();\n        int id = draft.Record.OfficerId;\n        if (draft.Definition.Id != id) throw new ArgumentException(\"Mismatched trainee identity.\");\n        // Validate the identity before committing the record. Publish both before notifying UI observers.\n        var next = _definition.PrepareIdentity(draft.Definition, Definitions.Officers.Any(p => p.Id == id));\n        _simulation.CommitTrainee(forceId, draft.Record, randomState);\n        _definition.PublishIdentity(next);\n        _simulation.ReserveOfficerId(id);\n        RefreshDefinitions();\n    }\n\n    private void RepairMissingTraineeIdentities()\n    {\n        bool changed = false;\n        foreach (var record in Trainees.OrderBy(t => t.OfficerId))\n        {\n            int id = record.OfficerId;\n            if (Definitions.OfficerIds.Contains(id) || !OfficerIdentityRanges.Contains(OfficerIdentityRanges.Trainee, id)) continue;\n            var used = Definitions.Officers.Concat(_definition.Content.OfficerCatalog.Values).Select(p => p.Name)\n                .Concat(Snapshot.Simulation.VirtualChildren.Where(c => c.Named).Select(c => c.FullName)).ToHashSet();\n            var names = record.IsFemale ? TraineeFemaleNames : TraineeMaleNames;\n            int offset = id - OfficerIdentityRanges.Trainee;\n            var pair = (from surname in TraineeSurnames\n                        from i in Enumerable.Range(0, names.Length)\n                        let name = surname + names[(i + offset) % names.Length]\n                        where !used.Contains(name) select (surname, name)).First();\n            int portrait = Personnel.TraineeGeneration.FirstCandidatePortrait + (record.IsFemale ? 35 + offset % 15 : offset % 35);\n            _definition.Append(OfficerDefaults.Create(id) with\n            {\n                NameKey = $\"created.{id}.name\", Name = pair.name, Surname = pair.surname,\n                PortraitKey = $\"portrait/{portrait}\", BloodlineId = null, IsFemale = record.IsFemale,\n                BirthYear = record.BirthYear, Biography = \"由兵士拔擢。旧档缺失的姓名和头像已重新分配。\"\n            });\n            _simulation.ReserveOfficerId(id);\n            changed = true;\n        }\n        if (!changed) return;\n        HasUnsavedChanges = true;\n        RefreshDefinitions();\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Trainees.cs",
+      "old": "        _snapshotSource = new(_definition.Content",
+      "new": "        _capture = null;\n        _snapshotSource = new(_definition.Content"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Lifecycle.cs",
+      "old": "        session.CompletePendingGraduationsOnRestore();",
+      "new": "        session.RepairMissingTraineeIdentities();\n        session.CompletePendingGraduationsOnRestore();"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeGraduation.cs",
+      "old": "        if (record.MentorId is not int mentor || !world.AllOfficers.TryGetValue(mentor, out var officer) ||\n            !officer.IsServing || officer.OwnerId != record.ForceId) return false;\n",
+      "new": "        if (!record.PendingMenu.IsEmpty && record.MentorId is int mentor &&\n            world.AllOfficers.TryGetValue(mentor, out var teacher) && teacher.IsServing && teacher.OwnerId == record.ForceId)\n            return false;\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeGraduation.cs",
+      "old": "world.AllOfficers.TryGetValue(mentorId, out var mentor))",
+      "new": "world.AllOfficers.TryGetValue(mentorId, out var mentor) &&\n                mentor.IsServing && mentor.OwnerId == record.ForceId)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.Trainees.cs",
+      "old": "                PendingMenu = []\n            });",
+      "new": "                PendingMenu = []\n            });\n            TraineeGraduation.Mark(mutation);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeMentors.cs",
+      "old": "            if (record.MentorId is not int mentor || !world.AllOfficers.TryGetValue(mentor, out var officer)) continue;\n            if (officer.IsServing && officer.OwnerId == record.ForceId) continue;",
+      "new": "            if (record.Stage != TraineeStage.Training || record.MentorId is not int mentor) continue;\n            if (world.AllOfficers.TryGetValue(mentor, out var officer) && officer.IsServing && officer.OwnerId == record.ForceId) continue;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeMentors.cs",
+      "old": "MentorId = replacement, Evaluation = EvaluationFor(record.Policy)",
+      "new": "MentorId = replacement, Evaluation = EvaluationFor(record.Policy), PendingMenu = []"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "            var completed = events.OfType<DevelopmentCompletedEvent>()",
+      "new": "            if (candidate.Trainees.Any(t => t.Stage == TraineeStage.Completed))\n                events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));\n            var completed = events.OfType<DevelopmentCompletedEvent>()"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs",
+      "old": "    private static GameSession Started(int countdown)",
+      "new": "    [Fact]\n    public void OrphanedCompletedCandidateRecoversOnceOnRestore()\n    {\n        var source = Scenario(day: 21);\n        var game = GameSession.Start(source, 7);\n        const int id = OfficerIdentityRanges.Trainee;\n        game.AddTrainee(Candidate() with { OfficerId = id, Stage = TraineeStage.Completed, Countdown = 0, MentorId = RulerId });\n        var restored = GameSession.Restore(source, game.Capture());\n        Assert.Empty(restored.Trainees);\n        var person = Assert.Single(restored.Definitions.Officers.Where(p => p.Id == id));\n        Assert.False(string.IsNullOrWhiteSpace(person.Name));\n        Assert.NotNull(person.PortraitKey);\n        var again = SaveService.Decode(SaveService.Encode(restored), source);\n        Assert.Single(again.Snapshot.Officers.Where(o => o.Id == id));\n        Assert.Equal(person.Name, again.Definitions.Officers.Single(p => p.Id == id).Name);\n    }\n\n    [Theory]\n    [InlineData(null)]\n    [InlineData(-1)]\n    public void MissingMentorCannotBlockGraduation(int? mentor)\n    {\n        var game = Started(1);\n        game.ReplaceTrainee(game.Trainees.Single() with { MentorId = mentor });\n        Assert.Single(game.AdvanceXun().Events.OfType<TraineeGraduatedEvent>());\n        Assert.Empty(game.Trainees);\n    }\n\n    private static GameSession Started(int countdown)"
+    }
+  ]
+}

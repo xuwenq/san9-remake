@@ -1,0 +1,23 @@
+{
+  "id": "413-legacy-periods",
+  "title": "旧档与旧命令允许缺少新增周期字段",
+  "reason": "旧档与旧命令允许缺少新增周期字段",
+  "files": [
+    "src/San9.Application/Persistence/StrictJson.cs",
+    "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Persistence/StrictJson.cs",
+      "old": "                if (property.Get is not null && !omitsNull) property.IsRequired = true;",
+      "new": "                // Only the new timing fields can be absent in pre-period saves and command logs.\n                bool legacyPeriod = type.Type == typeof(SimulationState) && property.Name is \"customPeriods\" or \"maxConcurrentPregnancies\" or \"childrenPerSpouse\" ||\n                    type.Type == typeof(PkSettingsOperation) && property.Name is \"periods\" or \"maxConcurrentPregnancies\" or \"childrenPerSpouse\" ||\n                    type.Type == typeof(PregnancyRecord) && property.Name == \"duration\" ||\n                    type.Type == typeof(VirtualChildRecord) && property.Name == \"periods\" ||\n                    type.Type == typeof(San9.Core.Domain.TraineeRecord) && property.Name == \"trainingDuration\";\n                if (property.Get is not null && !omitsNull && !legacyPeriod) property.IsRequired = true;"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/TraineeGraduationSessionTests.cs",
+      "old": "    private static GameSession Started(int countdown)",
+      "new": "    [Fact]\n    public void LegacySaveWithoutPeriodsStillRestoresTraining()\n    {\n        var source = Scenario(day: 21);\n        var document = System.Text.Json.Nodes.JsonNode.Parse(SaveService.Encode(Started(source, 7)))!;\n        var simulation = document[\"session\"]![\"world\"]![\"simulation\"]!.AsObject();\n        foreach (string field in new[] { \"customPeriods\", \"maxConcurrentPregnancies\", \"childrenPerSpouse\" }) simulation.Remove(field);\n        simulation[\"trainees\"]![0]!.AsObject().Remove(\"trainingDuration\");\n        var restored = SaveService.Decode(System.Text.Encoding.UTF8.GetBytes(document.ToJsonString()), source);\n        Assert.Equal(9, Assert.Single(restored.Trainees).TrainingDuration);\n        Assert.Equal(3, restored.Snapshot.Simulation.MaxConcurrentPregnancies);\n        Assert.Equal(2, restored.Snapshot.Simulation.ChildrenPerSpouse);\n    }\n\n    private static GameSession Started(int countdown)"
+    }
+  ]
+}

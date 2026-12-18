@@ -70,22 +70,21 @@ public partial class KinshipChildrenListView : FixedPage
     {
         Block(124, 126, 1254, 151);
         Label("孕期", L(152, 138, 260, 40), FS(24), HorizontalAlignment.Left, new Color("f3e9cd"));
-        SmallLabel($"当前成年预设　{PresetName(Overview.AdultPreset)}", L(W - 456, 142, 324, 26), FS(19),
+        SmallLabel($"新生儿成年　{Session.Snapshot.Simulation.Periods.Adult} 旬", L(W - 456, 142, 324, 26), FS(19),
             HorizontalAlignment.Right, Gold, 3f);
         Rule(182, 152, 1350);
 
-        var pregnancy = Overview.Pregnancies.FirstOrDefault();
-        if (pregnancy is null)
-        {
+        if (Overview.Pregnancies.IsEmpty)
             Label("当前无孕期", L(152, 193, 320, 36), FS(22), HorizontalAlignment.Left, Text);
-        }
-        else
+        for (int i = 0; i < Overview.Pregnancies.Length; i++)
         {
-            Label(PersonName(pregnancy.MotherName, pregnancy.MotherNameKey), L(152, 193, 250, 36), FS(22),
+            var pregnancy = Overview.Pregnancies[i];
+            int x = 152 + 400 * i;
+            Label(PersonName(pregnancy.MotherName, pregnancy.MotherNameKey), L(x, 193, 170, 36), FS(22),
                 HorizontalAlignment.Left, Text);
-            SmallLabel($"第 {pregnancy.Progress} / 27 旬 · 预计 {pregnancy.Remaining} 旬后分娩", L(440, 198, 760, 28), FS(19),
+            SmallLabel($"{pregnancy.Progress}/{pregnancy.Progress + pregnancy.Remaining} 旬 · 余 {pregnancy.Remaining} 旬", L(x + 175, 198, 215, 28), FS(19),
                 HorizontalAlignment.Left, Gold);
-            Progress(152, 244, 620, 14, pregnancy.Progress);
+            Progress(x, 244, 365, 14, pregnancy.Progress, pregnancy.Progress + pregnancy.Remaining);
         }
     }
 
@@ -166,7 +165,7 @@ public partial class KinshipChildrenListView : FixedPage
         ChildLabel(child.Named ? child.TalentName : "—", 408, y + 10, 204, 38, FS(19), Text);
         ChildLabel(child.MentorId is null ? "—" : PersonName(child.MentorName ?? "", child.MentorNameKey),
             638, y + 10, 220, 38, FS(19), Text);
-        string progress = child.IsAdult ? "已入仕" : child.Named ? $"{child.GrowthSteps} / 9 旬" : "—";
+        string progress = child.IsAdult ? "已入仕" : child.Named ? $"{child.GrowthSteps} / 9 次" : "—";
         ChildLabel(progress, 928, y + 10, 212, 38, FS(19), Gold, HorizontalAlignment.Right);
 
         var hit = new Button
@@ -208,12 +207,12 @@ public partial class KinshipChildrenListView : FixedPage
     }
 
 
-    private void Progress(float x, float y, float w, float h, int progress)
+    private void Progress(float x, float y, float w, float h, int progress, int duration)
     {
         AddChild(new ColorRect { Position = L(x, y), Size = V(w, h), Color = new Color("1f1b16"), MouseFilter = MouseFilterEnum.Ignore });
         AddChild(new ColorRect { Position = L(x, y), Size = V(w, 1), Color = new Color("837356"), MouseFilter = MouseFilterEnum.Ignore });
         AddChild(new ColorRect { Position = L(x, y + h - 1), Size = V(w, 1), Color = new Color("837356"), MouseFilter = MouseFilterEnum.Ignore });
-        float p = Math.Clamp(progress, 0, 27) / 27f;
+        float p = Math.Clamp(progress, 0, duration) / (float)duration;
         if (p > 0)
             AddChild(new ColorRect
             {
@@ -276,6 +275,7 @@ public partial class KinshipChildrenListView : FixedPage
 
     private static string PresetName(KinshipAdultPreset preset) => preset switch
     {
+        KinshipAdultPreset.ThreeYears => "3年",
         KinshipAdultPreset.TwelveXun => "12年",
         KinshipAdultPreset.SixteenXun => "16年",
         _ => "1年"

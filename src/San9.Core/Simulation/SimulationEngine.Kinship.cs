@@ -15,62 +15,66 @@ public sealed partial class SimulationEngine
         public ImmutableArray<int> LearnedTactics { get; init; } = [];
     }
 
-    public KinshipActionResult SwearBrotherhood(int forceId, int rulerId, int targetId) =>
-        SwearBrotherhoodTogether(forceId, rulerId, [targetId]);
+    public KinshipActionResult SwearBrotherhood(int forceId, int actorId, int targetId) =>
+        SwearBrotherhoodTogether(forceId, actorId, [targetId]);
 
     /// <summary>
-    /// 一次结义同时纳入多名对象：只校验一次君主行动、一次扣费，再逐个写入双向关系。
-    /// 用于两个空席一起选择刘关张这类场景，避免第一名成功后君主已行动、第二名被拒。
+    /// 一次结义同时纳入多名对象：只校验一次发起人行动、一次扣费，再逐个写入双向关系。
+    /// 用于多个空席一起选择刘关张这类场景，避免第一名成功后发起人已行动、第二名被拒。
     /// </summary>
-    public KinshipActionResult SwearBrotherhoodTogether(int forceId, int rulerId, IReadOnlyList<int> targetIds)
+    public KinshipActionResult SwearBrotherhoodTogether(int forceId, int actorId, IReadOnlyList<int> targetIds)
     {
         if (!_world.Simulation.SwornBrotherhoodEnabled) return KinshipActionResult.Reject(CommandRejection.KinshipDisabled);
         return MutateKinship((world, events) =>
         {
-            if (KinshipRules.ValidateRuler(world, forceId, rulerId, actionRequired: true) is var rulerReject &&
-                rulerReject != CommandRejection.None) return rulerReject;
+            if (!world.AllOfficers.TryGetValue(actorId, out var actor) || actor.OwnerId != forceId ||
+                !actor.IsServing || world.IsTraveling(actorId)) return CommandRejection.InvalidKinshipTarget;
+            if (actor.Acted) return CommandRejection.PersonUnavailable;
             if (targetIds.Count == 0 || targetIds.Distinct().Count() != targetIds.Count)
                 return CommandRejection.InvalidKinshipTarget;
-            var ruler = world.Officers[rulerId];
-            int remaining = KinshipRules.SwornLimit - KinshipRules.SwornCount(ruler);
+            int remaining = KinshipRules.SwornLimit - KinshipRules.SwornCount(actor);
             if (targetIds.Count > remaining) return CommandRejection.KinshipQuotaFull;
             foreach (int targetId in targetIds)
             {
                 if (!world.AllOfficers.TryGetValue(targetId, out var target)) return CommandRejection.UnknownPerson;
-                if (KinshipRules.ValidateSwornTarget(world, forceId, ruler, target) is var targetReject &&
+                if (KinshipRules.ValidateSwornTarget(world, forceId, actor, target) is var targetReject &&
                     targetReject != CommandRejection.None) return targetReject;
             }
-            int[] group = KinshipRules.SwornGroup(ruler, targetIds);
+            int[] group = KinshipRules.SwornGroup(actor, targetIds);
             if (KinshipRules.SwornGroupBlocker(world.AllOfficers, group) is not null) return CommandRejection.KinshipQuotaFull;
+            foreach (int newcomer in targetIds)
+                foreach (int member in group)
+                    if (KinshipRules.IsBloodKin(world.AllOfficers[newcomer], world.AllOfficers[member], world.Simulation.VirtualChildren))
+                        return CommandRejection.InvalidKinshipTarget;
             var account = ResourceAccounts.Resolve(world, forceId, null);
             int cost = checked(KinshipRules.SwornCost * targetIds.Count);
             if (ResourceAccounts.Balance(world, account, ResourceKind.Money) < cost)
                 return CommandRejection.KinshipFunds;
-            ResourceAccounts.Change(world, account, ResourceKind.Money, -cost, "kinship-sworn", rulerId,
+            ResourceAccounts.Change(world, account, ResourceKind.Money, -cost, "kinship-sworn", actorId,
                 events, requireFull: true);
-            KinshipRules.AddSwornGroup(world, ruler, group, targetIds, events);
-            KinshipRules.MarkActed(world, world.Officers[rulerId]);
+            KinshipRules.AddSwornGroup(world, actor, group, targetIds, events);
+            KinshipRules.MarkActed(world, world.Officers[actorId]);
             return CommandRejection.None;
         });
     }
 
-    public KinshipActionResult BreakBrotherhood(int forceId, int rulerId, int targetId)
+    public KinshipActionResult BreakBrotherhood(int forceId, int actorId, int targetId)
     {
         if (!_world.Simulation.SwornBrotherhoodEnabled) return KinshipActionResult.Reject(CommandRejection.KinshipDisabled);
         return MutateKinship((world, events) =>
         {
-            if (KinshipRules.ValidateRuler(world, forceId, rulerId, actionRequired: true) is var rulerReject &&
-                rulerReject != CommandRejection.None) return rulerReject;
-            var ruler = world.Officers[rulerId];
+            if (!world.AllOfficers.TryGetValue(actorId, out var actor) || actor.OwnerId != forceId ||
+                !actor.IsServing || world.IsTraveling(actorId)) return CommandRejection.InvalidKinshipTarget;
+            if (actor.Acted) return CommandRejection.PersonUnavailable;
             if (!world.AllOfficers.TryGetValue(targetId, out var target)) return CommandRejection.UnknownPerson;
-            if (target.OwnerId != forceId || !target.IsServing || target.Status == OfficerStatus.Captive)
+            if (target.Status == OfficerStatus.Ruler || target.OwnerId != forceId || !target.IsServing || target.Status == OfficerStatus.Captive)
                 return CommandRejection.InvalidKinshipTarget;
-            if (!KinshipRules.HasRelation(ruler, OfficerRelationKind.SwornBrother, targetId))
+            if (!KinshipRules.HasRelation(actor, OfficerRelationKind.SwornBrother, targetId))
                 return CommandRejection.InvalidKinshipTarget;
-            if (target.SettlementId is null || ruler.SettlementId is null || target.SettlementId != ruler.SettlementId)
+            if (target.SettlementId is null || actor.SettlementId is null || target.SettlementId != actor.SettlementId)
                 return CommandRejection.InvalidKinshipTarget;
-            KinshipRules.BreakSworn(world, ruler, target, _rules.Personnel, events);
-            KinshipRules.MarkActed(world, world.Officers[rulerId]);
+            KinshipRules.BreakSworn(world, actor, target, _rules.Personnel, events);
+            KinshipRules.MarkActed(world, world.Officers[actorId]);
             return CommandRejection.None;
         });
     }
@@ -86,7 +90,8 @@ public sealed partial class SimulationEngine
             if (!world.AllOfficers.TryGetValue(targetId, out var target)) return CommandRejection.UnknownPerson;
             if (KinshipRules.ValidateMarriageTarget(world, _rules.Politics, forceId, ruler, target) is var targetReject &&
                 targetReject != CommandRejection.None) return targetReject;
-            int cost = KinshipRules.MarriageCost(KinshipRules.SpouseCount(ruler));
+            int cost = KinshipRules.MarriageCost(KinshipRules.SpouseCount(ruler),
+                KinshipRules.MarriageRank(_rules.Politics, world.Forces[forceId].RankId));
             var account = ResourceAccounts.Resolve(world, forceId, null);
             if (cost == int.MaxValue || ResourceAccounts.Balance(world, account, ResourceKind.Money) < cost)
                 return CommandRejection.KinshipFunds;
@@ -155,7 +160,7 @@ public sealed partial class SimulationEngine
             KinshipTraining.Store(world, next);
             events.Add(new ChildTeachingChosenEvent(world.Clock, forceId, childId, step, project, next.Current)
                 { Learned = [.. events.OfType<TraineeTacticLearnedEvent>().Where(item => item.OfficerId == childId)] });
-            if (KinshipRules.CurrentXun(world.Clock) >= KinshipTraining.AdultXun(next.BornXun, next.Preset))
+            if (KinshipRules.CurrentXun(world.Clock) >= KinshipTraining.AdultXun(next))
                 KinshipTraining.Admit(world, next, events);
             return CommandRejection.None;
         });
@@ -186,7 +191,7 @@ public sealed partial class SimulationEngine
                 if (world.AllOfficers.TryGetValue(next.Id, out var officer))
                     world.Replace(officer with { LearnedTactics = officer.LearnedTactics.Add(tacticId) });
             }
-            else if (KinshipRules.CurrentXun(world.Clock) >= KinshipTraining.AdultXun(next.BornXun, next.Preset))
+            else if (KinshipRules.CurrentXun(world.Clock) >= KinshipTraining.AdultXun(next))
                 KinshipTraining.Admit(world, next, events);
             return CommandRejection.None;
         });
@@ -281,6 +286,7 @@ public sealed partial class SimulationEngine
                 SwornBrotherhoodEnabled = sworn,
                 MarriageEnabled = marriage,
                 VirtualChildrenEnabled = children,
+                CustomPeriods = preset == mutation.Simulation.AdultPreset ? mutation.Simulation.CustomPeriods : null,
                 AdultPreset = preset
             });
             events.Add(new KinshipSettingsChangedEvent(_world.Clock, trainee, sworn, marriage, children, preset));

@@ -380,6 +380,14 @@ public sealed class PortraitEditorWorkspaceTests : IDisposable
             workspace.SetView("portrait/0", PortraitView.Bust, new(.05, .3), .9);
             var framing = new DialoguePortraitFraming { X = .05, Y = .02, Scale = .9 };
             workspace.SetCutoutFraming(key, framing);
+            string framingPath = Path.Combine(root, PortraitFramingFiles.FileName);
+            byte[] before = File.ReadAllBytes(workspace.ManifestPath);
+            Directory.CreateDirectory(framingPath);
+            var failure = Record.Exception(workspace.Save);
+            Assert.True(failure is IOException or UnauthorizedAccessException);
+            Assert.Equal(before, File.ReadAllBytes(workspace.ManifestPath));
+            Assert.True(workspace.HasChanges);
+            Directory.Delete(framingPath);
             workspace.Save();
             var reloaded = await TexturePackageFiles.LoadAsync(root);
             var added = reloaded.Portraits.Single(p => p.Image.Id == "portrait/1");

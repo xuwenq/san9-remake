@@ -149,7 +149,8 @@ internal static class WorldInvariants
     private static void ValidateKinship(WorldMutation state)
     {
         var sim = state.Simulation;
-        if (sim.Pregnancies.IsDefault || sim.VirtualChildren.IsDefault || sim.KinshipForces.IsDefault ||
+        if (!sim.Periods.Valid || sim.MaxConcurrentPregnancies is < 1 or > 3 || sim.ChildrenPerSpouse is < 1 or > 4 ||
+            sim.Pregnancies.IsDefault || sim.VirtualChildren.IsDefault || sim.KinshipForces.IsDefault ||
             sim.KinshipBans.IsDefault || sim.NextKinshipRecordId < 1 || sim.NextKinshipOfficerId < 0 || sim.NextTraineeOfficerId is < 0)
             throw new ArgumentException("Invalid kinship state.");
         if (sim.Pregnancies.Select(p => p.Id).Distinct().Count() != sim.Pregnancies.Length ||
@@ -159,7 +160,7 @@ internal static class WorldInvariants
             throw new ArgumentException("Duplicate kinship identity.");
         foreach (var pregnancy in sim.Pregnancies)
         {
-            if (pregnancy.Id < 0 || pregnancy.ProgressXun is < 0 or > PregnancyRecord.BirthXun ||
+            if (pregnancy.Id < 0 || pregnancy.Duration is < 1 or > 108 || pregnancy.ProgressXun < 0 || pregnancy.ProgressXun > pregnancy.Duration ||
                 pregnancy.CareChoice is < PregnancyRecord.CareUndecided or > PregnancyRecord.CareNormal ||
                 !state.AllForces.ContainsKey(pregnancy.ForceId) ||
                 !state.AllOfficers.ContainsKey(pregnancy.FatherId) ||
@@ -168,7 +169,7 @@ internal static class WorldInvariants
         }
         foreach (var child in sim.VirtualChildren)
         {
-            if (child.Id < 0 || !child.IsAdult && state.AllOfficers.ContainsKey(child.Id) ||
+            if (child.Periods is { Valid: false } || child.Id < 0 || !child.IsAdult && state.AllOfficers.ContainsKey(child.Id) ||
                 !state.AllForces.ContainsKey(child.ForceId) ||
                 !state.AllOfficers.ContainsKey(child.FatherId) || !state.AllOfficers.ContainsKey(child.MotherId) ||
                 !Enum.IsDefined(child.Talent) || !Enum.IsDefined(child.Category) || child.PortraitSlot is < 0 or > 1 ||

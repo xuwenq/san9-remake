@@ -21,7 +21,13 @@ public static class StrictJson
             {
                 bool omitsNull = property.AttributeProvider?.GetCustomAttributes(typeof(JsonIgnoreAttribute), true)
                     .OfType<JsonIgnoreAttribute>().Any(a => a.Condition == JsonIgnoreCondition.WhenWritingNull) == true;
-                if (property.Get is not null && !omitsNull) property.IsRequired = true;
+                // Only the new timing fields can be absent in pre-period saves and command logs.
+                bool legacyPeriod = type.Type == typeof(SimulationState) && property.Name is "customPeriods" or "maxConcurrentPregnancies" or "childrenPerSpouse" ||
+                    type.Type == typeof(PkSettingsOperation) && property.Name is "periods" or "maxConcurrentPregnancies" or "childrenPerSpouse" ||
+                    type.Type == typeof(PregnancyRecord) && property.Name == "duration" ||
+                    type.Type == typeof(VirtualChildRecord) && property.Name == "periods" ||
+                    type.Type == typeof(San9.Core.Domain.TraineeRecord) && property.Name == "trainingDuration";
+                if (property.Get is not null && !omitsNull && !legacyPeriod) property.IsRequired = true;
             }
         });
         var options = new JsonSerializerOptions(CanonicalJson.Options)

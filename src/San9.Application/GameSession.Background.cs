@@ -12,6 +12,7 @@ public sealed partial class GameSession
     public PendingSessionOperation StartOperation(SessionRequest request)
     {
         if (_executing) throw new InvalidOperationException("Session is executing.");
+        TraceOperation(request, "begin background");
         var input = CaptureOperationInput();
         _executing = true;
         return new(this, request, Task.Run(() => CalculateOperation(input, request, captureTransitions: true)));
@@ -45,9 +46,10 @@ public sealed partial class GameSession
             _completed = true;
             PreparedOperation prepared;
             try { prepared = _work.GetAwaiter().GetResult(); }
-            catch
+            catch (Exception error)
             {
                 _owner._executing = false;
+                _owner.TraceOperation(_request, "background failed", error);
                 throw;
             }
             return _owner.PublishOperation(_request, prepared);

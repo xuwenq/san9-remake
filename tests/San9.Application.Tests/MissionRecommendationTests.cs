@@ -7,6 +7,35 @@ namespace San9.Application.Tests;
 
 public sealed class MissionRecommendationTests
 {
+    [Fact]
+    public void BatchReassignsFlexibleOfficerAndHonorsLocks()
+    {
+        StrategyPick Pick(int unit, int actor) => new(unit, UnitStrategyKind.Disorder, actor, 1, AdviserOpinion.Favorable);
+        StrategyPick[][] rows = [[Pick(1, 4), Pick(1, 5)], [Pick(2, 4)], [Pick(3, 5)]];
+        var result = BatchStrategy.Match(rows, []);
+        Assert.Equal(5, result[1].Actor);
+        Assert.Equal(4, result[2].Actor);
+        Assert.False(result.ContainsKey(3));
+        var locked = BatchStrategy.Match(rows, [Pick(1, 4)]);
+        Assert.Equal(4, locked[1].Actor);
+        Assert.False(locked.ContainsKey(2));
+        Assert.Equal(5, locked[3].Actor);
+    }
+
+    [Fact]
+    public void BatchPreviewIsReadOnlyAndDispatchCannotRepeat()
+    {
+        var session = GameSession.Start(Content(), 42);
+        var before = session.Capture();
+        var batch = new BatchStrategy(session, new(session, 1, "disorder"));
+        var pick = batch.Options(20, UnitStrategyKind.Disorder).First();
+        Assert.Same(before, session.Capture());
+        Assert.Empty(batch.Dispatch([pick, pick]));
+        Assert.Equal(CommandRejection.None, Assert.Single(batch.Dispatch([pick])).Rejection);
+        Assert.Empty(batch.Dispatch([pick]));
+        Assert.Contains(session.Snapshot.Simulation.Tasks, task => task.OfficerId == pick.Actor && task.Journey?.UnitStrategy?.TargetUnitId == 20);
+    }
+
     private static ScenarioInitialState Content()
     {
         var basis = MissionScenario.Create();

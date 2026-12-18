@@ -36,6 +36,7 @@ public partial class Main : Node
 
     public override void _ExitTree()
     {
+        SessionLog.Current?.Write("shutdown");
         RememberWindow();
         _windowDisplay?.Dispose();
         try { _preferences.Save(); }
@@ -66,6 +67,8 @@ public partial class Main : Node
             var options = ClientOptions.Parse(OS.GetCmdlineUserArgs(), _directories.ContentRoot);
             _options = options;
             _directories = _directories.ApplyOverrides(options);
+            SessionLog.Current = new SessionLog(DataPaths.Root);
+            SessionLog.Current.Write($"startup pid={System.Environment.ProcessId} build={typeof(Main).Assembly.ManifestModule.ModuleVersionId}");
             var preferenceStore = new UiPreferencesStore(DataPaths.UiPreferences);
             var preferences = UiPreferences.Default;
             try { preferences = preferenceStore.Load(); }
@@ -149,6 +152,7 @@ public partial class Main : Node
         catch (Exception e)
         {
             if (token.IsCancellationRequested) return;
+            SessionLog.Current?.Write($"startup failed {e}");
             GD.PushError($"客户端内容加载失败：{e}");
             string? contentRoot = _options?.PackageRoot ?? _directories?.ContentRoot;
             if (contentRoot is not null && _options is not null)

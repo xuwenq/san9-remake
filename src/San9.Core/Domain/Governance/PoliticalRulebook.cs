@@ -11,6 +11,9 @@ public sealed record PoliticalEventsDefinition(
 public sealed record PeerageRule(int Id, int Precedence, int RequiredTrust, int LoyaltyBonus)
 {
     public bool IsUnranked { get; init; }
+    public int? SpouseLimit { get; init; }
+    public int FirstMarriageCost { get; init; } = 1000;
+    public int MarriageCostStep { get; init; } = 1000;
 }
 
 public sealed record CountryTitleRule(
@@ -34,7 +37,8 @@ public sealed class PoliticalRulebook
         Ranks = ranks.ToImmutableDictionary(r => r.Id);
         Titles = titles.ToImmutableDictionary(t => t.Id);
         ProvinceTitles = provinceTitles.ToImmutableDictionary();
-        if (Ranks.Values.Any(r => r.Id < 0 || r.Precedence < 0 || r.RequiredTrust < 0 || r.LoyaltyBonus < 0) ||
+        if (Ranks.Values.Any(r => r.Id < 0 || r.Precedence < 0 || r.RequiredTrust < 0 || r.LoyaltyBonus < 0 ||
+                r.SpouseLimit is < 0 or > 999 || r.FirstMarriageCost < 0 || r.MarriageCostStep < 0) ||
             Ranks.Values.Count(r => r.IsUnranked) > 1 ||
             Ranks.Values.Any(r => r.IsUnranked && Ranks.Values.Any(other => !other.IsUnranked && other.Precedence <= r.Precedence)) ||
             Ranks.Values.Select(r => r.Precedence).Distinct().Count() != Ranks.Count ||

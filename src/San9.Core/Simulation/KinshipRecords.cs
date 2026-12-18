@@ -11,11 +11,27 @@ public enum KinshipTalentType { Commander = 0, Warrior = 1, Strategist = 2, Advi
 public enum KinshipPortraitCategory { MartialMale = 0, CivilMale = 1, MartialFemale = 2, CivilFemale = 3 }
 
 /// <summary>成年预设是倍率，不是真实年数。</summary>
-public enum KinshipAdultPreset { OneXun = 1, TwelveXun = 12, SixteenXun = 16 }
+public enum KinshipAdultPreset { OneXun = 1, ThreeYears = 3, TwelveXun = 12, SixteenXun = 16 }
+
+public sealed record FamilyPeriods
+{
+    public int Pregnancy { get; init; } = 18;
+    public int Recovery { get; init; } = 9;
+    public int Adult { get; init; } = 108;
+    public int Opening { get; init; } = 12;
+    public int Interval { get; init; } = 11;
+    public int Trainee { get; init; } = 9;
+    [JsonIgnore] public int LastLesson => Opening + (VirtualChildRecord.MaximumGrowthSteps - 1) * Interval;
+    [JsonIgnore] public bool Valid => Pregnancy is >= 1 and <= 108 && Recovery is >= 0 and <= 108 &&
+        Adult is >= 10 and <= 720 && Opening is >= 1 and <= 720 && Interval is >= 1 and <= 90 &&
+        LastLesson < Adult && Trainee is >= 1 and <= 99;
+    public static FamilyPeriods FromPreset(KinshipAdultPreset preset) => preset == KinshipAdultPreset.ThreeYears ? new() :
+        new() { Adult = 13 * (int)preset, Opening = 4 * (int)preset, Interval = (int)preset };
+}
 
 public enum KinshipDecisionKind { None = 0, ChildName = 2 } // PrenatalCare = 1 已下线，仅保留编号兼容旧存档
 
-/// <summary>一名君主配偶的孕期。ProgressXun 每旬 +1，27 旬正常出生；本版本不设安胎/难产。</summary>
+/// <summary>一名君主配偶的孕期。ProgressXun 每旬 +1，18 旬正常出生；本版本不设安胎/难产。</summary>
 public sealed record PregnancyRecord(
     int Id,
     int ForceId,
@@ -31,7 +47,11 @@ public sealed record PregnancyRecord(
     public const int CareRest = 1;
     public const int CareNormal = 2;
     public const int CareXun = 6;
-    public const int BirthXun = 27;
+    public const int BirthXun = 18;
+    public const int LegacyBirthXun = 27;
+    // Old saves predate duration snapshots and ran for 27 xun.
+    public int Duration { get; init; } = LegacyBirthXun;
+    public const int RecoveryXuns = 9;
 }
 
 /// <summary>
@@ -71,6 +91,7 @@ public sealed record VirtualChildRecord(
     ImmutableArray<int> PendingTacticChoices = default)
 {
     public const int MaximumGrowthSteps = 9;
+    public FamilyPeriods? Periods { get; init; }
 
     public int Evaluation { get; init; } = 1;
     public ImmutableArray<int> TrainingHistory { get; init; } = [0, 0, 0];

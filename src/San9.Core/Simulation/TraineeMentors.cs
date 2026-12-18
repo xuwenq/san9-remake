@@ -62,13 +62,13 @@ internal static class TraineeMentors
         foreach (var record in world.Simulation.Trainees.ToArray())
         {
             if ((record.Flags & TraineeFlags.Away) != 0) continue;
-            if (record.MentorId is not int mentor || !world.AllOfficers.TryGetValue(mentor, out var officer)) continue;
-            if (officer.IsServing && officer.OwnerId == record.ForceId) continue;
+            if (record.Stage != TraineeStage.Training || record.MentorId is not int mentor) continue;
+            if (world.AllOfficers.TryGetValue(mentor, out var officer) && officer.IsServing && officer.OwnerId == record.ForceId) continue;
             var choices = Candidates(snapshot, record.ForceId, excludeRuler: false, excludedMentor: mentor);
             int replacement = choices.FirstOrDefault(UnselectedMentorId);
             world.ReplaceTrainee(record with
             {
-                MentorId = replacement, Evaluation = EvaluationFor(record.Policy)
+                MentorId = replacement, Evaluation = EvaluationFor(record.Policy), PendingMenu = []
             });
             reselected.Add(record.OfficerId);
             if (replacement != UnselectedMentorId)

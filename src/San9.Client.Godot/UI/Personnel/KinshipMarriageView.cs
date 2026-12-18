@@ -14,7 +14,7 @@ public partial class KinshipMarriageView : KinshipPortraitPage
     private Button _previous = null!, _next = null!;
     private Control _weddingBadge = null!;
     private Label _pageNumber = null!;
-    private int PageCount => Math.Max(Overview.MarriageSpouseLimit, Overview.Spouses.Length);
+    private int PageCount => Math.Max(1, Overview.Spouses.Length + (Overview.MarriageSpouseRemaining > 0 ? 1 : 0));
 
     protected override string Heading => "婚姻";
     protected override string HelpText =>
@@ -24,17 +24,23 @@ public partial class KinshipMarriageView : KinshipPortraitPage
             .Select(row => string.Join("　", row.Select(rank => $"{rank.Name} {rank.Limit}")))) + "\n" +
         "晋爵后按新爵位的上限开放席位。剧本预设配偶可能超过上限，仍会列出并占用席位。\n" +
         "男性君主可点击空席，选择本势力在职、未婚、非血亲的异性武将。对象须未被俘、未在途。\n" +
-        $"下次婚礼需 {Overview.NextMarriageCost:N0} 金，费用按婚姻累计翻倍。亡配偶腾出席位，婚礼消耗君主本旬行动。";
+        $"下次婚礼需 {Overview.NextMarriageCost:N0} 金，每婚一次加 {Overview.MarriageCostStep:N0} 金（含已故配偶）。亡配偶腾出席位，婚礼消耗君主本旬行动。";
 
     protected override void BuildPortraits()
     {
-        Ruler(194);
+        Inset(new(64, 102, 896, 548));
+        Inset(new(100, 664, 740, 56), true);
+        Center(Layout, $"{Overview.MarriageRankName}　　配偶 {Overview.Spouses.Length} / {Overview.MarriageSpouseLimit}　　空席 {Overview.MarriageSpouseRemaining}　　下次婚礼 {Overview.NextMarriageCost:N0} 金",
+            new(110, 675, 720, 34), 18, new Color("f2d8a6"));
+        Ruler(190);
+        Layout.AddChild(KinshipChrome.Action(Textures, new(426, 110, 172, 42),
+            "配偶一览", 18, OpenRoster));
         _weddingBadge = KinshipChrome.Surface(new(488, PortraitTop + 146, 48, 49), new Color("542523"), new Color("9d7046"));
         Layout.AddChild(_weddingBadge);
         Center(_weddingBadge, "囍", new(0, 0, 48, 49), 31, new Color("e6be74"));
         _previous = AddPageArrow("PreviousSpouse", "上一席", 112, -1);
         _next = AddPageArrow("NextSpouse", "下一席", 844, 1);
-        _pageNumber = Center(Layout, "", new(462, 637, 100, 32), 22, new Color("dbc294"));
+        _pageNumber = Center(Layout, "", new(452, 580, 120, 32), 22, new Color("dbc294"));
         _pageNumber.Name = "SpousePageNumber";
         _spouseIndex = Math.Clamp(InitialSpouseIndex, 0, PageCount - 1);
         ShowSpouse();
@@ -85,6 +91,50 @@ public partial class KinshipMarriageView : KinshipPortraitPage
         _previous.Visible = _spouseIndex > 0;
         _next.Visible = _spouseIndex < PageCount - 1;
         _pageNumber.Text = $"{_spouseIndex + 1} / {PageCount}";
+    }
+
+    private void OpenRoster()
+    {
+        var dialog = Roster($"配偶一览 · 剩余 {Overview.MarriageSpouseRemaining} 席");
+        var scroll = new ScrollContainer { CustomMinimumSize = new(530, 390) };
+        var rows = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        rows.AddThemeConstantOverride("separation", 7);
+        dialog.AddChild(scroll);
+        scroll.AddChild(rows);
+        void Jump(int index)
+        {
+            dialog.Hide();
+            _spouseIndex = index;
+            ShowSpouse();
+        }
+        if (Overview.MarriageSpouseRemaining > 0 && !Overview.RulerIsFemale)
+        {
+            var invite = new Button { Text = $"前往迎娶空席 · {Overview.NextMarriageCost:N0} 金" };
+            invite.Pressed += () => Jump(Overview.Spouses.Length);
+            rows.AddChild(invite);
+        }
+        int index = 0;
+        foreach (var spouse in Overview.Spouses.Concat(Overview.LateSpouses))
+        {
+            int page = index++;
+            bool late = page >= Overview.Spouses.Length;
+            var officer = Session.Snapshot.Officers.First(o => o.Id == spouse.Id);
+            string? place = Session.View.Settlements.FirstOrDefault(s => s.Id == officer.SettlementId)?.NameKey;
+            string status = late ? "已故 · 不占席" : officer.Status == San9.Core.Domain.OfficerStatus.Captive ? "被俘" :
+                officer.UnitId is not null ? "出征" : place is null ? "在外" : Texts.Resolve(place);
+            var line = new HBoxContainer();
+            rows.AddChild(line);
+            line.AddChild(new AsyncPortrait { Service = Service, Role = spouse.PortraitKey,
+                View = San9.Content.Images.PortraitView.Face, CustomMinimumSize = new(48, 60),
+                IsDeceased = () => late, MouseFilter = MouseFilterEnum.Ignore });
+            var row = new Button { Text = $"{page + 1}　{PersonName(spouse.Name, spouse.NameKey)}　{status}" +
+                (late ? "" : $"　忠诚 {spouse.Loyalty}"), Disabled = late, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            if (!late) row.Pressed += () => Jump(page);
+            line.AddChild(row);
+        }
+        dialog.VisibilityChanged += () => { if (!dialog.Visible) dialog.QueueFree(); };
+        AddChild(dialog);
+        dialog.PopupCentered(new(580, 490));
     }
 
     private void SelectSpouse()
@@ -145,7 +195,7 @@ public partial class KinshipMarriageView : KinshipPortraitPage
         var dialog = new ConfirmationDialog
         {
             Title = "确认婚姻",
-            DialogText = $"迎娶 {name}。\n费用 {Overview.NextMarriageCost} 金；配偶忠诚锁定 100，君主身故后不改嫁。",
+            DialogText = $"迎娶 {name}。\n费用 {Overview.NextMarriageCost} 金；配偶忠诚锁定 255，君主身故后不改嫁。",
             OkButtonText = "确认婚姻",
             CancelButtonText = "取消"
         };

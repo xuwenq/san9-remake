@@ -30,7 +30,7 @@ public static class PersonnelCatalog
             return abilities.Leadership + abilities.War + abilities.Intelligence + abilities.Politics;
         }
         if (targets) return ids.OrderByDescending(draft.TargetAdvicePriority).ThenBy(id => people[id].Status switch { OfficerStatus.Captive => 0, OfficerStatus.Free => 1, _ => 2 })
-            .ThenBy(id => people[id].OwnerId is null ? -1 : Math.Min(100, people[id].Loyalty));
+            .ThenBy(id => people[id].OwnerId is null ? -1 : people[id].Loyalty);
         return draft.Kind switch
         {
             "search" or "employ" => draft.OrderAdvisedOfficers(ids),

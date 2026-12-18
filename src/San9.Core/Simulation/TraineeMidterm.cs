@@ -17,7 +17,7 @@ internal static class TraineeMidterm
     internal const int ExtensionEventId = 5;
 
     internal static bool ShouldReport(TraineeRecord record) =>
-        record.Stage == TraineeStage.Training && record.Countdown == ReportCountdown &&
+        record.Stage == TraineeStage.Training && record.Countdown == (record.TrainingDuration + 1) / 2 && record.Countdown < record.TrainingDuration &&
         (record.Flags & TraineeFlags.Away) == 0 && !record.History.Contains(ExtensionEventId);
 
     internal static void Report(WorldMutation world, List<DomainEvent> events)

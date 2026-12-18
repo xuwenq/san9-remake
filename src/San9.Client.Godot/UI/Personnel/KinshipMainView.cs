@@ -72,7 +72,7 @@ public partial class KinshipMainView : FixedPage
             Overview.Pregnancies.Length > 0 ? $"{Overview.Pregnancies.Length} 人怀孕" : $"{Overview.Children.Length} 名子女";
         (string Glyph, string Title, string Status, string Detail, Action Open)[] cards =
         [
-            ("誓", "结义", $"{Overview.SwornCount} / 2 席", Overview.SwornEnabled ? $"每人 {Overview.SwornCost:N0} 金" : "结义已关闭", OpenSworn),
+            ("誓", "结义", $"{Overview.SwornCount} / 4 席", Overview.SwornEnabled ? $"每人 {Overview.SwornCost:N0} 金" : "结义已关闭", OpenSworn),
             ("婚", "配偶", $"{Overview.Spouses.Length} 位配偶", Overview.MarriageEnabled ? $"婚礼 {Overview.NextMarriageCost:N0} 金起" : "婚姻已关闭", OpenMarriage),
             ("嗣", "子女", childStatus, Overview.ChildrenEnabled ? "查看子女与培养进度" : "子女功能已关闭", OpenChildren)
         ];

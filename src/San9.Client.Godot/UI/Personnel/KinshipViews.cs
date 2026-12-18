@@ -204,7 +204,7 @@ public abstract partial class KinshipWindow : TraineeWindow
         Hairline(new Rect2(bar.Position + new Vector2(0, bar.Size.Y - t), new Vector2(bar.Size.X, t)), new Color("837356"));
         if (progress > 0)
         {
-            float p = Math.Clamp(progress, 0, 27) / 27f;
+            float p = Math.Clamp(progress, 0, PregnancyRecord.BirthXun) / (float)PregnancyRecord.BirthXun;
             Wash(new Rect2(bar.Position + new Vector2(t, t), new Vector2(bar.Size.X * p, bar.Size.Y - t * 2)),
                 new Color("ae8051"));
             Hairline(new Rect2(new Vector2(bar.Position.X + bar.Size.X * p + RefSize(2, 0).X, bar.Position.Y - RefSize(0, 6).Y),
@@ -544,7 +544,7 @@ public partial class KinshipRelationView : KinshipWindow
         string title = Mode == "sworn" ? "确认结义" : "确认婚姻";
         string detail = Mode == "sworn"
             ? $"与 {name} 结为义兄弟。\n费用 {Overview.SwornCost:N0} 金，双方忠诚 +10；每方最多 2 名义兄弟。"
-            : $"迎娶 {name}。\n费用 {Overview.NextMarriageCost} 金；配偶忠诚锁定 100，君主身故后不改嫁。";
+            : $"迎娶 {name}。\n费用 {Overview.NextMarriageCost} 金；配偶忠诚锁定 255，君主身故后不改嫁。";
         var dialog = new ConfirmationDialog
         {
             Title = title,
@@ -626,7 +626,7 @@ public partial class KinshipChildrenView : KinshipWindow{
             At(PersonName(pregnancy.MotherName, pregnancy.MotherNameKey),
                 RefRect(248, 464, 240, 44), BodyStyle with { FontSize = 19, Foreground = KinIvory });
             ProgressTrack(RefRect(244, 524, 664, 19), pregnancy.Progress);
-            At($"第 {pregnancy.Progress} / 27 旬", RefRect(944, 512, 240, 43),
+            At($"第 {pregnancy.Progress} / {PregnancyRecord.BirthXun} 旬", RefRect(944, 512, 240, 43),
                 BodyStyle with { FontSize = 14, Foreground = KinGlyph });
         }
 
@@ -714,6 +714,7 @@ public partial class KinshipChildrenView : KinshipWindow{
 
     private static string PresetName(KinshipAdultPreset preset) => preset switch
     {
+        KinshipAdultPreset.ThreeYears => "3年",
         KinshipAdultPreset.TwelveXun => "12年",
         KinshipAdultPreset.SixteenXun => "16年",
         _ => "1年"
@@ -721,6 +722,7 @@ public partial class KinshipChildrenView : KinshipWindow{
 
     private static int AdultXunOf(KinshipAdultPreset preset) => preset switch
     {
+        KinshipAdultPreset.ThreeYears => 108,
         KinshipAdultPreset.TwelveXun => 156,
         KinshipAdultPreset.SixteenXun => 208,
         _ => 13
@@ -817,6 +819,7 @@ public partial class KinshipChildDetailView : KinshipWindow
 
     private static string PresetName(KinshipAdultPreset preset) => preset switch
     {
+        KinshipAdultPreset.ThreeYears => "3年",
         KinshipAdultPreset.TwelveXun => "12年",
         KinshipAdultPreset.SixteenXun => "16年",
         _ => "1年"
@@ -898,18 +901,18 @@ public partial class KinshipSettingsView : KinshipWindow
 
         PanelInset(RefRect(737, 700, 727, 300));
         At("成年预设", RefRect(760, 716, 260, 30), HeadingStyle);
-        At("倍率 1年 / 12年 / 16年；成年分别为出生后 13 / 156 / 208 旬。", RefRect(760, 758, 680, 28),
+        At("预设 1年 / 3年 / 12年 / 16年：出生后 13 / 108 / 156 / 208 旬。", RefRect(760, 758, 680, 28),
             BodyStyle with { FontSize = 13 });
         var presets = new[]
         {
-            (KinshipAdultPreset.OneXun, "1年"),
+            (KinshipAdultPreset.OneXun, "1年"), (KinshipAdultPreset.ThreeYears, "3年"),
             (KinshipAdultPreset.TwelveXun, "12年"),
             (KinshipAdultPreset.SixteenXun, "16年")
         };
         for (int i = 0; i < presets.Length; i++)
         {
             var preset = presets[i];
-            NavButton(RefRect(760 + i * 220, 804, 200, 48), preset.Item2,
+            NavButton(RefRect(760 + i * 168, 804, 158, 48), preset.Item2,
                 () => Apply(Overview.TraineeEnabled, Overview.SwornEnabled, Overview.MarriageEnabled,
                     Overview.ChildrenEnabled, preset.Item1), preset.Item1 == Overview.AdultPreset,
                 preset.Item1 == Overview.AdultPreset);
@@ -1090,7 +1093,7 @@ public partial class KinshipPickerView : FixedPage
     private void ShowHelp()
     {
         var notice = new GameDialog { Textures = Textures, PreferredWidth = 550 };
-        notice.SetNotice(PromptText + "\n相性距表示候选人与君主的相性差。不可选的原因列在右侧。");
+        notice.SetNotice(PromptText + "\n相性距表示与当前参考武将的相性差。不可选的原因列在右侧。");
         notice.Closed += notice.QueueFree;
         AddChild(notice);
         notice.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

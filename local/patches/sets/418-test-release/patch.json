@@ -1,0 +1,60 @@
+{
+  "id": "418-test-release",
+  "title": "批量保留武将、未知行程距离排序、测试版版本号",
+  "reason": "批量保留武将、未知行程距离排序、测试版版本号",
+  "files": [
+    "src/San9.Client.Godot/UI/Strategy/MissionCommandView.Batch.cs",
+    "src/San9.Application/Presentation/BatchStrategy.cs",
+    "src/San9.Client.Godot/export_presets.cfg"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/MissionCommandView.Batch.cs",
+      "old": "        var rows = new List<BatchRow>();",
+      "new": "        var reserved = new HashSet<int>();\n        var rows = new List<BatchRow>();"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/MissionCommandView.Batch.cs",
+      "old": "pool.Where(p => late.ButtonPressed || !Delayed(row, p))",
+      "new": "pool.Where(p => !reserved.Contains(p.Actor) && (late.ButtonPressed || !Delayed(row, p)))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/MissionCommandView.Batch.cs",
+      "old": "pool.Count == 0 ? \"不可施计\" : row.Select.Disabled ? \"来不及\" : \"—\";",
+      "new": "pool.Count == 0 ? \"不符条件\" :\n                    pool.All(p => reserved.Contains(p.Actor)) ? \"武将已保留\" : row.Select.Disabled ? \"来不及\" : \"—\";\n                row.Status.TooltipText = row.Select.Disabled ? row.Status.Text : \"\";"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Strategy/MissionCommandView.Batch.cs",
+      "old": "        ActionButton(footer, \"重新匹配\",",
+      "new": "        var reserve = new MenuButton { Text = \"保留武将\", TooltipText = \"勾选的武将不参与本次派遣\" };\n        var menu = reserve.GetPopup();\n        menu.HideOnCheckableItemSelection = false;\n        foreach (int id in Draft.Actors) menu.AddCheckItem(officers[id], id);\n        menu.IdPressed += value =>\n        {\n            int id = (int)value;\n            if (!reserved.Add(id)) reserved.Remove(id);\n            menu.SetItemChecked(menu.GetItemIndex(id), reserved.Contains(id));\n            reserve.Text = $\"保留武将（{reserved.Count}）\";\n            Refresh();\n        };\n        footer.AddChild(reserve);\n        ActionButton(footer, \"清除锁定并重配\","
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/BatchStrategy.cs",
+      "old": "        Targets = world.Units.Where",
+      "new": "        double Distance(int id)\n        {\n            if (session.MilitaryRules is not { } military || !military.TryPlace(draft.Home, out var place)) return 0;\n            var position = world.Units.First(u => u.Id == id).Position;\n            double x = (double)position.X - place.Position.X, y = (double)position.Y - place.Position.Y;\n            return x * x + y * y;\n        }\n        Targets = world.Units.Where"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/BatchStrategy.cs",
+      "old": "t.Days ?? int.MaxValue).ThenByDescending",
+      "new": "t.Days ?? int.MaxValue).ThenBy(t => t.Days is null ? Distance(t.Id) : 0).ThenByDescending"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/export_presets.cfg",
+      "old": "application/product_version=\"0.5.2.7\"",
+      "new": "application/product_version=\"0.5.2.8\""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/export_presets.cfg",
+      "old": "application/file_version=\"0.5.2.7\"",
+      "new": "application/file_version=\"0.5.2.8\""
+    }
+  ]
+}

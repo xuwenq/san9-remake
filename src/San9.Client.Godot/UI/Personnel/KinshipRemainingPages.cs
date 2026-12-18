@@ -182,7 +182,7 @@ public partial class KinshipBreakConfirmPage : KinshipDesignPage
             ("离职", $"{TargetName}转为在野，免去官位、退出部队并取消任务；宝物随身。"),
             ("禁止", "十年内不得被本势力登用或招募；不影响被俘或仕于他势力。"),
             ("余波", $"{TargetName}与组内所有人的义兄弟关系解除；其余成员互指保留。"),
-            ("名额", "同组其余义兄弟忠诚 −5（若有），君主释放一个名额。")
+            ("名额", "同组其余义兄弟忠诚 −5（若有），组内释放一个名额。")
         };
         for (int i = 0; i < rules.Length; i++)
         {

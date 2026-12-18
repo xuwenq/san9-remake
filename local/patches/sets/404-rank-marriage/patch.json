@@ -1,0 +1,108 @@
+{
+  "id": "404-rank-marriage",
+  "title": "爵位编辑器配置配偶席位、首婚费用与递增金额",
+  "reason": "爵位编辑器配置配偶席位、首婚费用与递增金额",
+  "files": [
+    "src/San9.Core/Domain/Governance/PoliticalRulebook.cs",
+    "src/San9.Content/Scenarios/InformationDefinitions.cs",
+    "src/San9.Core/Simulation/KinshipRules.cs",
+    "src/San9.Core/Simulation/SimulationEngine.Kinship.cs",
+    "src/San9.Application/GameSession.Kinship.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+    "src/San9.Client.Godot/UI/Start/RankEditorPage.cs",
+    "tests/San9.Application.Tests/SharedDataEditorWorkspaceTests.cs",
+    "tests/San9.Application.Tests/KinshipSeatSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Domain/Governance/PoliticalRulebook.cs",
+      "old": "    public bool IsUnranked { get; init; }",
+      "new": "    public bool IsUnranked { get; init; }\n    public int? SpouseLimit { get; init; }\n    public int FirstMarriageCost { get; init; } = 1000;\n    public int MarriageCostStep { get; init; } = 1000;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Domain/Governance/PoliticalRulebook.cs",
+      "old": "r.LoyaltyBonus < 0)",
+      "new": "r.LoyaltyBonus < 0 ||\n                r.SpouseLimit is < 0 or > 999 || r.FirstMarriageCost < 0 || r.MarriageCostStep < 0)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Content/Scenarios/InformationDefinitions.cs",
+      "old": "    public PeerageRule ToRule() => new(Id, Precedence, RequiredTrust, LoyaltyBonus) { IsUnranked = IsUnranked };",
+      "new": "    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpouseLimit { get; init; }\n    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FirstMarriageCost { get; init; }\n    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? MarriageCostStep { get; init; }\n    public PeerageRule ToRule() => new(Id, Precedence, RequiredTrust, LoyaltyBonus)\n    {\n        IsUnranked = IsUnranked, SpouseLimit = SpouseLimit,\n        FirstMarriageCost = FirstMarriageCost ?? 1000, MarriageCostStep = MarriageCostStep ?? 1000\n    };"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Content/Scenarios/InformationDefinitions.cs",
+      "old": "r.LoyaltyBonus < 0 || r.Precedence < 0",
+      "new": "r.LoyaltyBonus < 0 || r.Precedence < 0 ||\n                r.SpouseLimit is < 0 or > 999 || r.FirstMarriageCost < 0 || r.MarriageCostStep < 0"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "    public static int MarriageSpouseLimit(PoliticalRulebook politics, int? rankId)\n    {\n        if (rankId is not int id || !politics.Ranks.TryGetValue(id, out var rank) || rank.IsUnranked) return 3;",
+      "new": "    public static PeerageRule? MarriageRank(PoliticalRulebook politics, int? rankId) =>\n        (rankId ?? politics.InitialRankId) is int id ? politics.Ranks.GetValueOrDefault(id) : null;\n\n    public static int MarriageSpouseLimit(PoliticalRulebook politics, int? rankId)\n    {\n        var rank = MarriageRank(politics, rankId);\n        if (rank?.SpouseLimit is int limit) return limit;\n        if (rank is null || rank.IsUnranked) return 3;\n        int id = rank.Id;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "public static int MarriageCost(int spouseCount)",
+      "new": "public static int MarriageCost(int spouseCount, PeerageRule? rank = null)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "(spouseCount + 1L) * 1000",
+      "new": "(rank?.FirstMarriageCost ?? 1000) + (long)spouseCount * (rank?.MarriageCostStep ?? 1000)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.Kinship.cs",
+      "old": "KinshipRules.MarriageCost(KinshipRules.SpouseCount(ruler));",
+      "new": "KinshipRules.MarriageCost(KinshipRules.SpouseCount(ruler),\n                KinshipRules.MarriageRank(_rules.Politics, world.Forces[forceId].RankId));"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "    public int MarriageSpouseLimit {",
+      "new": "    public int MarriageCostStep { get; init; }\n    public int MarriageSpouseLimit {"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "int nextCost = KinshipRules.MarriageCost(spouseCount);",
+      "new": "var marriageRank = KinshipRules.MarriageRank(politics, force?.RankId);\n        int nextCost = KinshipRules.MarriageCost(spouseCount, marriageRank);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "            MarriageSpouseLimit = KinshipRules.",
+      "new": "            MarriageCostStep = marriageRank?.MarriageCostStep ?? 1000,\n            MarriageSpouseLimit = KinshipRules."
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMarriageView.cs",
+      "old": "每婚一次加 1,000 金",
+      "new": "每婚一次加 {Overview.MarriageCostStep:N0} 金"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Start/RankEditorPage.cs",
+      "old": "        var flags = Options(\"爵位属性\");",
+      "new": "        var marriage = Section(\"君主婚姻\", \"按当前爵位计算，已故配偶不占席位，但计入累计费用。\");\n        Number(marriage, \"配偶上限（-1 自动）\", rank.SpouseLimit ?? -1, -1, 999,\n            v => Edit(id, p => p with { SpouseLimit = v < 0 ? null : (int)v }), \"RankSpouseLimit\",\n            \"-1 按爵位自动计算；0 禁止新婚；调低上限不解除已有婚姻。\");\n        Number(marriage, \"首婚费用（金）\", rank.FirstMarriageCost ?? 1000, 0, int.MaxValue - 1,\n            v => Edit(id, p => p with { FirstMarriageCost = (int)v }), \"RankFirstMarriageCost\");\n        Number(marriage, \"每次递增（金）\", rank.MarriageCostStep ?? 1000, 0, int.MaxValue - 1,\n            v => Edit(id, p => p with { MarriageCostStep = (int)v }), \"RankMarriageCostStep\",\n            \"本次费用 = 首婚费用 + 累计配偶数 × 递增金额。设为 0 即固定费用。\");\n        var flags = Options(\"爵位属性\");"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/SharedDataEditorWorkspaceTests.cs",
+      "old": "    public async Task FormationOfficeAndRankDraftsRestoreIndependentlyAndSaveTogether()",
+      "new": "    public async Task MarriageOverridesSurviveRankPublication()\n    {\n        await Create();\n        var workspace = await SharedDataEditorWorkspace.OpenAsync(Player);\n        workspace.SetRank(workspace.GetRank(8000) with { SpouseLimit = 12, FirstMarriageCost = 400, MarriageCostStep = 0 });\n        await workspace.SaveAsync();\n        var loaded = await ScenarioContentFiles.LoadScenarioAsync(Path.Combine(_root, \"b\"), player: Player);\n        var rule = loaded.Information.Ranks.Single().ToRule();\n        Assert.Equal(12, rule.SpouseLimit);\n        Assert.Equal(400, San9.Core.Simulation.KinshipRules.MarriageCost(5, rule));\n    }\n\n    [Fact]\n    public async Task FormationOfficeAndRankDraftsRestoreIndependentlyAndSaveTogether()"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "    public void QuarterlyPromotionExpandsMarriageSeats()",
+      "new": "    public void CustomRankQuotesAndChargesTheSameMarriageCost()\n    {\n        var fixture = PoliticalEventSessionTests.Scenario();\n        var scenario = fixture with\n        {\n            Forces = fixture.Forces.Select(f => f.Id == 1 ? f with { RankId = 700 } : f).ToArray(),\n            Information = fixture.Information with { Ranks = fixture.Information.Ranks.Select(r => r.Id == 700\n                ? r with { SpouseLimit = 2, FirstMarriageCost = 450, MarriageCostStep = 75 } : r).ToArray() },\n            Officers = [.. fixture.Officers, Woman(41)]\n        };\n        var session = GameSession.Start(scenario, 17);\n        Assert.Equal(2, session.Kinship(1).MarriageSpouseLimit);\n        Assert.Equal(450, session.Kinship(1).NextMarriageCost);\n        var result = session.Marry(1, 1, 41);\n        Assert.Equal(450, Assert.Single(result.Events.OfType<MarriageFormedEvent>()).Cost);\n        Assert.Equal(525, session.Kinship(1).NextMarriageCost);\n    }\n\n    [Fact]\n    public void QuarterlyPromotionExpandsMarriageSeats()"
+    }
+  ]
+}

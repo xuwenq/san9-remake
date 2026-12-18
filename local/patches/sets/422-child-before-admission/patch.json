@@ -1,0 +1,72 @@
+{
+  "id": "422-child-before-admission",
+  "title": "恢复已命名未入仕子女身份，不在快照查询中伪造人物",
+  "reason": "恢复已命名未入仕子女身份，不在快照查询中伪造人物",
+  "files": [
+    "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+    "src/San9.Application/Presentation/StrategySnapshot.cs",
+    "src/San9.Application/GameSession.Kinship.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "var brokenOldSave = snapshot with { World = oldWorld, Definitions = definitions };",
+      "new": "var brokenOldSave = snapshot with { Definitions = definitions };"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "        var snapshot = session.Capture();\n        var adultChild = child with { IsAdult = true };\n        var world = snapshot.World;\n        var adultOfficer = new OfficerState(child.Id, child.ForceId, 1, child.Current, false)\n        {\n            Status = OfficerStatus.Serving, Surname = child.Surname, ParentId = child.FatherId,\n            IsFemale = child.IsFemale, Affinity = child.Affinity, Personality = child.Personality,\n            ForceLoyalties = System.Collections.Immutable.ImmutableDictionary<int, int>.Empty.Add(child.ForceId, 255)\n        };\n        var oldWorld = world with\n        {\n            Simulation = world.Simulation with { VirtualChildren = [adultChild] },\n            Officers = [.. world.Officers, adultOfficer]\n        };\n        var definitions = snapshot.Definitions with\n",
+      "new": "        var snapshot = session.Capture();\n        var definitions = snapshot.Definitions with\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/StrategySnapshot.cs",
+      "old": "    public StrategySnapshot Project(WorldSnapshot world, CompanionSettings? companion = null)\n    {\n        // An old save may contain an admitted virtual child without its session display identity.\n        // A resolution transition is projected before post-commit identity repair, so synthesize a\n        // transient projection identity from authoritative child state instead of aborting the advance.\n        var missing = world.Simulation.VirtualChildren.Where(child => child.Named &&\n            world.Officers.Any(officer => officer.Id == child.Id) && !_officers.ContainsKey(child.Id) &&\n            !_additions.OfficerIds.Contains(child.Id)).ToArray();\n        if (missing.Length == 0) return new(this, world, companion);\n        var people = _additions.Officers.ToBuilder();\n        var identities = _additions.Identities.ToBuilder();\n        var ids = _additions.OfficerIds.ToHashSet();\n        foreach (var child in missing)\n        {\n            var person = OfficerDefaults.Create(child.Id) with\n            {\n                NameKey = $\"kinship.{child.Id}.name\", Name = child.FullName, Surname = child.Surname,\n                Biography = \"虚拟子女\", PortraitKey = child.PortraitKey, IsFemale = child.IsFemale,\n                BirthYear = world.Clock.Year - 16, LifespanTier = child.LifespanTier,\n                Personality = child.Personality, Affinity = child.Affinity, BloodlineId = child.FatherId\n            };\n            people.Add(person); identities.Add(SessionDefinitions.Identity(person)); ids.Add(child.Id);\n        }\n        var additions = _additions with\n        {\n            OfficerIds = [.. ids.Order()],\n            Identities = [.. identities.OrderBy(person => person.Id)],\n            Officers = [.. people.OrderBy(person => person.Id)]\n        };\n        return new(new StrategySnapshotSource(_definition, Rules, additions), world, companion);\n    }",
+      "new": "    public StrategySnapshot Project(WorldSnapshot world, CompanionSettings? companion = null) => new(this, world, companion);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/StrategySnapshot.cs",
+      "old": "        _definition = definition; _additions = additions ?? SessionDefinitions.Empty;\n        Rules = rules;",
+      "new": "        Rules = rules;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/StrategySnapshot.cs",
+      "old": "    private readonly IReadOnlyDictionary<int, OfficerDisplayDefinition> _officers;\n    private readonly ScenarioInitialState _definition;\n    private readonly SessionDefinitions _additions;",
+      "new": "    private readonly IReadOnlyDictionary<int, OfficerDisplayDefinition> _officers;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "(c.IsAdult || Snapshot.Officers.Any(o => o.Id == c.Id)) && !Definitions.OfficerIds.Contains(c.Id)",
+      "new": "!Definitions.OfficerIds.Contains(c.Id)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "            _definition.Append(KinshipDefinition(child));\n            changed = true;",
+      "new": "            _definition.Append(KinshipDefinition(child));\n            _simulation.ReserveOfficerId(child.Id);\n            changed = true;"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "MissingAdmittedChildIdentityIsRebuiltBeforeTheNextAdvance",
+      "new": "MissingNamedChildIdentityIsRebuiltBeforeAdmission"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "9, 1, (int)(session.Snapshot.Clock.DayNumber / 10)));\n        Assert.True(session.ChooseChildMentor(1, child.Id, 1, 0).Accepted);",
+      "new": "9, 1, (int)(session.Snapshot.Clock.DayNumber / 10) - 107));"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "        restored.AdvanceXun();\n        Assert.Contains(restored.Snapshot.Officers, officer => officer.Id == child.Id);",
+      "new": "        Assert.DoesNotContain(restored.Snapshot.Officers, officer => officer.Id == child.Id);\n        restored.AdvanceXun();\n        Assert.Contains(restored.Snapshot.Officers, officer => officer.Id == child.Id);\n        var again = Persistence.SaveService.Decode(Persistence.SaveService.Encode(restored), scenario);\n        Assert.Equal(child.FullName, again.Definitions.Officers.Single(p => p.Id == child.Id).Name);"
+    }
+  ]
+}

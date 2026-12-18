@@ -55,7 +55,8 @@ internal static class TraineeActivation
             world.ReplaceTrainee(record with
             {
                 Stage = TraineeStage.Training,
-                Countdown = TraineeRecord.InitialCountdown,
+                TrainingDuration = world.Simulation.Periods.Trainee,
+                Countdown = world.Simulation.Periods.Trainee,
                 Evaluation = record.Policy == 2 ? 2 : 1,
                 DiscovererId = RefreshDiscoverer(snapshot, record)
             });

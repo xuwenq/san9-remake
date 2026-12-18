@@ -56,7 +56,7 @@ public sealed class AppointmentDraft
         {
             Candidates = Candidates.OrderByDescending(id => {
                 var person = View.World.Officers.Single(p => p.Id == id);
-                return person.OwnerId is null ? -1 : Math.Min(100, person.Loyalty);
+                return person.OwnerId is null ? -1 : person.Loyalty;
             }).ThenBy(id => id).ToImmutableArray();
         }
         if (kind == "exile")

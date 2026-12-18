@@ -26,6 +26,13 @@ public sealed record CompanionSettings
     [JsonRequired] public bool DisableComputerRewardTimingRestrictions { get; init; }
     /// <summary>开启后，等待中的小兵候选跳过激活概率闸门（必提拔）。</summary>
     public bool TraineeAlwaysActivate { get; init; }
+    [JsonIgnore] public bool SimplifyPrisonerReturn { get; init; }
+    [JsonInclude, JsonPropertyName("simplifyPrisonerReturn"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal bool? SavedSimplifyPrisonerReturn
+    {
+        get => SimplifyPrisonerReturn ? true : null;
+        init => SimplifyPrisonerReturn = value ?? false;
+    }
     [JsonRequired] public bool DisablePlayerPrisonerExecution { get; init; }
     [JsonRequired] public bool DisableComputerPrisonerExecution { get; init; }
     [JsonRequired] public int ComputerRevenuePercent { get; init; } = 100;

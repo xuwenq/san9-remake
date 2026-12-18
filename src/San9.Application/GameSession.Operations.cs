@@ -16,7 +16,8 @@ public sealed partial class GameSession
 
     internal sealed record OperationCommit(SimulationEngine Simulation, OriginalAiState OriginalAi,
         ImmutableArray<OriginalAiWorkReport> AiReports, SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts,
-        MeritLedger Ledger, SessionRecord[] Records, ChronicleEntry? Note, ImmutableArray<DeploymentPreset> DeploymentPresets);
+        MeritLedger Ledger, SessionRecord[] Records, ChronicleEntry? Note, ImmutableArray<DeploymentPreset> DeploymentPresets,
+        San9.Content.Scenarios.SessionDefinitions? UpdatedIdentity);
 
     internal sealed record PreparedOperation(SessionResult Result, StrategySnapshot View,
         OperationCommit? Commit = null)
@@ -27,16 +28,37 @@ public sealed partial class GameSession
     private OperationInput CaptureOperationInput() => new(_simulation, _definition, View,
         NextOperationSequence, _originalAi, _ending, _strategicContexts, Ledger, DeploymentPresets);
 
+    public event Action<string>? Diagnostic;
+
+    private void TraceOperation(SessionRequest? request, string status, Exception? error = null)
+    {
+        if (Diagnostic is not { } sink) return;
+        try
+        {
+            string type = request?.Operation is CommandOperation command ? command.Command?.GetType().Name ?? "null" :
+                request?.Operation?.GetType().Name ?? "none";
+            sink($"seq={request?.Sequence ?? NextOperationSequence} op={type} day={Snapshot.Clock.DayNumber} " +
+                $"boundary={Snapshot.Simulation.Boundary} aiPending={_originalAi.Continuation is not null} {status} {error}");
+        }
+        catch (Exception) { /* A diagnostic listener must never affect publication. */ }
+    }
+
     public SessionResult Apply(SessionRequest request)
     {
-        if (_executing) return Rejected(SessionRejection.NotStable);
+        if (_executing)
+        {
+            TraceOperation(request, "rejected NotStable");
+            return Rejected(SessionRejection.NotStable);
+        }
+        TraceOperation(request, "begin sync");
         var input = CaptureOperationInput();
         _executing = true;
         PreparedOperation prepared;
         try { prepared = CalculateOperation(input, request); }
-        catch
+        catch (Exception error)
         {
             _executing = false;
+            TraceOperation(request, "calculation failed", error);
             throw;
         }
         return PublishOperation(request, prepared);
@@ -60,6 +82,7 @@ public sealed partial class GameSession
         try
         {
             // One operation can close several controls and advance. Publish only after all validation succeeds.
+            San9.Content.Scenarios.SessionDefinitions? updatedIdentity = null;
             var candidate = input.Simulation.Fork();
             var originalAi = input.OriginalAi;
             List<OriginalAiWorkReport> aiReports = [];
@@ -153,9 +176,12 @@ public sealed partial class GameSession
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
                     if (candidate.Boundary != SimulationBoundary.Stable)
                         return Rejected(SessionRejection.NotStable);
+                    if (pk.Periods is { Valid: false } || pk.MaxConcurrentPregnancies is < 1 or > 3 || pk.ChildrenPerSpouse is < 1 or > 4 || !Enum.IsDefined(pk.AdultPreset))
+                        return Rejected(SessionRejection.InvalidRequest);
                     candidate.SetPkSettings(pk.OtherForceOrdersVisible, pk.OtherForceTacticsVisible,
                         pk.BattleDeathsEnabled, pk.TraineePromotionEnabled, pk.SwornBrotherhoodEnabled,
-                        pk.MarriageEnabled, pk.VirtualChildrenEnabled, pk.AdultPreset, pk.EnhancedPregnancyChance);
+                        pk.MarriageEnabled, pk.VirtualChildrenEnabled, pk.AdultPreset, pk.EnhancedPregnancyChance,
+                        pk.MaxConcurrentPregnancies, pk.ChildrenPerSpouse, pk.Periods);
                     break;
                 case SwearBrotherhoodOperation sworn:
                     if (request.ControllerId != "player" || !IsPlayerForce(candidate, sworn.ForceId))
@@ -314,6 +340,27 @@ public sealed partial class GameSession
                     var clock = candidate.Clock;
                     note = new(clock.Year, clock.Month, clock.Day, noteForce, chronicle.Text.Trim());
                     break;
+                case TraineeProfileOperation profile:
+                {
+                    var record = candidate.Trainees.FirstOrDefault(t => t.OfficerId == profile.OfficerId);
+                    var person = input.Definition.Definitions.Officers.FirstOrDefault(p => p.Id == profile.OfficerId);
+                    static bool ValidPart(string? part) => part is { Length: 1 or 2 } && part.All(c => c is >= '\u4e00' and <= '\u9fff');
+                    if (request.ControllerId != "player" || candidate.Boundary != SimulationBoundary.Stable ||
+                        originalAi.Continuation is not null || person is null || record is not { Stage: TraineeStage.Training } ||
+                        !IsPlayerForce(candidate, record.ForceId) || !ValidPart(profile.Surname) || !ValidPart(profile.GivenName) ||
+                        profile.Duration is < 1 or > 99 || record.Countdown <= 0)
+                        return Rejected(SessionRejection.InvalidRequest);
+                    string name = profile.Surname + profile.GivenName;
+                    if (input.Definition.Content.OfficerCatalog.Values.Concat(input.Definition.Definitions.Officers)
+                        .Any(p => p.Id != person.Id && p.Name == name) ||
+                        candidate.Snapshot.Simulation.VirtualChildren.Any(c => c.Named && c.FullName == name))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    int elapsed = record.TrainingDuration - record.Countdown;
+                    if (profile.Duration <= elapsed) return Rejected(SessionRejection.InvalidRequest);
+                    updatedIdentity = input.Definition.PrepareIdentity(person with { Name = name, Surname = profile.Surname }, true);
+                    candidate.ReplaceTrainee(record with { TrainingDuration = profile.Duration, Countdown = profile.Duration - elapsed });
+                    break;
+                }
                 case TraineeMentorOperation mentorChoice:
                 case TraineeTeachingOperation teachingChoice:
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
@@ -353,6 +400,8 @@ public sealed partial class GameSession
             events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));
             AutomaticResponseRunner.Run(candidate, events, input.Definition.Rules.MilitaryCities);
             originalAi = AutomaticTurnRunner.Resume(candidate, events, input.Definition, originalAi, aiReports, terrainRoutes);
+            if (candidate.Trainees.Any(t => t.Stage == TraineeStage.Completed))
+                events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));
             var completed = events.OfType<DevelopmentCompletedEvent>().Select(e =>
                 new SessionRecord(e.Clock, e.Command.ForceId, e.Command.SettlementId, e.Command.OfficerIds[0],
                     e.Command.Activity, e.Increment, e.Cost)).ToArray();
@@ -367,7 +416,7 @@ public sealed partial class GameSession
             strategicContexts = Presentation.StrategicContext.TrackOfficerReports(strategicContexts, input.View.World, snapshot, events);
             var publishedEvents = events.ToImmutableArray();
             var commit = new OperationCommit(candidate, originalAi.Reconcile(snapshot), aiReports.ToImmutableArray(),
-                ending, strategicContexts, history, completed, note, deploymentPresets);
+                ending, strategicContexts, history, completed, note, deploymentPresets, updatedIdentity);
             return new(new(SessionDisposition.Accepted, SessionRejection.None, publishedEvents, snapshot, Development: development),
                 view, commit) { Transitions = transitions.ToArray() };
         }
@@ -397,6 +446,7 @@ public sealed partial class GameSession
         {
             if (prepared.Commit is { } commit)
             {
+                if (commit.UpdatedIdentity is { } updated) _definition.PublishIdentity(updated);
                 _simulation = commit.Simulation;
                 _view = prepared.View;
                 _originalAi = commit.OriginalAi;
@@ -421,12 +471,15 @@ public sealed partial class GameSession
             // G13：这些步骤跑在 NextOperationSequence++ 之后，任何一步抛异常都会让玩家重试时拿到
             // AlreadyProcessed + SessionRejection.None（界面显示「推进失败：None」）并永远卡在这一步。
             // 逐步容错并把首次异常记进 PostCommitFailures，绝不让一次提交后补账把整局卡死。
+            if (prepared.Commit.UpdatedIdentity is not null) RunPostCommit("RefreshTraineeProfile", RefreshDefinitions);
             RunPostCommit("PublishKinshipIdentities", () => PublishKinshipIdentities(prepared.Result.Events));
             RunPostCommit("PublishTraineeGraduations", () => PublishTraineeGraduations(prepared.Result.Events));
             RunPostCommit("TraineeTriggers.Process", () => Personnel.TraineeTriggers.Process(this, prepared.Result.Events));
             RunPostCommit("QueueTraineeReports", () => QueueTraineeReports(prepared.Result.Events));
             RunPostCommit("PrepareXunStartCheckpoint", PrepareXunStartCheckpoint);
         }
+        if (Diagnostic is not null)
+            TraceOperation(request, $"end {prepared.Result.Disposition} reason={prepared.Result.Rejection} command={prepared.Result.CommandRejection} {prepared.Result.AutomaticResponseFailure}");
         return prepared.Result;
     }
 
@@ -442,6 +495,7 @@ public sealed partial class GameSession
         try { action(); }
         catch (Exception error)
         {
+            TraceOperation(null, $"post-commit failed step={step} previousSeq={NextOperationSequence - 1}", error);
             PostCommitFailures.Add($"{step}: {error.GetType().Name}: {error.Message}");
             System.Diagnostics.Trace.TraceError($"[San9] post-commit step '{step}' failed: {error}");
         }

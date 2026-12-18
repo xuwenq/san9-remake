@@ -10,7 +10,14 @@ public sealed record RankDefinition(int Id, string Name, uint CommandCapacity, i
     [JsonRequired] public bool PreferBalancedOfficeCandidates { get; init; }
     [JsonRequired] public bool IsUnranked { get; init; }
     [JsonRequired] public string Description { get; init; } = "";
-    public PeerageRule ToRule() => new(Id, Precedence, RequiredTrust, LoyaltyBonus) { IsUnranked = IsUnranked };
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SpouseLimit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FirstMarriageCost { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? MarriageCostStep { get; init; }
+    public PeerageRule ToRule() => new(Id, Precedence, RequiredTrust, LoyaltyBonus)
+    {
+        IsUnranked = IsUnranked, SpouseLimit = SpouseLimit,
+        FirstMarriageCost = FirstMarriageCost ?? 1000, MarriageCostStep = MarriageCostStep ?? 1000
+    };
 }
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TreasureDefinition(int Id, [property: JsonRequired] string Name, int Category, int LoyaltyBonus, int? TacticId)
@@ -153,7 +160,8 @@ public sealed record InformationDefinitions(RankDefinition[] Ranks, OfficeDefini
             throw new InvalidDataException("Invalid unranked identity.");
         if (Ranks.Select(r => r.Precedence).Distinct().Count() != Ranks.Length)
             throw new InvalidDataException("Rank precedence must be unique.");
-        if (Ranks.Any(r => string.IsNullOrWhiteSpace(r.Name) || r.Description is null || r.RequiredTrust < 0 || r.LoyaltyBonus < 0 || r.Precedence < 0) ||
+        if (Ranks.Any(r => string.IsNullOrWhiteSpace(r.Name) || r.Description is null || r.RequiredTrust < 0 || r.LoyaltyBonus < 0 || r.Precedence < 0 ||
+                r.SpouseLimit is < 0 or > 999 || r.FirstMarriageCost < 0 || r.MarriageCostStep < 0) ||
             Offices.Any(o => string.IsNullOrWhiteSpace(o.Name) || o.Description is null || o.Salary < 0 || o.GovernorPriority < 0 ||
                 !Enum.IsDefined(o.AppointmentGroup) || !o.AbilityBonuses.IsNonnegative || o.RequiredRankId is int rank && !Ranks.Any(r => r.Id == rank)) ||
             Treasures.Any(t => string.IsNullOrWhiteSpace(t.Name) || t.Description is null || t.ImageKey is not null && string.IsNullOrWhiteSpace(t.ImageKey) || t.Category is < 0 or > 12 || !Enum.IsDefined(t.RetentionGroup) || !t.AbilityBonuses.IsNonnegative || t.LoyaltyBonus < 0 ||

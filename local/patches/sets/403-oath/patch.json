@@ -1,0 +1,217 @@
+{
+  "id": "403-oath",
+  "title": "任意武将发起五人结义与分组查看",
+  "reason": "任意武将发起五人结义与分组查看",
+  "files": [
+    "src/San9.Core/Simulation/KinshipRules.cs",
+    "src/San9.Core/Simulation/SimulationEngine.Kinship.cs",
+    "src/San9.Application/GameSession.Kinship.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipHudEntry.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipMainView.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipRemainingPages.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+    "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+    "tests/San9.Core.Tests/KinshipSystemsTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "internal const int SwornLimit = 2;",
+      "new": "public const int SwornLimit = 4;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "target.Id == ruler.Id || target.IsFemale != ruler.IsFemale",
+      "new": "target.Id == ruler.Id"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "        if (SwornCount(ruler) >= SwornLimit || SwornCount(target) >= SwornLimit) return CommandRejection.KinshipQuotaFull;\n        if (AffinityDistance(ruler.Affinity, target.Affinity) > 30) return CommandRejection.KinshipConditionFailed;\n        if (world.Forces.TryGetValue(forceId, out _) && target.LoyaltyTo(forceId) < 85) return CommandRejection.KinshipConditionFailed;\n",
+      "new": "        if (SwornCount(ruler) >= SwornLimit || SwornCount(target) != 0) return CommandRejection.KinshipQuotaFull;\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "    internal static void AddSwornGroup(",
+      "new": "    private static int OathLoyalty(int current, int bonus) => current >= 100 ? current : Math.Min(100, current + bonus);\n\n    internal static void AddSwornGroup("
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "Math.Min(100, updatedRuler.LoyaltyTo(forceId) + 10 * newcomers.Count)",
+      "new": "OathLoyalty(updatedRuler.LoyaltyTo(forceId), 10 * newcomers.Count)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "Math.Min(100, newcomer.LoyaltyTo(forceId) + 10)",
+      "new": "OathLoyalty(newcomer.LoyaltyTo(forceId), 10)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRules.cs",
+      "old": "if (other.IsServing && other.OwnerId == forceId)",
+      "new": "if (other.IsServing && other.OwnerId == forceId && !IsRulerSpouse(world, other, forceId))"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.Kinship.cs",
+      "old": "    public KinshipActionResult SwearBrotherhood(int forceId, int rulerId, int targetId) =>\n        SwearBrotherhoodTogether(forceId, rulerId, [targetId]);\n\n    /// <summary>\n    /// 一次结义同时纳入多名对象：只校验一次君主行动、一次扣费，再逐个写入双向关系。\n    /// 用于两个空席一起选择刘关张这类场景，避免第一名成功后君主已行动、第二名被拒。\n    /// </summary>\n    public KinshipActionResult SwearBrotherhoodTogether(int forceId, int rulerId, IReadOnlyList<int> targetIds)\n    {\n        if (!_world.Simulation.SwornBrotherhoodEnabled) return KinshipActionResult.Reject(CommandRejection.KinshipDisabled);\n        return MutateKinship((world, events) =>\n        {\n            if (KinshipRules.ValidateRuler(world, forceId, rulerId, actionRequired: true) is var rulerReject &&\n                rulerReject != CommandRejection.None) return rulerReject;\n            if (targetIds.Count == 0 || targetIds.Distinct().Count() != targetIds.Count)\n                return CommandRejection.InvalidKinshipTarget;\n            var ruler = world.Officers[rulerId];\n            int remaining = KinshipRules.SwornLimit - KinshipRules.SwornCount(ruler);\n            if (targetIds.Count > remaining) return CommandRejection.KinshipQuotaFull;\n            foreach (int targetId in targetIds)\n            {\n                if (!world.AllOfficers.TryGetValue(targetId, out var target)) return CommandRejection.UnknownPerson;\n                if (KinshipRules.ValidateSwornTarget(world, forceId, ruler, target) is var targetReject &&\n                    targetReject != CommandRejection.None) return targetReject;\n            }\n            int[] group = KinshipRules.SwornGroup(ruler, targetIds);\n            if (KinshipRules.SwornGroupBlocker(world.AllOfficers, group) is not null) return CommandRejection.KinshipQuotaFull;\n            var account = ResourceAccounts.Resolve(world, forceId, null);\n            int cost = checked(KinshipRules.SwornCost * targetIds.Count);\n            if (ResourceAccounts.Balance(world, account, ResourceKind.Money) < cost)\n                return CommandRejection.KinshipFunds;\n            ResourceAccounts.Change(world, account, ResourceKind.Money, -cost, \"kinship-sworn\", rulerId,\n                events, requireFull: true);\n            KinshipRules.AddSwornGroup(world, ruler, group, targetIds, events);\n            KinshipRules.MarkActed(world, world.Officers[rulerId]);\n            return CommandRejection.None;\n        });\n    }\n\n    public KinshipActionResult BreakBrotherhood(int forceId, int rulerId, int targetId)\n    {\n        if (!_world.Simulation.SwornBrotherhoodEnabled) return KinshipActionResult.Reject(CommandRejection.KinshipDisabled);\n        return MutateKinship((world, events) =>\n        {\n            if (KinshipRules.ValidateRuler(world, forceId, rulerId, actionRequired: true) is var rulerReject &&\n                rulerReject != CommandRejection.None) return rulerReject;\n            var ruler = world.Officers[rulerId];\n            if (!world.AllOfficers.TryGetValue(targetId, out var target)) return CommandRejection.UnknownPerson;\n            if (target.OwnerId != forceId || !target.IsServing || target.Status == OfficerStatus.Captive)\n                return CommandRejection.InvalidKinshipTarget;\n            if (!KinshipRules.HasRelation(ruler, OfficerRelationKind.SwornBrother, targetId))\n                return CommandRejection.InvalidKinshipTarget;\n            if (target.SettlementId is null || ruler.SettlementId is null || target.SettlementId != ruler.SettlementId)\n                return CommandRejection.InvalidKinshipTarget;\n            KinshipRules.BreakSworn(world, ruler, target, _rules.Personnel, events);\n            KinshipRules.MarkActed(world, world.Officers[rulerId]);\n            return CommandRejection.None;\n        });\n    }\n\n",
+      "new": "    public KinshipActionResult SwearBrotherhood(int forceId, int actorId, int targetId) =>\n        SwearBrotherhoodTogether(forceId, actorId, [targetId]);\n\n    /// <summary>\n    /// 一次结义同时纳入多名对象：只校验一次发起人行动、一次扣费，再逐个写入双向关系。\n    /// 用于多个空席一起选择刘关张这类场景，避免第一名成功后发起人已行动、第二名被拒。\n    /// </summary>\n    public KinshipActionResult SwearBrotherhoodTogether(int forceId, int actorId, IReadOnlyList<int> targetIds)\n    {\n        if (!_world.Simulation.SwornBrotherhoodEnabled) return KinshipActionResult.Reject(CommandRejection.KinshipDisabled);\n        return MutateKinship((world, events) =>\n        {\n            if (!world.AllOfficers.TryGetValue(actorId, out var actor) || actor.OwnerId != forceId ||\n                !actor.IsServing || world.IsTraveling(actorId)) return CommandRejection.InvalidKinshipTarget;\n            if (actor.Acted) return CommandRejection.PersonUnavailable;\n            if (targetIds.Count == 0 || targetIds.Distinct().Count() != targetIds.Count)\n                return CommandRejection.InvalidKinshipTarget;\n            int remaining = KinshipRules.SwornLimit - KinshipRules.SwornCount(actor);\n            if (targetIds.Count > remaining) return CommandRejection.KinshipQuotaFull;\n            foreach (int targetId in targetIds)\n            {\n                if (!world.AllOfficers.TryGetValue(targetId, out var target)) return CommandRejection.UnknownPerson;\n                if (KinshipRules.ValidateSwornTarget(world, forceId, actor, target) is var targetReject &&\n                    targetReject != CommandRejection.None) return targetReject;\n            }\n            int[] group = KinshipRules.SwornGroup(actor, targetIds);\n            if (KinshipRules.SwornGroupBlocker(world.AllOfficers, group) is not null) return CommandRejection.KinshipQuotaFull;\n            foreach (int newcomer in targetIds)\n                foreach (int member in group)\n                    if (KinshipRules.IsBloodKin(world.AllOfficers[newcomer], world.AllOfficers[member], world.Simulation.VirtualChildren))\n                        return CommandRejection.InvalidKinshipTarget;\n            var account = ResourceAccounts.Resolve(world, forceId, null);\n            int cost = checked(KinshipRules.SwornCost * targetIds.Count);\n            if (ResourceAccounts.Balance(world, account, ResourceKind.Money) < cost)\n                return CommandRejection.KinshipFunds;\n            ResourceAccounts.Change(world, account, ResourceKind.Money, -cost, \"kinship-sworn\", actorId,\n                events, requireFull: true);\n            KinshipRules.AddSwornGroup(world, actor, group, targetIds, events);\n            KinshipRules.MarkActed(world, world.Officers[actorId]);\n            return CommandRejection.None;\n        });\n    }\n\n    public KinshipActionResult BreakBrotherhood(int forceId, int actorId, int targetId)\n    {\n        if (!_world.Simulation.SwornBrotherhoodEnabled) return KinshipActionResult.Reject(CommandRejection.KinshipDisabled);\n        return MutateKinship((world, events) =>\n        {\n            if (!world.AllOfficers.TryGetValue(actorId, out var actor) || actor.OwnerId != forceId ||\n                !actor.IsServing || world.IsTraveling(actorId)) return CommandRejection.InvalidKinshipTarget;\n            if (actor.Acted) return CommandRejection.PersonUnavailable;\n            if (!world.AllOfficers.TryGetValue(targetId, out var target)) return CommandRejection.UnknownPerson;\n            if (target.Status == OfficerStatus.Ruler || target.OwnerId != forceId || !target.IsServing || target.Status == OfficerStatus.Captive)\n                return CommandRejection.InvalidKinshipTarget;\n            if (!KinshipRules.HasRelation(actor, OfficerRelationKind.SwornBrother, targetId))\n                return CommandRejection.InvalidKinshipTarget;\n            if (target.SettlementId is null || actor.SettlementId is null || target.SettlementId != actor.SettlementId)\n                return CommandRejection.InvalidKinshipTarget;\n            KinshipRules.BreakSworn(world, actor, target, _rules.Personnel, events);\n            KinshipRules.MarkActed(world, world.Officers[actorId]);\n            return CommandRejection.None;\n        });\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "2 - sworn.Length",
+      "new": "KinshipRules.SwornLimit - sworn.Length"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "    public ImmutableArray<KinshipCandidateView> KinshipCandidates(int forceId, string mode)",
+      "new": "    // Only the oath page uses this projection. The sovereign and succession state do not change.\n    public KinshipOverview OathOverview(int forceId, int actorId)\n    {\n        var overview = Kinship(forceId);\n        var actor = Snapshot.Officers.FirstOrDefault(o => o.Id == actorId && o.OwnerId == forceId && o.IsServing);\n        if (actor is null) return overview;\n        var peers = Persons(Snapshot, (actor.Relations ?? []).Where(r => r.Kind == OfficerRelationKind.SwornBrother).Select(r => r.OtherId));\n        return overview with { RulerId = actor.Id, RulerName = Name(actor.Id), RulerNameKey = NameKey(actor.Id),\n            RulerPortrait = Portrait(actor.Id), RulerIsFemale = actor.IsFemale,\n            RulerCanAct = !actor.Acted && !Snapshot.Simulation.Tasks.Any(t => t.OfficerId == actor.Id && t.Journey is not null),\n            Sworn = peers, SwornCount = peers.Length, SwornRemaining = Math.Max(0, KinshipRules.SwornLimit - peers.Length) };\n    }\n\n    public ImmutableArray<KinshipCandidateView> KinshipCandidates(int forceId, string mode, int? actorId = null)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "    public ImmutableArray<KinshipCandidateView> KinshipCandidates(int forceId, string mode, int? actorId = null)\n    {\n        var world = Snapshot;\n        var force = world.Forces.FirstOrDefault(f => f.Id == forceId);\n        int rulerId = force?.LeaderId ?? -1;\n        var ruler = world.Officers.FirstOrDefault(o => o.Id == rulerId);\n        if (ruler is null) return [];\n        bool marriageFull = mode == \"marriage\" && LivingSpouses(world, ruler).Length >=\n            KinshipRules.MarriageSpouseLimit(_definition.Rules.Politics, force?.RankId);\n        var list = ImmutableArray.CreateBuilder<KinshipCandidateView>();\n        var groupReason = mode == \"sworn\" ? KinshipSwornGroupReason(forceId) : null;\n        foreach (var officer in world.Officers.Where(o => o.OwnerId == forceId && o.IsServing && (o.Id != rulerId || mode == \"mentor\"))\n            .OrderBy(o => o.Id))\n        {\n            string reason = mode switch\n            {\n                \"sworn\" => SwornReason(world, forceId, ruler, officer) is { Length: > 0 } restriction\n                    ? restriction : groupReason!([officer.Id]),\n                \"marriage\" => MarriageReason(world, ruler, officer, marriageFull),\n                \"break\" => officer.Relations is { } rel && rel.Any(r => r.Kind == OfficerRelationKind.SwornBrother && r.OtherId == rulerId)\n                    ? (officer.SettlementId == ruler.SettlementId && officer.SettlementId is not null ? \"\" : \"不在同一据点\")\n                    : \"不是义兄弟\",\n                \"mentor\" => officer.Status == OfficerStatus.Captive ? \"俘虏不能担任导师\" : \"\",\n                _ => \"未知操作\"\n            };\n            list.Add(new(officer.Id, Name(officer.Id), Portrait(officer.Id), reason.Length == 0, reason,\n                NameKey(officer.Id)));\n        }\n        if (mode is not (\"sworn\" or \"marriage\" or \"mentor\")) return list.ToImmutable();\n        int Score(OfficerState officer) => mode == \"mentor\"\n            ? Personnel.TraineePanel.MentorScore(officer.BaseAbilities, officer.Affinity, ruler.Affinity)\n            : officer.BaseAbilities.Leadership + officer.BaseAbilities.War + officer.BaseAbilities.Intelligence + officer.BaseAbilities.Politics;\n        var scores = world.Officers.ToDictionary(officer => officer.Id, Score);\n        return list.OrderByDescending(candidate => candidate.Eligible)\n            .ThenByDescending(candidate => scores[candidate.OfficerId])\n            .ThenBy(candidate => candidate.OfficerId).ToImmutableArray();\n    }\n\n    public Func<int[], string> KinshipSwornGroupReason(int forceId)\n    {\n        var world = Snapshot;\n        var officers = world.Officers.ToDictionary(officer => officer.Id);\n        int? rulerId = world.Forces.FirstOrDefault(force => force.Id == forceId)?.LeaderId;\n        if (rulerId is not int id || !officers.TryGetValue(id, out var ruler)) return _ => \"君主不可用\";\n        return targets =>\n        {\n            int? blocker = KinshipRules.SwornGroupBlocker(officers, KinshipRules.SwornGroup(ruler, targets));\n            return blocker is int person ? $\"{Name(person)}名额已满\" : \"\";\n        };\n    }\n\n    private string SwornReason(WorldSnapshot world, int forceId, OfficerState ruler, OfficerState officer)\n    {\n        if (world.Simulation.Tasks.Any(task => task.OfficerId == officer.Id && task.Journey is not null)) return \"正在途中\";\n        if (officer.IsFemale != ruler.IsFemale) return \"性别不同\";\n        if (KinshipRules.IsBloodKin(ruler, officer, world.Simulation.VirtualChildren)) return \"有血缘\";\n        if (officer.Relations is { } rel && rel.Any(r => r.Kind == OfficerRelationKind.SwornBrother && r.OtherId == ruler.Id))\n            return \"已经是义兄弟\";\n        if ((ruler.Relations?.Count(r => r.Kind == OfficerRelationKind.SwornBrother) ?? 0) >= 2) return \"君主名额已满\";\n        if ((officer.Relations?.Count(r => r.Kind == OfficerRelationKind.SwornBrother) ?? 0) >= 2) return \"对方名额已满\";\n        if (AffinityDistance(ruler.Affinity, officer.Affinity) > 30) return \"相性不合\";\n        if (officer.LoyaltyTo(forceId) < 85) return \"忠诚不足\";\n        return \"\";\n    }\n\n",
+      "new": "    public ImmutableArray<KinshipCandidateView> KinshipCandidates(int forceId, string mode, int? actorId = null)\n    {\n        var world = Snapshot;\n        var force = world.Forces.FirstOrDefault(f => f.Id == forceId);\n        int rulerId = mode is \"sworn\" or \"break\" ? actorId ?? force?.LeaderId ?? -1 : force?.LeaderId ?? -1;\n        var ruler = world.Officers.FirstOrDefault(o => o.Id == rulerId);\n        if (ruler is null) return [];\n        bool marriageFull = mode == \"marriage\" && LivingSpouses(world, ruler).Length >=\n            KinshipRules.MarriageSpouseLimit(_definition.Rules.Politics, force?.RankId);\n        var list = ImmutableArray.CreateBuilder<KinshipCandidateView>();\n        var groupReason = mode == \"sworn\" ? KinshipSwornGroupReason(forceId, rulerId) : null;\n        foreach (var officer in world.Officers.Where(o => o.OwnerId == forceId && o.IsServing && (o.Id != rulerId || mode == \"mentor\"))\n            .OrderBy(o => o.Id))\n        {\n            string reason = mode switch\n            {\n                \"sworn\" => SwornReason(world, forceId, ruler, officer) is { Length: > 0 } restriction\n                    ? restriction : groupReason!([officer.Id]),\n                \"marriage\" => MarriageReason(world, ruler, officer, marriageFull),\n                \"break\" when officer.Status == OfficerStatus.Ruler => \"不能逐出君主\",\n                \"break\" => officer.Relations is { } rel && rel.Any(r => r.Kind == OfficerRelationKind.SwornBrother && r.OtherId == rulerId)\n                    ? (officer.SettlementId == ruler.SettlementId && officer.SettlementId is not null ? \"\" : \"不在同一据点\")\n                    : \"不是义兄弟\",\n                \"mentor\" => officer.Status == OfficerStatus.Captive ? \"俘虏不能担任导师\" : \"\",\n                _ => \"未知操作\"\n            };\n            list.Add(new(officer.Id, Name(officer.Id), Portrait(officer.Id), reason.Length == 0, reason,\n                NameKey(officer.Id)));\n        }\n        if (mode is not (\"sworn\" or \"marriage\" or \"mentor\")) return list.ToImmutable();\n        int Score(OfficerState officer) => mode == \"mentor\"\n            ? Personnel.TraineePanel.MentorScore(officer.BaseAbilities, officer.Affinity, ruler.Affinity)\n            : officer.BaseAbilities.Leadership + officer.BaseAbilities.War + officer.BaseAbilities.Intelligence + officer.BaseAbilities.Politics;\n        var scores = world.Officers.ToDictionary(officer => officer.Id, Score);\n        return list.OrderByDescending(candidate => candidate.Eligible)\n            .ThenByDescending(candidate => scores[candidate.OfficerId])\n            .ThenBy(candidate => candidate.OfficerId).ToImmutableArray();\n    }\n\n    public Func<int[], string> KinshipSwornGroupReason(int forceId, int? actorId = null)\n    {\n        var world = Snapshot;\n        var officers = world.Officers.ToDictionary(officer => officer.Id);\n        int? rulerId = actorId ?? world.Forces.FirstOrDefault(force => force.Id == forceId)?.LeaderId;\n        if (rulerId is not int id || !officers.TryGetValue(id, out var ruler)) return _ => \"君主不可用\";\n        return targets =>\n        {\n            var group = KinshipRules.SwornGroup(ruler, targets);\n            foreach (int newcomer in targets)\n                foreach (int member in group)\n                    if (officers.TryGetValue(newcomer, out var first) && officers.TryGetValue(member, out var second) &&\n                        KinshipRules.IsBloodKin(first, second, world.Simulation.VirtualChildren)) return $\"与{Name(member)}有血缘\";\n            int? blocker = KinshipRules.SwornGroupBlocker(officers, group);\n            return blocker is int person ? $\"{Name(person)}名额已满\" : \"\";\n        };\n    }\n\n    private string SwornReason(WorldSnapshot world, int forceId, OfficerState ruler, OfficerState officer)\n    {\n        if (world.Simulation.Tasks.Any(task => task.OfficerId == officer.Id && task.Journey is not null)) return \"正在途中\";\n        if (KinshipRules.IsBloodKin(ruler, officer, world.Simulation.VirtualChildren)) return \"有血缘\";\n        if (officer.Relations is { } rel && rel.Any(r => r.Kind == OfficerRelationKind.SwornBrother && r.OtherId == ruler.Id))\n            return \"已经是义兄弟\";\n        if ((ruler.Relations?.Count(r => r.Kind == OfficerRelationKind.SwornBrother) ?? 0) >= KinshipRules.SwornLimit) return \"组内名额已满\";\n        if (officer.Relations?.Any(r => r.Kind == OfficerRelationKind.SwornBrother) == true) return \"已有义兄弟\";\n        return \"\";\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipHudEntry.cs",
+      "old": "    internal void OpenCityPage(string command)\n    {",
+      "new": "    private int? _oathActor;\n    internal void OpenCityPage(string command)\n    {\n        _oathActor = null;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipHudEntry.cs",
+      "old": "        _pageKind = kind;",
+      "new": "        if (kind == PageKind.Sworn && _oathActor is int actor) overview = Session.OathOverview(owner, actor);\n        _pageKind = kind;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipHudEntry.cs",
+      "old": "                ExecuteMany = targets => ExecuteSworn",
+      "new": "                ChooseActor = id => { _oathActor = id; Refresh(PageKind.Sworn); },\n                ExecuteMany = targets => ExecuteSworn"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipHudEntry.cs",
+      "old": "var fresh = Session.Kinship(overview.ForceId);\n        var copy",
+      "new": "var fresh = Session.OathOverview(overview.ForceId, overview.RulerId);\n        var copy"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipHudEntry.cs",
+      "old": "        var target = overview.Sworn.FirstOrDefault(s => s.Id == targetId);",
+      "new": "        if (_oathActor is int actor) overview = Session.OathOverview(overview.ForceId, actor);\n        var target = overview.Sworn.FirstOrDefault(s => s.Id == targetId);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "    protected override string HelpText =>\n        \"结义对象须为本势力在职、同性、非血亲的武将，且不在途、未被俘。忠诚至少 85，相性距离至多 30。\\n\" +\n        $\"双方最多各有两位义兄弟。每人 {Overview.SwornCost:N0} 金，消耗君主本旬行动。结义后双方忠诚 +10，同队出征更容易发动兵法连携。\";\n\n    protected override void BuildPortraits()\n    {\n        Ruler(63);\n        for (int seat = 0; seat < 2; seat++)\n        {\n            float x = 374 + 311 * seat;\n            if (seat < Overview.Sworn.Length)\n            {\n                var person = Overview.Sworn[seat];\n                MakeSlot(x, \"义兄弟\", person.Id, PersonName(person.Name, person.NameKey), person.PortraitKey,\n                    () => ManageOath(person), \"查看义兄弟关系\");\n            }\n            else\n                MakeSlot(x, \"义兄弟\", null, null, null, SelectSeat).Name = \"VacantSeat\" + seat;\n        }\n    }\n\n",
+      "new": "    public Action<int> ChooseActor { get; init; } = _ => { };\n    protected override string HelpText =>\n        $\"本势力在职、未行动且不在途的武将可发起，不限性别、相性和忠诚。每组最多五人。\\n\" +\n        $\"新成员须在职、不在途、无义兄弟且与组员无血缘。每人 {Overview.SwornCost:N0} 金，消耗发起人行动。\\n\" +\n        \"点击组员可破誓，双方须同据点。不能逐出君主。\";\n\n    protected override void BuildPortraits()\n    {\n        MakeSlot(64, \"发起人\", Overview.RulerId, PersonName(Overview.RulerName, Overview.RulerNameKey), Overview.RulerPortrait);\n        Layout.AddChild(KinshipChrome.Action(Textures, new(394, 118, 240, 42), \"更换发起人 / 结义一览\", 17, Browse));\n        for (int i = 0; i < Overview.Sworn.Length; i++)\n        {\n            var person = Overview.Sworn[i];\n            float x = 390 + i % 2 * 280, y = 205 + i / 2 * 160;\n            Layout.AddChild(new AsyncPortrait { Service = Service, Role = person.PortraitKey,\n                View = San9.Content.Images.PortraitView.Face, Position = new(x, y), Size = new(96, 120), MouseFilter = MouseFilterEnum.Ignore });\n            Layout.AddChild(KinshipChrome.Action(Textures, new(x + 100, y + 16, 155, 42),\n                PersonName(person.Name, person.NameKey), 17, () => ManageOath(person)));\n            Center(Layout, $\"忠诚 {person.Loyalty}\", new(x + 100, y + 66, 155, 32), 16);\n        }\n        if (Overview.SwornRemaining > 0)\n            Layout.AddChild(KinshipChrome.Action(Textures, new(514, 540, 270, 48),\n                $\"选择结义对象 · 余 {Overview.SwornRemaining} 席\", 18, SelectSeat));\n    }\n\n    private void Browse()\n    {\n        var dialog = new AcceptDialog { Title = \"结义一览 · 点击成员切换发起人\", OkButtonText = \"返回\" };\n        var body = new VBoxContainer();\n        var search = new LineEdit { PlaceholderText = \"搜索武将姓名\" };\n        var scroll = new ScrollContainer { CustomMinimumSize = new(720, 420) };\n        var rows = new VBoxContainer();\n        dialog.AddChild(body); body.AddChild(search); body.AddChild(scroll); scroll.AddChild(rows);\n        var world = Session.Snapshot;\n        var people = world.Officers.Where(o => o.OwnerId == Overview.ForceId && o.IsServing).OrderBy(o => o.Id).ToArray();\n        var groups = people.GroupBy(o => string.Join(\",\", (o.Relations ?? [])\n            .Where(r => r.Kind == San9.Core.Domain.OfficerRelationKind.SwornBrother).Select(r => r.OtherId).Append(o.Id).Order()))\n            .OrderByDescending(g => g.Key.Contains(',')).ToArray();\n        foreach (var group in groups)\n        {\n            var row = new HBoxContainer(); rows.AddChild(row);\n            row.AddChild(new Label { Text = group.Key.Contains(',') ? \"已结义\" : \"未结义\" });\n            var names = new List<string>();\n            foreach (var o in group)\n            {\n                var identity = Session.View.Officers.FirstOrDefault(p => p.Id == o.Id);\n                string name = identity is null ? $\"武将{o.Id}\" : Texts.Resolve(identity.NameKey);\n                names.Add(name);\n                var pick = new Button { Text = name + (o.Acted ? \"·已动\" : \"\"), CustomMinimumSize = new(116, 38) };\n                pick.Pressed += () => { dialog.Hide(); ChooseActor(o.Id); };\n                row.AddChild(pick);\n            }\n            search.TextChanged += query => row.Visible = names.Any(name => name.Contains(query.Trim()));\n        }\n        dialog.VisibilityChanged += () => { if (!dialog.Visible) dialog.QueueFree(); };\n        AddChild(dialog); dialog.PopupCentered(new(790, 570));\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "        var candidate = Session.KinshipCandidates(Overview.ForceId, \"break\")",
+      "new": "        if (!Overview.RulerCanAct) { Notice(\"发起人本旬无法行动。\"); return; }\n        var candidate = Session.KinshipCandidates(Overview.ForceId, \"break\", Overview.RulerId)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "        else if (!Overview.RulerCanAct) Notice(\"君主本旬无法行动，请下旬再试。\");",
+      "new": "        else if (!Overview.RulerCanAct) Notice(\"发起人本旬无法行动，请下旬再试。\");"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "        var candidates = Session.KinshipCandidates(Overview.ForceId, \"sworn\");",
+      "new": "        var candidates = Session.KinshipCandidates(Overview.ForceId, \"sworn\", Overview.RulerId);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "        int remaining = Math.Min(2, Math.Max(0, 2 - Overview.SwornCount));",
+      "new": "        int remaining = Overview.SwornRemaining;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "                ? \"可一次选择两名对象，共同结义；未选中时「决定」不可用。\"",
+      "new": "                ? \"可一次选择多名对象，共同结义；未选中时「决定」不可用。\""
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "            GroupReason = Session.KinshipSwornGroupReason(Overview.ForceId),",
+      "new": "            GroupReason = Session.KinshipSwornGroupReason(Overview.ForceId, Overview.RulerId),"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "        chosen ??= targetIds.Select(id => Session.KinshipCandidates(Overview.ForceId, \"sworn\")",
+      "new": "        chosen ??= targetIds.Select(id => Session.KinshipCandidates(Overview.ForceId, \"sworn\", Overview.RulerId)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "        int remaining = Math.Max(0, 2 - Overview.SwornCount);",
+      "new": "        int remaining = Overview.SwornRemaining;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipSwornView.cs",
+      "old": "                \"消耗君主本旬行动。同组武将同队出征时更容易连携。\",",
+      "new": "                \"消耗发起人本旬行动。同组武将同队出征时更容易连携。\","
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipMainView.cs",
+      "old": "{Overview.SwornCount} / 2 席",
+      "new": "{Overview.SwornCount} / 4 席"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipRemainingPages.cs",
+      "old": "君主释放一个名额",
+      "new": "组内释放一个名额"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipViews.cs",
+      "old": "相性距表示候选人与君主的相性差",
+      "new": "相性距表示与当前参考武将的相性差"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "2, after.SwornRemaining",
+      "new": "4, after.SwornRemaining"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "SwornBrotherhoodRejectsWrongSexAndOverspending",
+      "new": "SwornBrotherhoodAllowsMixedGroupButRejectsOverspending"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "Assert.Equal(CommandRejection.InvalidKinshipTarget, engine.SwearBrotherhood(1, 1, 3).Rejection);",
+      "new": "Assert.True(engine.SwearBrotherhood(1, 1, 3).Accepted);"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Core.Tests/KinshipSystemsTests.cs",
+      "old": "    private static int RankId(int order)",
+      "new": "    [Fact]\n    public void NonRulerCanFormFiveMemberGroupWithoutReducingSpouseLoyalty()\n    {\n        var engine = EngineWith(m =>\n        {\n            foreach (int id in new[] { 101, 102, 103, 104 }) AddRelative(m, id, false);\n            var root = m.AllCorps.Values.Single(c => c.IsRoot && c.OwnerId == 1);\n            m.Replace(root with { Treasury = root.Treasury with { Money = 10000 } });\n            m.Replace((m.AllOfficers[2] with { Affinity = 0 }).WithLoyalty(1, 12));\n        });\n        Assert.True(engine.Marry(1, 1, 3).Accepted);\n        Assert.True(engine.SwearBrotherhoodTogether(1, 2, [3, 101, 102, 103]).Accepted);\n        var people = engine.Snapshot.Officers.ToDictionary(o => o.Id);\n        Assert.Equal(255, people[3].Loyalty);\n        Assert.True(people[2].Acted);\n        Assert.Equal(0, KinshipRules.SwornCount(people[1]));\n        foreach (int id in new[] { 2, 3, 101, 102, 103 }) Assert.Equal(4, KinshipRules.SwornCount(people[id]));\n        Assert.False(engine.SwearBrotherhood(1, 104, 101).Accepted);\n        Assert.False(engine.SwearBrotherhood(1, 101, 104).Accepted);\n    }\n\n    private static int RankId(int order)"
+    }
+  ]
+}

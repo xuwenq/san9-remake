@@ -73,10 +73,12 @@ public partial class StrategyHud
 
     private void RequestAdvance(bool requireConfirmation)
     {
-        if (GetNodeOrNull<TraineeHudEntry>("TraineeEntry")?.HasSpeechPresentation == true) return;
-        if (!Interaction.CanAdvance) return;
-        if (GetNodeOrNull<KinshipHudEntry>("KinshipEntry")?.OpenPendingDecision() == true) return;
-        if (!Turn.Request(requireConfirmation)) return;
+        void Blocked(string reason) => SessionLog.Current?.Write(
+            $"advance blocked reason={reason} screen={Turn.Screen} {SessionLog.Describe(Session.Snapshot.Simulation)}");
+        if (GetNodeOrNull<TraineeHudEntry>("TraineeEntry")?.HasSpeechPresentation == true) { Blocked("training-ui"); return; }
+        if (!Interaction.CanAdvance) { Blocked("interaction"); return; }
+        if (GetNodeOrNull<KinshipHudEntry>("KinshipEntry")?.OpenPendingDecision() == true) { Blocked("child-choice"); return; }
+        if (!Turn.Request(requireConfirmation)) { Blocked("turn"); return; }
         if (requireConfirmation)
         {
             _turnConfirmation = Session.View.PlayerForceId is int force ? Session.Messages(Texts).Produce("messages.6082",

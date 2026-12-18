@@ -85,7 +85,7 @@ internal static class TraineeEvents
 
     /// <summary>The shared teaching/ordinary outer gate: C &lt; 9 and no lower bound.</summary>
     internal static bool TeachingOrOrdinaryGate(TraineeRecord record) =>
-        record.Countdown < TraineeRecord.InitialCountdown;
+        record.Countdown < record.TrainingDuration;
 
     internal static bool HistoryFull(TraineeRecord record) =>
         record.History.All(entry => entry != 0);

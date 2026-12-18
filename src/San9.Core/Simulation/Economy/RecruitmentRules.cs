@@ -49,11 +49,7 @@ internal static class RecruitmentRules
     internal static void SetLoyalty(WorldMutation world, int personId, int forceId, int value, string reason, List<DomainEvent> events)
     {
         var person = world.Officers[personId];
-        // 君主配偶的忠诚锁死 100：任何招揽、离间或事件都不能把它拉下来。
-        if (world.Forces.TryGetValue(forceId, out var force) && force.LeaderId is int ruler &&
-            (KinshipRules.HasRelation(person, OfficerRelationKind.Spouse, ruler) ||
-             world.AllOfficers.TryGetValue(ruler, out var leader) && KinshipRules.HasRelation(leader, OfficerRelationKind.Spouse, personId)))
-            value = 100;
+        if (KinshipRules.IsRulerSpouse(world, person, forceId)) value = KinshipRules.SpouseLoyalty;
         world.Replace(person.WithLoyalty(forceId, value));
         events.Add(new OfficerLoyaltyChangedEvent(world.Clock, personId, forceId, person.LoyaltyTo(forceId), value, reason));
     }

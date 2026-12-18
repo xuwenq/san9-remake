@@ -15,6 +15,15 @@ public static class TraineeGrowth
     /// <summary>Countdowns at which a regular growth node resolves.</summary>
     public static bool IsGrowthNode(int countdown) => countdown is 8 or 6 or 4 or 2;
 
+    internal static bool IsGrowthNode(TraineeRecord record)
+    {
+        if (record.TrainingDuration == 9) return IsGrowthNode(record.Countdown);
+        int elapsed = record.TrainingDuration - record.Countdown;
+        for (int step = 1; step <= 7; step += 2)
+            if (elapsed == (step * record.TrainingDuration + 8) / 9) return true;
+        return false;
+    }
+
     // Multiplier[personality][policy][evaluation]. Policies: 0 balanced, 1 strict, 2 hands-on.
     // Personality 1 (bold) and 2 (calm) share every column; the table is keyed by the student, not the mentor.
     private static readonly int[][][] Multipliers =
@@ -106,7 +115,7 @@ public static class TraineeGrowth
     internal static void Apply(WorldMutation world, List<DomainEvent> events)
     {
         foreach (var record in world.Simulation.Trainees
-            .Where(t => t.Stage == TraineeStage.Training && IsGrowthNode(t.Countdown) &&
+            .Where(t => t.Stage == TraineeStage.Training && IsGrowthNode(t) &&
                         (t.Flags & TraineeFlags.Away) == 0)
             .OrderBy(t => t.ForceId).ToArray())
         {

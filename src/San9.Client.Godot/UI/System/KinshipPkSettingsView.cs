@@ -11,7 +11,7 @@ public partial class KinshipPkSettingsView : SettingsView
     private static readonly string[] OriginalLabels =
         ["兵法演出", "单挑演出", "外交演出", "他势力部队的命令", "他势力部队的兵法", "武将的阵亡"];
     private static readonly string[] KinshipLabels =
-        ["人才培养", "结义", "婚姻", "虚拟子女", "成年预设", "怀孕概率增强"];
+        ["人才培养", "结义", "婚姻", "虚拟子女", "怀孕概率增强", "同时孕期上限", "每配偶子女上限", "时间设置"];
 
     public SimulationState Initial { get; init; } = null!;
     public UserSettings InitialSettings { get; init; } = null!;
@@ -41,10 +41,10 @@ public partial class KinshipPkSettingsView : SettingsView
         _ => AiLabels()
     };
     protected override int LabelWidth => 128;
-    protected override int ColumnCount => 3;
+    protected override int ColumnCount => 4;
     protected override int LabelFontSize => 14;
     protected override int ButtonFontSize => 22;
-    protected override int MinimumRows => 8;
+    protected override int MinimumRows => 10;
 
     public override void _Ready()
     {
@@ -56,6 +56,9 @@ public partial class KinshipPkSettingsView : SettingsView
             MarriageEnabled = Initial.MarriageEnabled,
             VirtualChildrenEnabled = Initial.VirtualChildrenEnabled,
             EnhancedPregnancyChance = Initial.EnhancedPregnancyChance,
+            MaxConcurrentPregnancies = Initial.MaxConcurrentPregnancies,
+            ChildrenPerSpouse = Initial.ChildrenPerSpouse,
+            Periods = Initial.Periods,
             AdultPreset = Initial.AdultPreset
         };
         _settingsDraft = _savedSettings = InitialSettings;
@@ -105,13 +108,99 @@ public partial class KinshipPkSettingsView : SettingsView
             value => _worldDraft = _worldDraft with { MarriageEnabled = value });
         Pair(3, "开启", "关闭", () => _worldDraft.VirtualChildrenEnabled,
             value => _worldDraft = _worldDraft with { VirtualChildrenEnabled = value });
-        Adult("1年", 0, KinshipAdultPreset.OneXun);
-        Adult("12年", 1, KinshipAdultPreset.TwelveXun);
-        Adult("16年", 2, KinshipAdultPreset.SixteenXun);
-        Pair(5, "开启", "关闭", () => _worldDraft.EnhancedPregnancyChance == true,
+        Pair(4, "开启", "关闭", () => _worldDraft.EnhancedPregnancyChance == true,
             value => _worldDraft = _worldDraft with { EnhancedPregnancyChance = value });
-        Note($"每旬初始怀孕概率　关闭 {KinshipRules.StandardPregnancyPercent}%　开启 {KinshipRules.EnhancedPregnancyPercent}%\n" +
-            "每多一名已出生子女，概率降低 0.2 个百分点。", 6);
+        for (int i = 1; i <= 4; i++)
+        {
+            int n = i;
+            if (n <= 3) Option($"{n}人", n - 1, 5, () => _worldDraft = _worldDraft with { MaxConcurrentPregnancies = n },
+                () => _worldDraft.MaxConcurrentPregnancies == n);
+            Option($"{n}人", n - 1, 6, () => _worldDraft = _worldDraft with { ChildrenPerSpouse = n },
+                () => _worldDraft.ChildrenPerSpouse == n);
+        }
+        Option("调整周期", 0, 7, EditPeriods, () => false);
+        var plan = _worldDraft.Periods!;
+        Note($"孕期 {plan.Pregnancy} 旬 · 产后 {plan.Recovery} 旬 · 成年 {plan.Adult} 旬 · 小兵 {plan.Trainee} 旬\n" +
+            $"每旬怀孕概率 {KinshipRules.StandardPregnancyPercent}% / 增强 {KinshipRules.EnhancedPregnancyPercent}%，每名子女减 0.2 个百分点。", 8);
+    }
+
+    private void EditPeriods()
+    {
+        var plan = _worldDraft.Periods!;
+        var dialog = new ConfirmationDialog { Title = "培养与生育周期 · 36 旬为一年", OkButtonText = "应用到草稿",
+            CancelButtonText = "取消", DialogHideOnOk = false };
+        var body = new VBoxContainer();
+        body.AddThemeConstantOverride("separation", 10);
+        dialog.AddChild(body);
+        var preview = new Label();
+        GridContainer Section(string title)
+        {
+            var header = new Label { Text = title };
+            header.AddThemeColorOverride("font_color", new Color("eac587"));
+            body.AddChild(header);
+            var grid = new GridContainer { Columns = 4, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            grid.AddThemeConstantOverride("h_separation", 14);
+            body.AddChild(grid);
+            return grid;
+        }
+        SpinBox Field(GridContainer group, string title, int current, int min, int max)
+        {
+            group.AddChild(new Label { Text = title, CustomMinimumSize = new(115, 0) });
+            var field = ContentEditorControls.NumericInput(group, current, min, max, _ => { }, tooltip: $"{min}～{max} 旬");
+            field.Suffix = "旬";
+            field.UpdateOnTextChanged = false;
+            return field;
+        }
+        var birth = Section("生育 · 不同配偶可同时怀孕");
+        var pregnancy = Field(birth, "怀孕周期", plan.Pregnancy, 1, 108);
+        var recovery = Field(birth, "产后冷却", plan.Recovery, 0, 108);
+        var child = Section("子女成长 · 从出生起算");
+        var adult = Field(child, "成年周期", plan.Adult, 10, 720);
+        var opening = Field(child, "首次教学", plan.Opening, 1, 720);
+        var interval = Field(child, "教学间隔", plan.Interval, 1, 90);
+        var presets = new HBoxContainer(); body.AddChild(presets);
+        void Use(FamilyPeriods p)
+        {
+            adult.Value = p.Adult; opening.Value = p.Opening; interval.Value = p.Interval;
+        }
+        foreach (int years in new[] { 1, 3, 12, 16 })
+        {
+            var button = new Button { Text = $"{years}年", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            button.Pressed += () => Use(new() { Adult = years * 36, Opening = years * 4, Interval = years * 11 / 3 });
+            presets.AddChild(button);
+        }
+        body.AddChild(preview);
+        var trainee = Field(Section("小兵提拔"), "默认培养期", plan.Trainee, 1, 99);
+        var reset = new Button { Text = "恢复默认周期" };
+        reset.Pressed += () =>
+        {
+            var defaults = new FamilyPeriods(); Use(defaults);
+            pregnancy.Value = defaults.Pregnancy; recovery.Value = defaults.Recovery; trainee.Value = defaults.Trainee;
+        };
+        body.AddChild(reset);
+        body.AddChild(new Label { Text = "外层点击「执行」后生效。已开始的孕期、成长和培养不变。" });
+        FamilyPeriods Read() => new() { Pregnancy = (int)pregnancy.Value, Recovery = (int)recovery.Value,
+            Adult = (int)adult.Value, Opening = (int)opening.Value, Interval = (int)interval.Value, Trainee = (int)trainee.Value };
+        void UpdatePreview()
+        {
+            var p = Read();
+            preview.Text = p.Valid ? $"第 {p.Opening} 旬开蒙，最后一次教学在第 {p.LastLesson} 旬，第 {p.Adult} 旬成年。" :
+                $"第 9 次教学在第 {p.LastLesson} 旬，须早于成年。请缩短间隔或推迟成年。";
+            preview.Modulate = p.Valid ? Colors.White : new Color("ff9288");
+        }
+        SpinBox[] fields = [pregnancy, recovery, adult, opening, interval, trainee];
+        foreach (var field in fields) field.ValueChanged += _ => UpdatePreview();
+        UpdatePreview();
+        dialog.Confirmed += () =>
+        {
+            foreach (var field in fields) field.Apply();
+            var updated = Read();
+            if (!updated.Valid) { UpdatePreview(); return; }
+            _worldDraft = _worldDraft with { Periods = updated };
+            dialog.QueueFree(); RebuildRows();
+        };
+        dialog.Canceled += dialog.QueueFree;
+        AddChild(dialog); dialog.PopupCentered(new(620, 560));
     }
 
     private const int AiPageSize = 5;
@@ -171,10 +260,6 @@ public partial class KinshipPkSettingsView : SettingsView
         Option(on, 0, row, () => choose(true), selected);
         Option(off, 1, row, () => choose(false), () => !selected());
     }
-
-    private void Adult(string title, int column, KinshipAdultPreset preset) =>
-        Option(title, column, 4, () => _worldDraft = _worldDraft with { AdultPreset = preset },
-            () => _worldDraft.AdultPreset == preset);
 
     protected override void Confirm()
     {

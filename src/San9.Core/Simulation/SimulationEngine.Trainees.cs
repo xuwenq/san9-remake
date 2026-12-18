@@ -53,6 +53,7 @@ public sealed partial class SimulationEngine
             {
                 PendingMenu = []
             });
+            TraineeGraduation.Mark(mutation);
             mutation.MaintainDerivedState(events);
             WorldInvariants.Validate(mutation);
             _world.Commit(mutation);

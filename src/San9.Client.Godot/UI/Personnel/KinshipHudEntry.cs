@@ -162,8 +162,10 @@ public partial class KinshipHudEntry : Node
         return $"{mother}喜得{infant}\n庭前灯火通明，一声啼哭报平安。府中都来道贺，只待为孩子取个好名字。";
     }
 
+    private int? _oathActor;
     internal void OpenCityPage(string command)
     {
+        _oathActor = null;
         _pageForceId = Session.View.PlayerForceId;
         Navigate(command switch
         {
@@ -217,12 +219,14 @@ public partial class KinshipHudEntry : Node
         if (force is not int owner || !IsPlayerForce(owner)) return;
         _pageForceId = owner;
         var overview = Session.Kinship(owner);
+        if (kind == PageKind.Sworn && _oathActor is int actor) overview = Session.OathOverview(owner, actor);
         _pageKind = kind;
         FixedPage page = kind switch
         {
             PageKind.Sworn => new KinshipSwornView
             {
                 Session = Session, Overview = overview, Texts = TextsFor(Catalog), Service = Service, Textures = _ui,
+                ChooseActor = id => { _oathActor = id; Refresh(PageKind.Sworn); },
                 ExecuteMany = targets => ExecuteSworn(overview, targets),
                 Break = target => Act(() => Session.BreakBrotherhood(overview.ForceId, overview.RulerId, target),
                     PageKind.Sworn),
@@ -484,7 +488,7 @@ public partial class KinshipHudEntry : Node
             Refresh(PageKind.Sworn);
             return;
         }
-        var fresh = Session.Kinship(overview.ForceId);
+        var fresh = Session.OathOverview(overview.ForceId, overview.RulerId);
         var copy = TextsFor(Catalog);
         string Display(string fallback, string? key) => key is null ? fallback : TraineeCopy.Of(copy, key);
         var names = fresh.Sworn.Where(s => targetIds.Contains(s.Id))
@@ -701,6 +705,7 @@ public partial class KinshipHudEntry : Node
     private async void OpenBreakConfirm(int targetId)
     {
         if (Overview() is not { } overview) return;
+        if (_oathActor is int actor) overview = Session.OathOverview(overview.ForceId, actor);
         var target = overview.Sworn.FirstOrDefault(s => s.Id == targetId);
         if (target is null) return;
         await ClearForConfirm();

@@ -105,7 +105,7 @@ public static class TraineeProficiency
         IReadOnlyDictionary<int, ImmutableHashSet<int>> categoryTactics)
     {
         foreach (var record in world.Simulation.Trainees
-            .Where(t => t.Stage == TraineeStage.Training && TraineeGrowth.IsGrowthNode(t.Countdown) &&
+            .Where(t => t.Stage == TraineeStage.Training && TraineeGrowth.IsGrowthNode(t) &&
                         (t.Flags & TraineeFlags.Away) == 0)
             .OrderBy(t => t.ForceId).ToArray())
         {

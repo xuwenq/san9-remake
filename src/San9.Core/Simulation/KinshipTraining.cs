@@ -8,9 +8,15 @@ public static class KinshipTraining
 {
     public static int Multiplier(KinshipAdultPreset preset) => (int)preset;
     public static int OpeningXun(int bornXun, KinshipAdultPreset preset) => bornXun + 4 * Multiplier(preset);
-    public static int AdultXun(int bornXun, KinshipAdultPreset preset) => bornXun + 13 * Multiplier(preset);
-    public static int NextTeachingXun(VirtualChildRecord child) =>
-        OpeningXun(child.BornXun, child.Preset) + child.GrowthSteps * Multiplier(child.Preset);
+    public static int AdultXun(int bornXun, KinshipAdultPreset preset) =>
+        bornXun + (preset == KinshipAdultPreset.ThreeYears ? 108 : 13 * Multiplier(preset));
+    public static int AdultXun(VirtualChildRecord child) => child.Periods is { } plan
+        ? child.BornXun + plan.Adult : AdultXun(child.BornXun, child.Preset);
+    public static int NextTeachingXun(VirtualChildRecord child)
+    {
+        var plan = child.Periods ?? FamilyPeriods.FromPreset(child.Preset);
+        return child.BornXun + plan.Opening + child.GrowthSteps * plan.Interval;
+    }
 
     public static bool HasAvailableMentor(VirtualChildRecord child, OfficerState? officer) =>
         officer is { IsServing: true } && child.MentorId == officer.Id && officer.OwnerId == child.ForceId;
@@ -78,7 +84,7 @@ public static class KinshipTraining
                     Store(world, working);
                 }
             }
-            if (currentXun >= AdultXun(working.BornXun, working.Preset)) Admit(world, working, events);
+            if (currentXun >= AdultXun(working)) Admit(world, working, events);
         }
     }
 
@@ -114,7 +120,7 @@ public static class KinshipTraining
             Status = OfficerStatus.Serving, BirthYear = world.Clock.Year - 16,
             LifespanTier = child.LifespanTier, SuccessionPriority = 0, AppearanceYear = world.Clock.Year,
             Surname = child.Surname, Righteousness = 10, Ambition = 10, ForceFounderPriority = 0,
-            IsCommander = false, ForceLoyalties = ImmutableDictionary<int, int>.Empty.Add(child.ForceId, 95)
+            IsCommander = false, ForceLoyalties = ImmutableDictionary<int, int>.Empty.Add(child.ForceId, 255)
         };
         if (child.MotherId != child.Id && world.AllOfficers.TryGetValue(child.MotherId, out var mother))
         {
@@ -129,6 +135,6 @@ public static class KinshipTraining
             VirtualChildren = world.Simulation.VirtualChildren
                 .Select(c => c.Id == child.Id ? adult : c).ToImmutableArray()
         });
-        events.Add(new ChildAdultEvent(world.Clock, child.ForceId, child.Id, child.Id, 95));
+        events.Add(new ChildAdultEvent(world.Clock, child.ForceId, child.Id, child.Id, officer.Loyalty));
     }
 }

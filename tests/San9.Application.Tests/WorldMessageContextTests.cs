@@ -156,7 +156,7 @@ public sealed class WorldMessageContextTests
         Assert.Equal("刘", query.Query("person.surname", [a]).Text);
         Assert.Equal("备", query.Query("person.given-name", [a]).Text);
         Assert.Equal(48, query.Query("person.war", [a]).Number);
-        Assert.Equal(100, query.Query("person.loyalty", [a]).Number);
+        Assert.Equal(150, query.Query("person.loyalty", [a]).Number);
         Assert.Equal("虎牢", query.Query("settlement.base-name", [MessageBinding.Reference(MessageEntityKind.Settlement, 1)]).Text);
         Assert.Equal(1, query.Query("event.occurred", [new(0, "qiao-marriage")]).Number);
         Assert.Equal(0, query.Query("event.occurred", [new(0, "chained-plot.completed")]).Number);

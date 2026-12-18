@@ -14,6 +14,7 @@ namespace San9.Client.Godot;
 /// </summary>
 public partial class TraineeMentorView : TraineeWindow
 {
+    public Action? EditProfile { get; init; }
     public TraineeMentorScreen Screen { get; init; } = null!;
     /// <summary>九类目战法表，来自武将详情那张兵法页的同一份目录。</summary>
     public ImmutableArray<TacticGridRow> TacticRows { get; init; } = [];
@@ -28,6 +29,9 @@ public partial class TraineeMentorView : TraineeWindow
 
     protected override void Build()
     {
+        if (EditProfile is not null)
+            AddChild(CommandWindow.CreateActionButton(Textures, "姓名与培养期", "edit",
+                new Rect2(RefPos(310, 920), new Vector2(180, 32)), EditProfile, 16));
         _policy = Screen.Policies.FirstOrDefault(p => p.Selected)?.Policy ?? 0;
         Body.Visible = false;
 

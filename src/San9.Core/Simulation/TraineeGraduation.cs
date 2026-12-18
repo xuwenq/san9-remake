@@ -34,8 +34,9 @@ internal static class TraineeGraduation
     {
         if (record.Stage != TraineeStage.Training || record.Countdown != 0) return false;
         if ((record.Flags & TraineeFlags.Away) != 0) return false;
-        if (record.MentorId is not int mentor || !world.AllOfficers.TryGetValue(mentor, out var officer) ||
-            !officer.IsServing || officer.OwnerId != record.ForceId) return false;
+        if (!record.PendingMenu.IsEmpty && record.MentorId is int mentor &&
+            world.AllOfficers.TryGetValue(mentor, out var teacher) && teacher.IsServing && teacher.OwnerId == record.ForceId)
+            return false;
         return Ruler(world, record.ForceId) is not null && Placement(world, record.ForceId) is not null;
     }
 
@@ -117,7 +118,8 @@ internal static class TraineeGraduation
 
             world.AddOfficer(officer);
             // 出师即与最终导师互写师徒关系。中途换师时 record.MentorId 已是最后一位，因此旧导师不会被写入。
-            if (record.MentorId is int mentorId && world.AllOfficers.TryGetValue(mentorId, out var mentor))
+            if (record.MentorId is int mentorId && world.AllOfficers.TryGetValue(mentorId, out var mentor) &&
+                mentor.IsServing && mentor.OwnerId == record.ForceId)
             {
                 var (student, updatedMentor) = OfficerRelations.LinkBoth(officer, OfficerRelationKind.Mentor, mentor);
                 world.Replace(student);

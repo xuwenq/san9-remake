@@ -196,6 +196,61 @@ public sealed class TraineeGraduationSessionTests
     // ---------- 工具 ----------
 
     /// <summary>一个已配好候选身份的会话：记录在培养中，定义（姓名/头像）已注册。</summary>
+    [Fact]
+    public void OrphanedCompletedCandidateRecoversOnceOnRestore()
+    {
+        var source = Scenario(day: 21);
+        var game = GameSession.Start(source, 7);
+        const int id = OfficerIdentityRanges.Trainee;
+        game.AddTrainee(Candidate() with { OfficerId = id, Stage = TraineeStage.Completed, Countdown = 0, MentorId = RulerId });
+        var restored = GameSession.Restore(source, game.Capture());
+        Assert.Empty(restored.Trainees);
+        var person = Assert.Single(restored.Definitions.Officers, p => p.Id == id);
+        Assert.False(string.IsNullOrWhiteSpace(person.Name));
+        Assert.NotNull(person.PortraitKey);
+        var again = SaveService.Decode(SaveService.Encode(restored), source);
+        Assert.Single(again.Snapshot.Officers, p => p.Id == id);
+        Assert.Equal(person.Name, again.Definitions.Officers.Single(p => p.Id == id).Name);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-1)]
+    public void MissingMentorCannotBlockGraduation(int? mentor)
+    {
+        var game = Started(1);
+        game.ReplaceTrainee(game.Trainees.Single() with { MentorId = mentor });
+        Assert.Single(game.AdvanceXun().Events.OfType<TraineeGraduatedEvent>());
+        Assert.Empty(game.Trainees);
+    }
+
+    [Fact]
+    public void PromotionProfilePreservesElapsedXunsAndSurvivesReload()
+    {
+        var source = Scenario(day: 21);
+        var game = Started(source, 7);
+        var op = new TraineeProfileOperation(OfficerId, "夏侯", "清", 15);
+        Assert.Equal(SessionDisposition.Rejected, game.Apply(game.Request(op with { Duration = 2 })).Disposition);
+        Assert.Equal(SessionDisposition.Accepted, game.Apply(game.Request(op)).Disposition);
+        var restored = SaveService.Decode(SaveService.Encode(game), source);
+        Assert.Equal("夏侯清", restored.Definitions.Officers.Single(p => p.Id == OfficerId).Name);
+        Assert.Equal(13, restored.Trainees.Single().Countdown);
+    }
+
+    [Fact]
+    public void LegacySaveWithoutPeriodsStillRestoresTraining()
+    {
+        var source = Scenario(day: 21);
+        var document = System.Text.Json.Nodes.JsonNode.Parse(SaveService.Encode(Started(source, 7)))!;
+        var simulation = document["session"]!["world"]!["simulation"]!.AsObject();
+        foreach (string field in new[] { "customPeriods", "maxConcurrentPregnancies", "childrenPerSpouse" }) simulation.Remove(field);
+        simulation["trainees"]![0]!.AsObject().Remove("trainingDuration");
+        var restored = SaveService.Decode(System.Text.Encoding.UTF8.GetBytes(document.ToJsonString()), source);
+        Assert.Equal(9, Assert.Single(restored.Trainees).TrainingDuration);
+        Assert.Equal(3, restored.Snapshot.Simulation.MaxConcurrentPregnancies);
+        Assert.Equal(2, restored.Snapshot.Simulation.ChildrenPerSpouse);
+    }
+
     private static GameSession Started(int countdown) => Started(Scenario(day: 21), countdown);
 
     private static GameSession Started(ScenarioInitialState source, int countdown)

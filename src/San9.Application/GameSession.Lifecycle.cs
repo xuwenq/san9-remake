@@ -107,6 +107,8 @@ public sealed partial class GameSession
         // A save taken in the frame between "marked completed" and "converted" is valid, but would otherwise reopen as
         // a candidate stuck at 0 旬. Finish that migration on restore through the same rule path, then replay only the
         // promotion's own graduation line to the freshly created UI.
+        session.RepairMissingKinshipIdentities();
+        session.RepairMissingTraineeIdentities();
         session.CompletePendingGraduationsOnRestore();
         return session;
     }

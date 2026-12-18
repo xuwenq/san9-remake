@@ -39,9 +39,9 @@ internal static class KinshipPregnancy
             }
             var working = pregnancy;
             // 日推进会在同一旬调用十次；进度只在“下一旬”到达时才前进一次。
-            if (working.ProgressXun < PregnancyRecord.BirthXun &&
+            if (working.ProgressXun < working.Duration &&
                 currentXun < working.StartXun + working.ProgressXun + 1) continue;
-            if (working.ProgressXun >= PregnancyRecord.BirthXun)
+            if (working.ProgressXun >= working.Duration)
             {
                 Birth(world, working, currentXun, events, military);
                 continue;
@@ -52,7 +52,7 @@ internal static class KinshipPregnancy
                 Pregnancies = world.Simulation.Pregnancies
                     .Select(p => p.Id == working.Id ? working : p).ToImmutableArray()
             });
-            if (working.ProgressXun == PregnancyRecord.BirthXun)
+            if (working.ProgressXun == working.Duration)
                 Birth(world, working, currentXun, events, military);
         }
         // 出生、待取名都会让本旬停在“等玩家”。此时不能再掷下一次怀孕，否则同一旬会凭空多一条记录。
@@ -103,15 +103,13 @@ internal static class KinshipPregnancy
             initial, initial, 0, currentXun, world.Simulation.AdultPreset, null, 0,
             candidateTactics, learnedTactics,
             KinshipBirth.Affinity(world, father, mother), KinshipBirth.Personality(world, father, mother),
-            KinshipBirth.LifespanTier(world, father, mother), weak, false, false, [], 0, []);
+            KinshipBirth.LifespanTier(world, father, mother), weak, false, false, [], 0, []) { Periods = world.Simulation.Periods };
         world.SetSimulation(world.Simulation with
         {
             Pregnancies = world.Simulation.Pregnancies
                 .Select(p => p.Id == pregnancy.Id ? p with { Completed = true } : p).ToImmutableArray(),
             VirtualChildren = world.Simulation.VirtualChildren.Add(child)
         });
-        var state = KinshipRules.EnsureForce(world, pregnancy.ForceId, father);
-        KinshipRules.UpdateForce(world, state with { NextConceptionXun = currentXun + 12 });
         events.Add(new ChildBornEvent(world.Clock, pregnancy.ForceId, child.Id, child.FatherId, child.MotherId,
             child.IsFemale, child.Talent, child.IsWeak, child.Named, child.Surname));
     }
@@ -119,6 +117,10 @@ internal static class KinshipPregnancy
     internal static OfficerState? ChooseMother(WorldMutation world, OfficerState ruler, int force)
     {
         var virtualChildren = world.Simulation.VirtualChildren;
+        // Birth records already persist through adulthood. Use their dates for per-mother cooldowns.
+        int now = KinshipRules.CurrentXun(world.Clock);
+        var unavailable = world.Simulation.Pregnancies.Where(p => !p.Completed).Select(p => p.MotherId)
+            .Concat(virtualChildren.Where(c => now - c.BornXun < (c.Periods?.Recovery ?? PregnancyRecord.RecoveryXuns)).Select(c => c.MotherId)).ToHashSet();
         var virtualIds = virtualChildren.Select(child => child.Id).ToHashSet();
         int ChildCount(OfficerState spouse) => virtualChildren.Count(child => child.MotherId == spouse.Id) +
             (spouse.Relations ?? []).Count(relation => relation.Kind == OfficerRelationKind.MaternalKin &&
@@ -131,6 +133,7 @@ internal static class KinshipPregnancy
         return (ruler.Relations ?? []).Where(relation => relation.Kind == OfficerRelationKind.Spouse)
             .Select((relation, index) => (Person: world.AllOfficers.GetValueOrDefault(relation.OtherId), Index: index))
             .Where(candidate => candidate.Person is { IsFemale: true, IsServing: true } spouse && spouse.OwnerId == force)
+            .Where(candidate => !unavailable.Contains(candidate.Person!.Id) && ChildCount(candidate.Person!) < world.Simulation.ChildrenPerSpouse)
             .OrderBy(candidate => ChildCount(candidate.Person!)).ThenBy(candidate => candidate.Index)
             .Select(candidate => candidate.Person).FirstOrDefault();
     }
@@ -144,10 +147,9 @@ internal static class KinshipPregnancy
             int rulerId = ruler.Id;
             var existing = world.Simulation.KinshipForces.FirstOrDefault(f => f.ForceId == force);
             if (existing?.NextConceptionXun > currentXun) continue;
-            if (world.Simulation.Pregnancies.Any(p => p.ForceId == force && !p.Completed)) continue;
-            var children = world.Simulation.VirtualChildren.Count(c => c.ForceId == force) +
-                world.Simulation.Pregnancies.Count(p => p.ForceId == force && !p.Completed);
-            if (children >= 8) continue;
+            int active = world.Simulation.Pregnancies.Count(p => p.ForceId == force && !p.Completed);
+            int children = world.Simulation.VirtualChildren.Count(c => c.ForceId == force);
+            if (active >= world.Simulation.MaxConcurrentPregnancies || children + active >= 8) continue;
             var mother = ChooseMother(world, ruler, force);
             if (mother is null) continue;
             existing ??= KinshipRules.EnsureForce(world, force, ruler);
@@ -161,7 +163,8 @@ internal static class KinshipPregnancy
             {
                 NextKinshipRecordId = id + 1,
                 Pregnancies = world.Simulation.Pregnancies.Add(
-                    new PregnancyRecord(id, force, rulerId, mother.Id, currentXun, 0, PregnancyRecord.CareNormal, false))
+                    new PregnancyRecord(id, force, rulerId, mother.Id, currentXun, 0, PregnancyRecord.CareNormal, false)
+                    { Duration = world.Simulation.Periods.Pregnancy })
             });
             events.Add(new PregnancyStartedEvent(world.Clock, force, rulerId, mother.Id, id));
         }

@@ -10,6 +10,7 @@ namespace San9.Client.Godot;
 
 public partial class MissionCommandView : CommandPreparationView
 {
+    public Action<string> BatchFinished { get; init; } = null!;
     public MissionDraft Draft { get; init; } = null!;
     public GameSession Session { get; init; } = null!;
     public MapWorld World { get; init; } = null!;
@@ -74,7 +75,7 @@ public partial class MissionCommandView : CommandPreparationView
             Person(Draft.View, Draft.TargetId, at + new Vector2(104,48));
             var target = Draft.View.World.Officers.SingleOrDefault(p => p.Id == Draft.TargetId);
             Properties(at + new Vector2(312,48), new(CommandText.Resolve(Texts, "label.force"), target?.OwnerId is int owner ? TargetName(MissionTargetKind.Force,owner) : "",80),
-                new(CommandText.Resolve(Texts, "label.loyalty"), target is null ? "" : Math.Min(100,target.Loyalty).ToString(),40),
+                new(CommandText.Resolve(Texts, "label.loyalty"), target is null ? "" : target.Loyalty.ToString(),40),
                 new(CommandText.Resolve(Texts, "label.intelligence"), target is null ? "" : Draft.View.Officers.Single(p => p.Id == target.Id).Abilities.Intelligence.ToString(),40));
         }
         else if (Draft.Kind == "return")
@@ -169,6 +170,9 @@ public partial class MissionCommandView : CommandPreparationView
             Value(CommandText.Resolve(Texts,"value.days",180),at+new Vector2(104,256),new(56,32));
         }
         Body.AddChild(message);
+        if (Draft.Kind is "disorder" or "false-report")
+            Body.AddChild(CommandWindow.CreateActionButton(Textures, "批量计略", "edit",
+                new Rect2(432, 615, 160, 42), OpenBatch, 18));
     }
     private string DiplomacyAcceptHint() => CommandText.Resolve(Texts, Draft.ActorId is null ? "failure.no-actor" :
         Draft.Kind == "return" && Draft.SecondaryId is null ? "hint.choose-prisoner" :

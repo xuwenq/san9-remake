@@ -1,0 +1,22 @@
+{
+  "id": "421-child-regression-test",
+  "title": "构造缺子女身份的已成年旧存档回归",
+  "reason": "构造缺子女身份的已成年旧存档回归",
+  "files": [
+    "tests/San9.Application.Tests/KinshipSeatSessionTests.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "        var snapshot = session.Capture();\n        var definitions = snapshot.Definitions with\n",
+      "new": "        var snapshot = session.Capture();\n        var adultChild = child with { IsAdult = true };\n        var world = snapshot.World;\n        var adultOfficer = new OfficerState(child.Id, child.ForceId, 1, child.Current, false)\n        {\n            Status = OfficerStatus.Serving, Surname = child.Surname, ParentId = child.FatherId,\n            IsFemale = child.IsFemale, Affinity = child.Affinity, Personality = child.Personality,\n            ForceLoyalties = System.Collections.Immutable.ImmutableDictionary<int, int>.Empty.Add(child.ForceId, 255)\n        };\n        var oldWorld = world with\n        {\n            Simulation = world.Simulation with { VirtualChildren = [adultChild] },\n            Officers = [.. world.Officers, adultOfficer]\n        };\n        var definitions = snapshot.Definitions with\n"
+    },
+    {
+      "type": "replace",
+      "file": "tests/San9.Application.Tests/KinshipSeatSessionTests.cs",
+      "old": "var brokenOldSave = snapshot with { Definitions = definitions };",
+      "new": "var brokenOldSave = snapshot with { World = oldWorld, Definitions = definitions };"
+    }
+  ]
+}

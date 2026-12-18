@@ -91,6 +91,7 @@ public partial class DebugPanel : PanelContainer
         box.AddChild(scroll);
         var body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         body.AddThemeConstantOverride("separation", 10); scroll.AddChild(body);
+        Action(body, "导出最近诊断", () => Feedback(Host.ExportDiagnostics(), error: false));
         Heading(body, "势力控制");
         _forces = new MenuButton { Name = "ForceControl", Text = "选择势力…", SizeFlagsHorizontal = SizeFlags.ExpandFill };
         body.AddChild(_forces);

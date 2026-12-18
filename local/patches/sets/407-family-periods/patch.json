@@ -1,0 +1,275 @@
+{
+  "id": "407-family-periods",
+  "title": "保存孕期、恢复、成年、开蒙、教学间隔及小兵培养期",
+  "reason": "保存孕期、恢复、成年、开蒙、教学间隔及小兵培养期",
+  "files": [
+    "src/San9.Core/Simulation/KinshipRecords.cs",
+    "src/San9.Core/Simulation/SimulationState.cs",
+    "src/San9.Core/Simulation/SimulationEngine.cs",
+    "src/San9.Core/Simulation/SimulationEngine.Kinship.cs",
+    "src/San9.Core/Simulation/WorldInvariants.cs",
+    "src/San9.Core/Simulation/KinshipPregnancy.cs",
+    "src/San9.Core/Simulation/KinshipTraining.cs",
+    "src/San9.Application/GameSession.Kinship.cs",
+    "src/San9.Application/SessionProtocol.cs",
+    "src/San9.Application/GameSession.Operations.cs",
+    "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+    "src/San9.Core/Domain/Personnel/TraineeRecord.cs",
+    "src/San9.Core/Simulation/TraineeActivation.cs",
+    "src/San9.Core/Simulation/TraineeSpecialEvents.cs",
+    "src/San9.Core/Simulation/TraineeEvents.cs",
+    "src/San9.Core/Simulation/TraineeMidterm.cs",
+    "src/San9.Core/Simulation/TraineeGrowth.cs",
+    "src/San9.Core/Simulation/TraineeProficiency.cs",
+    "src/San9.Application/Personnel/TraineePanel.cs",
+    "src/San9.Application/Presentation/TraineeScreens.cs"
+  ],
+  "ops": [
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRecords.cs",
+      "old": "public enum KinshipDecisionKind",
+      "new": "public sealed record FamilyPeriods\n{\n    public int Pregnancy { get; init; } = 18;\n    public int Recovery { get; init; } = 9;\n    public int Adult { get; init; } = 108;\n    public int Opening { get; init; } = 12;\n    public int Interval { get; init; } = 11;\n    public int Trainee { get; init; } = 9;\n    [JsonIgnore] public int LastLesson => Opening + (VirtualChildRecord.MaximumGrowthSteps - 1) * Interval;\n    [JsonIgnore] public bool Valid => Pregnancy is >= 1 and <= 108 && Recovery is >= 0 and <= 108 &&\n        Adult is >= 10 and <= 720 && Opening is >= 1 and <= 720 && Interval is >= 1 and <= 90 &&\n        LastLesson < Adult && Trainee is >= 1 and <= 99;\n    public static FamilyPeriods FromPreset(KinshipAdultPreset preset) => preset == KinshipAdultPreset.ThreeYears ? new() :\n        new() { Adult = 13 * (int)preset, Opening = 4 * (int)preset, Interval = (int)preset };\n}\n\npublic enum KinshipDecisionKind"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRecords.cs",
+      "old": "    public const int LegacyBirthXun = 27;",
+      "new": "    public const int LegacyBirthXun = 27;\n    // Old saves predate duration snapshots and ran for 27 xun.\n    public int Duration { get; init; } = LegacyBirthXun;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipRecords.cs",
+      "old": "    public const int MaximumGrowthSteps = 9;",
+      "new": "    public const int MaximumGrowthSteps = 9;\n    public FamilyPeriods? Periods { get; init; }"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationState.cs",
+      "old": "    public int MaxConcurrentPregnancies",
+      "new": "    public FamilyPeriods? CustomPeriods { get; init; }\n    [JsonIgnore] public FamilyPeriods Periods => CustomPeriods ?? FamilyPeriods.FromPreset(AdultPreset);\n    public int MaxConcurrentPregnancies"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.cs",
+      "old": "int? childrenPerSpouse = null)",
+      "new": "int? childrenPerSpouse = null,\n        FamilyPeriods? periods = null)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.cs",
+      "old": "if (maxConcurrentPregnancies is",
+      "new": "if (periods is { Valid: false } || maxConcurrentPregnancies is"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.cs",
+      "old": "                AdultPreset = adultPreset",
+      "new": "                CustomPeriods = periods ?? (adultPreset == mutation.Simulation.AdultPreset ? mutation.Simulation.CustomPeriods : null),\n                AdultPreset = adultPreset"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.Kinship.cs",
+      "old": "                AdultPreset = preset",
+      "new": "                CustomPeriods = preset == mutation.Simulation.AdultPreset ? mutation.Simulation.CustomPeriods : null,\n                AdultPreset = preset"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/SimulationEngine.Kinship.cs",
+      "old": "KinshipTraining.AdultXun(next.BornXun, next.Preset))\n                KinshipTraining.Admit(world, next, events);\n            return CommandRejection.None;\n        });\n    }\n\n    public KinshipActionResult ChooseChildTactic(int forceId, int childId, int tacticId)\n    {\n        return MutateKinship((world, events) =>\n        {\n            var child = world.Simulation.VirtualChildren.FirstOrDefault(c => c.Id == childId);\n            if (child is null || child.ForceId != forceId) return CommandRejection.NoPendingChild;\n            if (child.PendingTacticChoices.IsDefaultOrEmpty ||\n                !child.PendingTacticChoices.Contains(tacticId)) return CommandRejection.InvalidKinshipTarget;\n            var next = child with\n            {\n                LearnedTactics = child.LearnedTactics.Add(tacticId),\n                PendingTacticChoices = []\n            };\n            world.SetSimulation(world.Simulation with\n            {\n                VirtualChildren = world.Simulation.VirtualChildren\n                    .Select(c => c.Id == childId ? next : c).ToImmutableArray()\n            });\n            events.Add(new ChildTacticLearnedEvent(world.Clock, forceId, childId, tacticId));\n            if (next.IsAdult)\n            {\n                // 旧档可能已先结算成年，但仍有未领的兵法。\n                if (world.AllOfficers.TryGetValue(next.Id, out var officer))\n                    world.Replace(officer with { LearnedTactics = officer.LearnedTactics.Add(tacticId) });\n            }\n            else if (KinshipRules.CurrentXun(world.Clock) >= KinshipTraining.AdultXun(next.BornXun, next.Preset)",
+      "new": "KinshipTraining.AdultXun(next))\n                KinshipTraining.Admit(world, next, events);\n            return CommandRejection.None;\n        });\n    }\n\n    public KinshipActionResult ChooseChildTactic(int forceId, int childId, int tacticId)\n    {\n        return MutateKinship((world, events) =>\n        {\n            var child = world.Simulation.VirtualChildren.FirstOrDefault(c => c.Id == childId);\n            if (child is null || child.ForceId != forceId) return CommandRejection.NoPendingChild;\n            if (child.PendingTacticChoices.IsDefaultOrEmpty ||\n                !child.PendingTacticChoices.Contains(tacticId)) return CommandRejection.InvalidKinshipTarget;\n            var next = child with\n            {\n                LearnedTactics = child.LearnedTactics.Add(tacticId),\n                PendingTacticChoices = []\n            };\n            world.SetSimulation(world.Simulation with\n            {\n                VirtualChildren = world.Simulation.VirtualChildren\n                    .Select(c => c.Id == childId ? next : c).ToImmutableArray()\n            });\n            events.Add(new ChildTacticLearnedEvent(world.Clock, forceId, childId, tacticId));\n            if (next.IsAdult)\n            {\n                // 旧档可能已先结算成年，但仍有未领的兵法。\n                if (world.AllOfficers.TryGetValue(next.Id, out var officer))\n                    world.Replace(officer with { LearnedTactics = officer.LearnedTactics.Add(tacticId) });\n            }\n            else if (KinshipRules.CurrentXun(world.Clock) >= KinshipTraining.AdultXun(next)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/WorldInvariants.cs",
+      "old": "if (sim.MaxConcurrentPregnancies",
+      "new": "if (!sim.Periods.Valid || sim.MaxConcurrentPregnancies"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/WorldInvariants.cs",
+      "old": "pregnancy.ProgressXun is < 0 or > PregnancyRecord.LegacyBirthXun",
+      "new": "pregnancy.Duration is < 1 or > 108 || pregnancy.ProgressXun < 0 || pregnancy.ProgressXun > pregnancy.Duration"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/WorldInvariants.cs",
+      "old": "if (child.Id < 0 || !child.IsAdult",
+      "new": "if (child.Periods is { Valid: false } || child.Id < 0 || !child.IsAdult"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "            var working = pregnancy;\n            // 日推进会在同一旬调用十次；进度只在“下一旬”到达时才前进一次。\n            if (working.ProgressXun < PregnancyRecord.BirthXun &&\n                currentXun < working.StartXun + working.ProgressXun + 1) continue;\n            if (working.ProgressXun >= PregnancyRecord.BirthXun)\n            {\n                Birth(world, working, currentXun, events, military);\n                continue;\n            }\n            working = working with { ProgressXun = working.ProgressXun + 1 };\n            world.SetSimulation(world.Simulation with\n            {\n                Pregnancies = world.Simulation.Pregnancies\n                    .Select(p => p.Id == working.Id ? working : p).ToImmutableArray()\n            });\n            if (working.ProgressXun == PregnancyRecord.BirthXun)\n                Birth(world, working, currentXun, events, military);\n        }\n",
+      "new": "            var working = pregnancy;\n            // 日推进会在同一旬调用十次；进度只在“下一旬”到达时才前进一次。\n            if (working.ProgressXun < working.Duration &&\n                currentXun < working.StartXun + working.ProgressXun + 1) continue;\n            if (working.ProgressXun >= working.Duration)\n            {\n                Birth(world, working, currentXun, events, military);\n                continue;\n            }\n            working = working with { ProgressXun = working.ProgressXun + 1 };\n            world.SetSimulation(world.Simulation with\n            {\n                Pregnancies = world.Simulation.Pregnancies\n                    .Select(p => p.Id == working.Id ? working : p).ToImmutableArray()\n            });\n            if (working.ProgressXun == working.Duration)\n                Birth(world, working, currentXun, events, military);\n        }\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "weak, false, false, [], 0, []);",
+      "new": "weak, false, false, [], 0, []) { Periods = world.Simulation.Periods };"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "now - c.BornXun < PregnancyRecord.RecoveryXuns",
+      "new": "now - c.BornXun < (c.Periods?.Recovery ?? PregnancyRecord.RecoveryXuns)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipPregnancy.cs",
+      "old": "PregnancyRecord.CareNormal, false))",
+      "new": "PregnancyRecord.CareNormal, false)\n                    { Duration = world.Simulation.Periods.Pregnancy })"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipTraining.cs",
+      "old": "    public static int NextTeachingXun(VirtualChildRecord child) =>\n        OpeningXun(child.BornXun, child.Preset) + child.GrowthSteps *\n        (child.Preset == KinshipAdultPreset.ThreeYears ? 11 : Multiplier(child.Preset));\n\n",
+      "new": "    public static int AdultXun(VirtualChildRecord child) => child.Periods is { } plan\n        ? child.BornXun + plan.Adult : AdultXun(child.BornXun, child.Preset);\n    public static int NextTeachingXun(VirtualChildRecord child)\n    {\n        var plan = child.Periods ?? FamilyPeriods.FromPreset(child.Preset);\n        return child.BornXun + plan.Opening + child.GrowthSteps * plan.Interval;\n    }\n\n"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/KinshipTraining.cs",
+      "old": "AdultXun(working.BornXun, working.Preset)",
+      "new": "AdultXun(working)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "PregnancyRecord.BirthXun - p.ProgressXun",
+      "new": "p.Duration - p.ProgressXun"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Kinship.cs",
+      "old": "KinshipTraining.AdultXun(child.BornXun, child.Preset)",
+      "new": "KinshipTraining.AdultXun(child)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/SessionProtocol.cs",
+      "old": "    public int? MaxConcurrentPregnancies",
+      "new": "    public FamilyPeriods? Periods { get; init; }\n    public int? MaxConcurrentPregnancies"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "if (pk.MaxConcurrentPregnancies is",
+      "new": "if (pk.Periods is { Valid: false } || pk.MaxConcurrentPregnancies is"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/GameSession.Operations.cs",
+      "old": "pk.MaxConcurrentPregnancies, pk.ChildrenPerSpouse);",
+      "new": "pk.MaxConcurrentPregnancies, pk.ChildrenPerSpouse, pk.Periods);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "当前成年预设　{PresetName(Overview.AdultPreset)}",
+      "new": "新生儿成年　{Session.Snapshot.Simulation.Periods.Adult} 旬"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "{PregnancyRecord.BirthXun}",
+      "new": "{pregnancy.Progress + pregnancy.Remaining}"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "14, pregnancy.Progress);",
+      "new": "14, pregnancy.Progress, pregnancy.Progress + pregnancy.Remaining);"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "float h, int progress)",
+      "new": "float h, int progress, int duration)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "Math.Clamp(progress, 0, PregnancyRecord.BirthXun) / (float)PregnancyRecord.BirthXun",
+      "new": "Math.Clamp(progress, 0, duration) / (float)duration"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Client.Godot/UI/Personnel/KinshipChildrenListView.cs",
+      "old": "{child.GrowthSteps} / 9 旬",
+      "new": "{child.GrowthSteps} / 9 次"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Domain/Personnel/TraineeRecord.cs",
+      "old": "    [JsonRequired] public int Countdown",
+      "new": "    public int TrainingDuration { get; init; } = InitialCountdown;\n    [JsonRequired] public int Countdown"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Domain/Personnel/TraineeRecord.cs",
+      "old": "Countdown is < 0 or > InitialCountdown",
+      "new": "TrainingDuration is < 1 or > 99 || Countdown < 0 || Countdown > TrainingDuration"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeActivation.cs",
+      "old": "Countdown = TraineeRecord.InitialCountdown,",
+      "new": "TrainingDuration = world.Simulation.Periods.Trainee,\n                Countdown = world.Simulation.Periods.Trainee,"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeSpecialEvents.cs",
+      "old": "Math.Min(TraineeRecord.InitialCountdown, record.Countdown + 3)",
+      "new": "Math.Min(record.TrainingDuration, record.Countdown + 3)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeEvents.cs",
+      "old": "record.Countdown < TraineeRecord.InitialCountdown",
+      "new": "record.Countdown < record.TrainingDuration"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeMidterm.cs",
+      "old": "record.Countdown == ReportCountdown",
+      "new": "record.Countdown == (record.TrainingDuration + 1) / 2 && record.Countdown < record.TrainingDuration"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeGrowth.cs",
+      "old": "    // Multiplier[personality]",
+      "new": "    internal static bool IsGrowthNode(TraineeRecord record)\n    {\n        if (record.TrainingDuration == 9) return IsGrowthNode(record.Countdown);\n        int elapsed = record.TrainingDuration - record.Countdown;\n        for (int step = 1; step <= 7; step += 2)\n            if (elapsed == (step * record.TrainingDuration + 8) / 9) return true;\n        return false;\n    }\n\n    // Multiplier[personality]"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeGrowth.cs",
+      "old": "IsGrowthNode(t.Countdown)",
+      "new": "IsGrowthNode(t)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Core/Simulation/TraineeProficiency.cs",
+      "old": "IsGrowthNode(t.Countdown)",
+      "new": "IsGrowthNode(t)"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Personnel/TraineePanel.cs",
+      "old": "    public bool HasPassedHalfway => Stage == TraineeStage.Training && Countdown <= TraineeRecord.InitialCountdown - 5;",
+      "new": "    public bool HasPassedHalfway => Stage == TraineeStage.Training && Countdown <= TrainingDuration / 2;\n    public int TrainingDuration { get; init; } = TraineeRecord.InitialCountdown;"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Personnel/TraineePanel.cs",
+      "old": "Affinity = record.Affinity",
+      "new": "TrainingDuration = record.TrainingDuration, Affinity = record.Affinity"
+    },
+    {
+      "type": "replace",
+      "file": "src/San9.Application/Presentation/TraineeScreens.cs",
+      "old": "San9.Core.Domain.TraineeRecord.InitialCountdown,",
+      "new": "overview.TrainingDuration,"
+    }
+  ]
+}
