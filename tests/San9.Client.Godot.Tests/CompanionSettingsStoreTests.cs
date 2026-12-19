@@ -25,6 +25,7 @@ public sealed class CompanionSettingsStoreTests : IDisposable
             DisableComputerRewardTimingRestrictions = true,
             DisableComputerPrisonerExecution = true,
             TraineeEveryXun = true,
+            PlayerBarbarianFormations = true,
             SimplifyPrisonerReturn = true,
             DisablePlayerPrisonerExecution = true,
             InfiniteLifespan = true,

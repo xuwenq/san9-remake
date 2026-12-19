@@ -79,7 +79,8 @@ public static class ForceCapabilityCatalog
             rows = view.Information.Formations.Where(f =>
             {
                 var rule = military.Formations[f.Id];
-                return military.CanSelectFormation(force, rule.Id) &&
+                return military.CanSelectFormation(force, rule.Id,
+                    session.Companion.PlayerBarbarianFormations && session.View.PlayerForceId == force.Id) &&
                     (rule.TravelMode == TravelMode.Water) == (category == InformationCategory.Ships) &&
                     (rule.RequiredTacticId is not int tactic || HasTactic(tactic));
             }).Select(f =>

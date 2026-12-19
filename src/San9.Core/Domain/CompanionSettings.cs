@@ -28,6 +28,9 @@ public sealed record CompanionSettings
     public bool TraineeAlwaysActivate { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TraineeEveryXun { get; init; }
+    /// <summary>开启后，玩家势力可选择倭、乌丸、羌、山越、南蛮与异船等蛮族阵型。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PlayerBarbarianFormations { get; init; }
     [JsonIgnore] public bool SimplifyPrisonerReturn { get; init; }
     [JsonInclude, JsonPropertyName("simplifyPrisonerReturn"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal bool? SavedSimplifyPrisonerReturn

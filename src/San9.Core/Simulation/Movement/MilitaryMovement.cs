@@ -210,8 +210,10 @@ internal static class MilitaryMovement
             ? command.NavalFormationId ?? rules.NavalFormationForDeployment(formation.Id) : command.NavalFormationId;
         if (!rules.ValidUnitFormations(formation.Id, navalId)) return CommandRejection.InvalidTask;
         var naval = navalId is int selected ? rules.Formations[selected] : null;
-        if (purpose == UnitPurpose.Combat && (!rules.CanSelectFormation(world.Forces[command.IssuerId], formation.Id) ||
-            naval is not null && !rules.CanSelectFormation(world.Forces[command.IssuerId], naval.Id)))
+        bool foreign = world.Companion.PlayerBarbarianFormations &&
+            world.Simulation.Controls.Any(c => c.ForceId == command.IssuerId && c.Kind == ControllerKind.Player);
+        if (purpose == UnitPurpose.Combat && (!rules.CanSelectFormation(world.Forces[command.IssuerId], formation.Id, foreign) ||
+            naval is not null && !rules.CanSelectFormation(world.Forces[command.IssuerId], naval.Id, foreign)))
             return CommandRejection.FormationUnavailable;
         var travel = rules.Travel(formation.Id, navalId, command.Soldiers);
         long deploymentCost = purpose == UnitPurpose.Construction ? 0 : (long)formation.DeploymentCost + (naval?.DeploymentCost ?? 0);

@@ -189,6 +189,57 @@ public sealed class AmphibiousSessionTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void PlayerBarbarianFormationToggleExposesForeignFormationsToThePlayerForce(bool naval, bool enabled)
+    {
+        var source = Fixture();
+        int special = naval ? 26 : 15;
+        var definition = source with
+        {
+            PlayerForceId = 1,
+            Forces = source.Forces.Select(f => f with { IsBarbarian = false }).ToArray(),
+            Military = source.Military! with { Formations = source.Military.Formations
+                .Append(new(15, 2, 50, 10000, 5, new(1, 1), TravelMode.Land))
+                .Append(new(26, 3, 0, 10000, 5, new(1, 1), TravelMode.Water))
+                .Select(f => f with { IsCommon = f.Id is not 15 and not 26 }).ToImmutableArray() },
+            Information = source.Information with { Formations = source.Information.Formations
+                .Concat([new FormationCatalogDefinition(15, "formation.15"), new FormationCatalogDefinition(26, "formation.26")]).ToArray() }
+        };
+        var texts = new TextCatalog(TextCatalog.CurrentSchemaVersion, definition.Information.Formations
+            .ToDictionary(f => f.Name, f => f.Name));
+        var session = GameSession.Start(definition, 42);
+        session.ConfigureCompanion(new CompanionSettings { PlayerBarbarianFormations = enabled });
+        var force = session.Snapshot.Forces.Single();
+        Assert.Equal(enabled, session.MilitaryRules!.CanSelectFormation(force, special,
+            session.Companion.PlayerBarbarianFormations));
+
+        var query = new InformationQuery(session, texts);
+        Assert.Equal(enabled, query.Read(naval ? InformationCategory.Ships : InformationCategory.Formations, force: 1)
+            .Rows.Any(row => row.Key.Id == special));
+        var draft = new DeploymentDraft(session.View, 1);
+        Assert.True(draft.SetMembers([1]));
+        Assert.Equal(enabled, draft.Formations(naval).Any(f => f.Id == special));
+
+        var before = session.Capture();
+        var result = session.Execute(new("player"), new DeployUnitCommand(Guid.NewGuid(), 1, 0, 1, [1], 400,
+            naval ? 100 : special, new(MilitaryOrderKind.Move, new(32, 7), null)) { NavalFormationId = naval ? special : null });
+        Assert.Equal(enabled, result.Submission.Accepted);
+        if (enabled)
+        {
+            var unit = Assert.Single(session.Snapshot.Units);
+            Assert.Equal(special, naval ? unit.NavalFormationId : unit.FormationId);
+        }
+        else
+        {
+            Assert.Equal(CommandRejection.FormationUnavailable, result.Submission.Rejection);
+            StateAssert.Equal(before, session.Capture());
+        }
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(99999)]
     public void UnknownFormationGrantReferencesAreRejectedInContentAndSaves(int id)
