@@ -61,8 +61,9 @@ public static class San9ScenarioCityArchive
     private const int PopulationLimit = 1_000_000;
     private const int MilitaryPopulationLimit = 500_000;
     private const int PublicOrderLimit = 1_000;
-    private const int DomesticLimit = 1_000;
-    private const int MaxDurabilityLimit = 1_500;
+    // 模组剧本（如首屠系列）会调高内政与城防上限，游戏本身接受这些值；此处与内容侧校验保持一致（商业上限 2500）。
+    private const int DomesticLimit = 2_500;
+    private const int MaxDurabilityLimit = 2_500;
     private const int MapExtent = 200;
     private const int TerrainCount = 3;
 

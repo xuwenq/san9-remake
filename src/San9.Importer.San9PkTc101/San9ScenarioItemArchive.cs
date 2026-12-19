@@ -24,7 +24,7 @@ public sealed record San9ScenarioItemRecord(
     ushort DiscoveryLocationCode)
 {
     public San9ScenarioItemDiscoveryState DiscoveryState =>
-        (San9ScenarioItemDiscoveryState)DiscoveryStateCode;
+        (San9ScenarioItemDiscoveryState)(DiscoveryStateCode & 0xFF);
 
     public bool IsBuiltIn => Id < San9ScenarioItemArchive.BuiltInCount;
 
@@ -35,7 +35,9 @@ public sealed record San9ScenarioItemRecord(
 
     public bool IsUnearthed => DiscoveryState == San9ScenarioItemDiscoveryState.Unearthed;
 
-    public int? TacticId => TacticCode < San9ScenarioItemArchive.TacticCount ? TacticCode : null;
+    /// <summary>低字节是兵法编号（0xFF 表示无）；高字节在原版与模组数据里是含义未定的标志位（原版常为 0，
+    /// 首屠系模组常为 0xFF），不能当作编号的一部分。</summary>
+    public int? TacticId => (TacticCode & 0xFF) < San9ScenarioItemArchive.TacticCount ? (int)(TacticCode & 0xFF) : null;
 
     public int? HolderPersonId =>
         HolderPersonCode < San9ScenarioItemArchive.RuntimePersonCount ? HolderPersonCode : null;
@@ -56,6 +58,7 @@ public static class San9ScenarioItemArchive
     public const int DiscoveryLocationLimit = 250;
 
     private const ushort MissingCode = ushort.MaxValue;
+    private const int MissingTacticByte = 0xFF;
     private const int ImageCount = 100;
     private const int CategoryCount = 13;
     private const int DiscoveryStateCount = 3;
@@ -108,7 +111,8 @@ public static class San9ScenarioItemArchive
             throw new InvalidDataException($"Scenario item record {record.Id} has an invalid resource id.");
         }
 
-        if (record.ImageId >= ImageCount)
+        // 画像编号按低字节读取：模组工具会在高字节写入标志位（如 0x0A/0xFF），游戏本身忽略。
+        if ((record.ImageId & 0xFF) >= ImageCount)
         {
             throw new InvalidDataException($"Scenario item record {record.Id} has an invalid image id.");
         }
@@ -118,7 +122,7 @@ public static class San9ScenarioItemArchive
             throw new InvalidDataException($"Scenario item record {record.Id} has an invalid category id.");
         }
 
-        if (record.TacticCode != MissingCode && record.TacticCode >= TacticCount)
+        if ((record.TacticCode & 0xFF) != MissingTacticByte && (record.TacticCode & 0xFF) >= TacticCount)
         {
             throw new InvalidDataException($"Scenario item record {record.Id} has an invalid tactic code.");
         }
@@ -128,7 +132,7 @@ public static class San9ScenarioItemArchive
             throw new InvalidDataException($"Scenario item record {record.Id} has an invalid holder person code.");
         }
 
-        if (record.DiscoveryStateCode >= DiscoveryStateCount)
+        if ((record.DiscoveryStateCode & 0xFF) >= DiscoveryStateCount)
         {
             throw new InvalidDataException($"Scenario item record {record.Id} has an invalid discovery state code.");
         }

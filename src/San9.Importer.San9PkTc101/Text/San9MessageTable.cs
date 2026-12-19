@@ -36,7 +36,12 @@ public sealed class San9MessageTable
         var text = _data.AsSpan(_offsets[id], _offsets[id + 1] - _offsets[id]);
         if (text.Length < 3 || !text[^3..].SequenceEqual(new byte[] { 5, 5, 5 })) throw new InvalidDataException($"Invalid plain-text terminator in resource {id}.");
         text = text[..^3];
-        foreach (byte b in text) if (b < 32 && !(multiline && b == 10)) throw new InvalidDataException("Control code in plain-text resource.");
+        // 旧版文本记录按 C 字符串语义使用，NUL 之后的内容游戏不读取；同样截断。
+        int nul = text.IndexOf((byte)0);
+        if (nul >= 0) text = text[..nul];
+        // 旧版与模组文本使用 CR/CRLF 换行（0x0D），游戏本身接受；多行文本同样放行。
+        foreach (byte b in text) if (b < 32 && !(multiline && b is 10 or 13)) throw new InvalidDataException(
+            $"Control code 0x{b:X2} in plain-text resource {id}.");
         return text.ToArray();
     }
 }

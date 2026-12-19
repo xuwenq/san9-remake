@@ -201,5 +201,7 @@ catch (OperationCanceledException)
 }
 catch(Exception e)when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
 {
-    Console.Error.WriteLine(e.Message);return 1;
+    Console.Error.WriteLine(e.Message);
+    if (e is InvalidDataException { InnerException.Message: { } inner }) Console.Error.WriteLine($"原因：{inner}");
+    return 1;
 }

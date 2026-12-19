@@ -43,8 +43,8 @@ public sealed class PoliticalContentCompilerTests
     public void ReverseProvinceLinksFollowLaterSourceRecordRegardlessOfInputEnumeration()
     {
         San9ScenarioCountryTitleRecord[] records = [new(18, 0, 0, 0, 0, 3, ushort.MaxValue), new(10, 0, 0, 0, 0, 3, 5)];
-        var map = PoliticalContentCompiler.ProvinceTitles(records);
+        var map = PoliticalContentCompiler.ProvinceTitles(records, new HashSet<int> { 3, 5 });
         Assert.Equal(2, map.Count); Assert.Equal(18, map[3]); Assert.Equal(10, map[5]);
-        Assert.Equal(map.OrderBy(p => p.Key), PoliticalContentCompiler.ProvinceTitles(records.Reverse()).OrderBy(p => p.Key));
+        Assert.Equal(map.OrderBy(p => p.Key), PoliticalContentCompiler.ProvinceTitles(records.Reverse(), new HashSet<int> { 3, 5 }).OrderBy(p => p.Key));
     }
 }

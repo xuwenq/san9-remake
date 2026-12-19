@@ -8,7 +8,8 @@ public static class TreasureContentCompiler
 {
     public static string ImageKey(San9ScenarioItemRecord item)
     {
-        int image = item.ImageId + 172;
+        // 画像编号按低字节读取（与 San9ScenarioItemArchive 的校验一致），高字节是模组工具写入的标志位。
+        int image = (item.ImageId & 0xFF) + 172;
         return Images.TextureLibraryCompiler.VariantKey("g_still", image, image);
     }
 

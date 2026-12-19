@@ -22,14 +22,16 @@ public static class PoliticalContentCompiler
             r.Id switch { 0 => [326], 1 => [621], 2 => [347], 19 => [213], _ => [] }) { ForcesEmperorDeposition = r.Id == 9 }, nameKey(r.Id), flagGlyph(r.Id))).ToArray();
     }
 
-    public static ImmutableDictionary<int, int> ProvinceTitles(IEnumerable<San9ScenarioCountryTitleRecord> records)
+    public static ImmutableDictionary<int, int> ProvinceTitles(IEnumerable<San9ScenarioCountryTitleRecord> records,
+        IReadOnlySet<int> cityAreas)
     {
         var result = ImmutableDictionary.CreateBuilder<int, int>();
         // The source loader writes the reverse link in table order; the later title wins.
+        // 模组会改动地域，指向没有城池的州时游戏里该州国号无法获得；同样跳过。
         foreach (var record in records.OrderBy(r => r.Id))
         {
-            if (record.Area1Id is int first) result[first] = record.Id;
-            if (record.Area2Id is int second) result[second] = record.Id;
+            if (record.Area1Id is int first && cityAreas.Contains(first)) result[first] = record.Id;
+            if (record.Area2Id is int second && cityAreas.Contains(second)) result[second] = record.Id;
         }
         return result.ToImmutable();
     }

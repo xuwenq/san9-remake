@@ -52,6 +52,8 @@ public sealed class San9ScenarioLayout
 public static class San9ScenarioArchive
 {
     public const uint ExpectedFormatVersion = 0x20030317;
+    /// <summary>1.0.1.0 之前构建的版本戳。区块布局与字段格式经核对一致，模组剧本常基于该版本制作（如首屠系列）。</summary>
+    public const uint LegacyFormatVersion = 0x20030221;
 
     private static readonly ReadOnlyCollection<San9ScenarioSectionDefinition> KnownSections =
         Array.AsReadOnly(
@@ -111,7 +113,7 @@ public static class San9ScenarioArchive
 
         using BinaryReader reader = new(stream, Encoding.ASCII, leaveOpen: true);
         uint formatVersion = reader.ReadUInt32();
-        if (formatVersion != ExpectedFormatVersion)
+        if (formatVersion != ExpectedFormatVersion && formatVersion != LegacyFormatVersion)
         {
             throw new InvalidDataException(
                 $"Expected scenario format version 0x{ExpectedFormatVersion:X8}, " +

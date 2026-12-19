@@ -71,7 +71,9 @@ public static class ScenarioContentCompiler
             if (!configuredRegionIds.Contains(id)) continue;
             if (z.CityId is int city) regionCities.Add(id, city); regions.Add(id, text.Region($"region.{id}", z.NameResourceCode));
             if (z.FixedBuildingId is not int type || z.Durability == ushort.MaxValue) continue;
-            settlements.Add(new(id, regions[id], Root(z.ForceId), z.X, z.Y, z.Soldiers, z.Durability, fixedBuildings[type].MaxDurability, Morale(Root(z.ForceId), z.Soldiers), [])
+            // 模组可能按改版 exe 的设施上限写入耐久，超出本版设施上限时钳制到上限（游戏行为等价）。
+            ushort durability = Math.Min(z.Durability, fixedBuildings[type].MaxDurability);
+            settlements.Add(new(id, regions[id], Root(z.ForceId), z.X, z.Y, z.Soldiers, durability, fixedBuildings[type].MaxDurability, Morale(Root(z.ForceId), z.Soldiers), [])
             { UseRegionalFacilityName = true, SoldierCapacity = facilityRules[type].SoldierCapacity, ConsumesFood = facilityRules[type].ConsumesFood, Kind = San9.Core.Domain.SettlementKind.Facility, CanHostPersons = facilityRules[type].CanHostPersons, CorpsId = z.ForceId, IsFacilityListEntry = fixedBuildings[type].IsFacilityListEntry });
         }
         var summaries = settlements.Where(s => s.OwnerId is not null).Select(s => s.OwnerId!.Value).Distinct().Order().Select(id =>
@@ -128,7 +130,12 @@ public static class ScenarioContentCompiler
                 id => System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(exe.AsSpan(0x253bb0 + id * 4, 4)))
                 .Select(title => title with { Description = text.CountryTitleDescription(title.Id) }).ToArray(),
             Relations = summaries.SelectMany(a => summaries.Where(b => b.Id > a.Id).Select(b =>
-                new San9.Core.Domain.ForceRelation(a.Id, b.Id, forces[a.Id].DiplomaticRelations[b.Id]))).ToArray()
+            {
+                // 原版与模组用超过 100 的字节标记敌视/仇敌（如 128、255），重制版关系值域为 0..100，
+                // 敌对标记折合为 0（敌视）。
+                int relation = forces[a.Id].DiplomaticRelations[b.Id];
+                return new San9.Core.Domain.ForceRelation(a.Id, b.Id, relation > 100 ? 0 : relation);
+            })).ToArray()
         };
         var suffixKeys = fixedBuildings.Select(f => (f.Id, Key: text.FacilitySuffix($"facility-suffix.{f.Id}", f.Id)))
                 .Where(p => p.Key is not null).ToDictionary(p => p.Id, p => p.Key!);
@@ -158,7 +165,9 @@ public static class ScenarioContentCompiler
             ChainedPlot = EventContentCompiler.ChainedPlot(header.ScenarioModeCode, persons, officers.Select(o => o.State.Id)),
             ThreeVisits = EventContentCompiler.ThreeVisits(header.ScenarioModeCode, persons, officers.Select(o => o.State.Id)),
             QiaoMarriage = EventContentCompiler.QiaoMarriage(header.ScenarioModeCode, persons, officers.Select(o => o.State.Id)),
-            ProvinceCountryTitleIds = PoliticalContentCompiler.ProvinceTitles(countryTitles),
+            ProvinceCountryTitleIds = PoliticalContentCompiler.ProvinceTitles(countryTitles,
+                settlements.Where(s => s.Kind == San9.Core.Domain.SettlementKind.City)
+                    .Select(s => (int)cities[s.Id].AreaCode).ToHashSet()),
             Terminal = EndingContentCompiler.Terminal(),
             Ending = EndingContentCompiler.Ending(information.Treasures),
             AnnualAppearancesEnabled = header.ScenarioModeCode is not (2 or 9),
@@ -185,7 +194,9 @@ public static class ScenarioContentCompiler
                 .AddRange(EventContentCompiler.MerchantInvestments(header.ScenarioModeCode, configuredRegionIds))
                 .AddRange(EventContentCompiler.Conflicts(header.ScenarioModeCode, persons, officers.Select(o => o.State.Id), configuredRegionIds))
                 .AddRange(EventContentCompiler.CommunitySearches(header.ScenarioModeCode, configuredRegionIds))
-                .AddRange(EventContentCompiler.Tigers(header.ScenarioModeCode))
+                .AddRange(EventContentCompiler.Tigers(header.ScenarioModeCode,
+                    settlements.Where(s => s.Kind == San9.Core.Domain.SettlementKind.City)
+                        .Select(s => (int)cities[s.Id].AreaCode).ToHashSet()))
                 .AddRange(EventContentCompiler.MysticBooks(header.ScenarioModeCode, persons, officers.Select(o => o.State.Id), configuredRegionIds))
                 .AddRange(EventContentCompiler.ScholarInsults(header.ScenarioModeCode, persons, officers.Select(o => o.State.Id)))
                 .AddRange(EventContentCompiler.Longevity(header.ScenarioModeCode, persons, officers.Select(o => o.State.Id), configuredRegionIds))

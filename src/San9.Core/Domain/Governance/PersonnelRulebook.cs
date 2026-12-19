@@ -165,7 +165,8 @@ public sealed class PersonnelRulebook
                     tiger.WarChanceDivisor <= 0 || tiger.MaximumBaseTrustExclusive is < 1 or > 1001 ||
                     tiger.MaximumInjuryExclusive is < 1 or > 15 || tiger.MinimumBattleChance is < 0 or > 100 ||
                     tiger.WarReward < 0 || tiger.BaseTrustReward < 0 || tiger.BaseTrustPenalty < 0 || tiger.DefeatInjury is < 0 or > 14)
-                    throw new ArgumentException("Invalid tiger event definition.");
+                    throw new ArgumentException($"Invalid tiger event definition: provinces=[{string.Join(',', tiger.ProvinceIds)}] " +
+                        $"cityProvinces=[{string.Join(',', (cityProvinces?.Values ?? []).Distinct().Order())}].");
             }
             else if (entry is BeastSearchEventDefinition beast)
             {

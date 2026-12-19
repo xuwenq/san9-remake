@@ -19,10 +19,12 @@ public sealed class DiplomacyContentCompilerTests
     }
 
     [Fact]
-    public void RejectsDroppedMembersOrContradictorySourceState()
+    public void DropsUnsupportedMembersAndRejectsContradictorySourceState()
     {
+        // 无城池势力（不在受支持集合）的联盟标志被游戏忽略，导入时同样过滤；
+        // 过滤后仅剩盟主时联盟不成立，按无联盟导入。
         San9ScenarioForceRecord[] forces = [Force(0, 16), Force(5, 64), Force(7, 48)];
-        Assert.Throws<InvalidDataException>(() => DiplomacyContentCompiler.Alliance(36, forces, new HashSet<int> { 5, 7 }));
+        Assert.Null(DiplomacyContentCompiler.Alliance(36, forces, new HashSet<int> { 5, 7 }));
         Assert.Throws<InvalidDataException>(() => DiplomacyContentCompiler.Alliance(0, forces, new HashSet<int> { 0, 5, 7 }));
         Assert.Throws<InvalidDataException>(() => DiplomacyContentCompiler.Alliance(36, [Force(0, 0)], new HashSet<int> { 0 }));
         Assert.Null(DiplomacyContentCompiler.Alliance(0, [Force(0, 0)], new HashSet<int> { 0 }));

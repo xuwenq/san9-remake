@@ -68,7 +68,8 @@ public sealed class EventContentCompilerTests
     [InlineData(1)]
     public void TigerPreservesProvinceGateAndIsOrderedBeforeBeast(byte mode)
     {
-        var tiger = Assert.IsType<TigerSearchEventDefinition>(Assert.Single(EventContentCompiler.Tigers(mode)));
+        var tiger = Assert.IsType<TigerSearchEventDefinition>(Assert.Single(EventContentCompiler.Tigers(mode,
+            new HashSet<int> { 0, 1, 2, 4, 9, 11, 12, 13 })));
         Assert.Equal(new[] { 0, 1, 2, 4, 9, 11, 12, 13 }, tiger.ProvinceIds);
         Assert.Equal((20, 260, 5, 20, 1, 1, 2, 7, -27), (tiger.WarChanceDivisor, tiger.MaximumBaseTrustExclusive,
             tiger.MaximumInjuryExclusive, tiger.MinimumBattleChance, tiger.WarReward, tiger.BaseTrustReward,
@@ -79,7 +80,7 @@ public sealed class EventContentCompilerTests
         Assert.True(tiger.Priority > beast.Priority); Assert.Equal(mode != 1, beast.ReduceLifespanOnDefeat);
         Assert.Equal(new[] { 73, 178, 128 }, beast.Sites.Select(s => s.PlaceId));
         Assert.Equal(3, beast.Sites.Select(s => s.ConsumptionKey).Distinct().Count());
-        Assert.Empty(EventContentCompiler.Tigers(2)); Assert.Empty(EventContentCompiler.Tigers(9));
+        Assert.Empty(EventContentCompiler.Tigers(2, new HashSet<int> { 0 })); Assert.Empty(EventContentCompiler.Tigers(9, new HashSet<int> { 0 }));
     }
 
     [Theory]
