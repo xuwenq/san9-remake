@@ -197,6 +197,7 @@ public sealed class AmphibiousSessionTests
     {
         var source = Fixture();
         int special = naval ? 26 : 15;
+        bool expected = enabled && !naval;
         var definition = source with
         {
             PlayerForceId = 1,
@@ -213,25 +214,63 @@ public sealed class AmphibiousSessionTests
         var session = GameSession.Start(definition, 42);
         session.ConfigureCompanion(new CompanionSettings { PlayerBarbarianFormations = enabled });
         var force = session.Snapshot.Forces.Single();
-        Assert.Equal(enabled, session.MilitaryRules!.CanSelectFormation(force, special,
+        Assert.Equal(expected, session.MilitaryRules!.CanSelectFormation(force, special, true,
             session.Companion.PlayerBarbarianFormations));
 
         var query = new InformationQuery(session, texts);
-        Assert.Equal(enabled, query.Read(naval ? InformationCategory.Ships : InformationCategory.Formations, force: 1)
+        Assert.Equal(expected, query.Read(naval ? InformationCategory.Ships : InformationCategory.Formations, force: 1)
             .Rows.Any(row => row.Key.Id == special));
         var draft = new DeploymentDraft(session.View, 1);
         Assert.True(draft.SetMembers([1]));
-        Assert.Equal(enabled, draft.Formations(naval).Any(f => f.Id == special));
+        Assert.Equal(expected, draft.Formations(naval).Any(f => f.Id == special));
 
         var before = session.Capture();
         var result = session.Execute(new("player"), new DeployUnitCommand(Guid.NewGuid(), 1, 0, 1, [1], 400,
             naval ? 100 : special, new(MilitaryOrderKind.Move, new(32, 7), null)) { NavalFormationId = naval ? special : null });
-        Assert.Equal(enabled, result.Submission.Accepted);
-        if (enabled)
+        Assert.Equal(expected, result.Submission.Accepted);
+        if (expected)
         {
             var unit = Assert.Single(session.Snapshot.Units);
             Assert.Equal(special, naval ? unit.NavalFormationId : unit.FormationId);
         }
+        else
+        {
+            Assert.Equal(CommandRejection.FormationUnavailable, result.Submission.Rejection);
+            StateAssert.Equal(before, session.Capture());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayerOnlyFormationsStayExclusiveToThePlayerForce(bool player)
+    {
+        var source = Fixture();
+        const int special = 102;
+        var definition = source with
+        {
+            PlayerForceId = player ? 1 : null,
+            Forces = source.Forces.Select(f => f with { FormationGrants = [new(special, FormationGrantCondition.Always)] }).ToArray(),
+            Military = source.Military! with { Formations = source.Military.Formations
+                .Add(new(102, 2, 50, 10000, 5, new(1, 1), TravelMode.Land) { PlayerOnly = true }) },
+            Information = source.Information with { Formations = source.Information.Formations
+                .Concat([new FormationCatalogDefinition(102, "formation.102")]).ToArray() }
+        };
+        var texts = new TextCatalog(TextCatalog.CurrentSchemaVersion, definition.Information.Formations
+            .ToDictionary(f => f.Name, f => f.Name));
+        var session = GameSession.Start(definition, 42);
+        var force = session.Snapshot.Forces.Single();
+        Assert.Equal(player, session.MilitaryRules!.CanSelectFormation(force, special, player));
+
+        var query = new InformationQuery(session, texts);
+        Assert.Equal(player, query.Read(InformationCategory.Formations, force: 1).Rows.Any(row => row.Key.Id == special));
+
+        var before = session.Capture();
+        var result = session.Execute(new(player ? "player" : "ai:1"), new DeployUnitCommand(Guid.NewGuid(), 1, 0, 1, [1], 400,
+            special, new(MilitaryOrderKind.Move, new(32, 7), null)));
+        Assert.Equal(player, result.Submission.Accepted);
+        if (player)
+            Assert.Equal(special, Assert.Single(session.Snapshot.Units).FormationId);
         else
         {
             Assert.Equal(CommandRejection.FormationUnavailable, result.Submission.Rejection);

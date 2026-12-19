@@ -118,7 +118,8 @@ public sealed partial class SharedDataEditorWorkspace
             new FormationRule(id, 50, 0, 100000, 1, new(3, 3), TravelMode.Land)
             {
                 Positions = [new(1, BattleRank.Middle)], Vision = new(15, 360),
-                Combat = new(10, 10, 0, 10, 50), Attack = new(10, false), Tactics = new(15, 2, [], [])
+                Combat = new(10, 10, 0, 10, 50), Attack = new(10, false), Tactics = new(15, 2, [], []),
+                PlayerOnly = true
             };
         var catalog = source is not null ? appearance with { Id = id, Name = appearance.Name + "副本" } :
             new FormationCatalogDefinition(id, "新阵形") { MapAppearanceId = appearance.MapAppearanceId,

@@ -21,15 +21,18 @@ public sealed partial class MilitaryRulebook
         (id == construction.LandFormationId || id == construction.NavalFormationId) || TransportFormations is { } transport &&
         (id == transport.LandFormationId || id == transport.NavalFormationId);
 
-    public bool CanSelectFormation(ForceState force, int id) => CanSelectFormation(force, id, false);
+    public bool CanSelectFormation(ForceState force, int id) => CanSelectFormation(force, id, false, false);
 
-    public bool CanSelectFormation(ForceState force, int id, bool playerForeignFormations) => !IsFixedFormation(id) &&
-        Formations.TryGetValue(id, out var formation) &&
-        (formation.IsCandidateFor(force) || playerForeignFormations && ForeignFormationIds.Contains(formation.Id));
+    /// <summary>阵型可用性门禁：玩家专用阵型仅玩家控制的势力可选（即使剧本授予也不给电脑）；
+    /// 蛮族阵型在伴侣「启用玩家蛮族阵型」开启时对玩家势力额外开放。</summary>
+    public bool CanSelectFormation(ForceState force, int id, bool playerForce = false, bool playerBarbarianFormations = false) =>
+        !IsFixedFormation(id) && Formations.TryGetValue(id, out var formation) &&
+        (formation.PlayerOnly ? playerForce :
+            formation.IsCandidateFor(force) || playerForce && playerBarbarianFormations && ForeignFormationIds.Contains(formation.Id));
 
-    /// <summary>蛮族/异族专属阵型，与剧本以 Barbarian 条件授予蛮族势力的阵型一致（倭/乌丸/羌/山越/南蛮/异船）。
+    /// <summary>蛮族专属阵型，与剧本以 Barbarian 条件授予蛮族势力的阵型一致（倭/乌丸/羌/山越/南蛮）。
     /// 伴侣「启用玩家蛮族阵型」开启时玩家势力可选择它们。</summary>
-    public static readonly ImmutableHashSet<int> ForeignFormationIds = [15, 16, 17, 18, 19, 26];
+    public static readonly ImmutableHashSet<int> ForeignFormationIds = [15, 16, 17, 18, 19];
 
     public bool ValidUnitFormations(int formationId, int? navalFormationId)
     {

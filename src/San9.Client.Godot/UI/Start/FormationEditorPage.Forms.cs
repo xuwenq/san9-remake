@@ -41,7 +41,10 @@ public partial class FormationEditorPage
         var travel = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill }; travel.AddItem("陆上"); travel.AddItem("水上"); travel.Select((int)f.TravelMode);
         var choose = Guard<long>(v => Edit(id, p => p with { TravelMode = (TravelMode)v })); travel.ItemSelected += v => choose(v); grid.AddChild(travel);
         var flags = new HBoxContainer(); flags.AddThemeConstantOverride("separation", 16); page.AddChild(flags);
-        Toggle(flags, "通用阵形", f.IsCommon, v => Edit(id, p => p with { IsCommon = v }));
+        Toggle(flags, "通用阵形", f.IsCommon, v => Edit(id, p => p with { IsCommon = v, PlayerOnly = v ? false : p.PlayerOnly }),
+            "所有势力可用；勾选会取消「玩家专用」。");
+        Toggle(flags, "玩家专用", f.PlayerOnly, v => Edit(id, p => p with { PlayerOnly = v, IsCommon = v ? false : p.IsCommon }),
+            "仅玩家控制的势力可选，电脑势力即使被剧本授予也不可用；勾选会取消「通用阵形」。");
         Toggle(flags, "提供视野", f.Vision is not null, v => Edit(id, p => p with { Vision = v ? p.Vision ?? new(15, 180) : null }, true));
         if (f.Vision is { } vision)
         {

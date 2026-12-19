@@ -83,7 +83,7 @@ public partial class CompanionSettingsView
                 new ToggleOption("选阵后自动配置兵法", "确认陆上阵形后重新配置全队兵法，会覆盖手动选择。",
                     settings => settings.ConfigureTacticsOnFormationSelection,
                     (settings, value) => settings with { ConfigureTacticsOnFormationSelection = value }),
-                new ToggleOption("启用玩家蛮族阵型", "玩家势力可选择倭、乌丸、羌、山越、南蛮与异船阵型；关闭后恢复仅蛮族势力可用。",
+                new ToggleOption("启用玩家蛮族阵型", "玩家势力可选择倭、乌丸、羌、山越与南蛮阵型；关闭后恢复仅蛮族势力可用。",
                     settings => settings.PlayerBarbarianFormations,
                     (settings, value) => settings with { PlayerBarbarianFormations = value }, PresetValue: false),
                 new ToggleOption("出征方针记忆",

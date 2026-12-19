@@ -76,7 +76,7 @@ public sealed partial class DeploymentDraft
     public IReadOnlyList<FormationRule> Formations(bool naval) => Members.IsEmpty ? [] : Formations(naval, Members);
     private IEnumerable<FormationRule> CandidateFormations(bool naval) => Rules.Formations.Values.Where(f =>
         f.TravelMode == (naval ? TravelMode.Water : TravelMode.Land) && f.Id != Rules.UnformedFormationId &&
-        Rules.CanSelectFormation(Force, f.Id, View.Companion.PlayerBarbarianFormations && View.PlayerForceId == Force.Id));
+        Rules.CanSelectFormation(Force, f.Id, View.PlayerForceId == Force.Id, View.Companion.PlayerBarbarianFormations));
     private IReadOnlyList<FormationRule> Formations(bool naval, ImmutableArray<int> members)
     {
         var people = View.World.Officers.Where(o => members.Contains(o.Id)).ToArray();

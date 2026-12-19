@@ -24,6 +24,8 @@ public sealed record FormationRule(int Id, int MovementBudget, int DeploymentCos
     }
 
     [JsonRequired] public bool IsCommon { get; init; } = true;
+    /// <summary>玩家专用阵型：仅玩家控制的势力可选，电脑势力即使被剧本授予也不可用。</summary>
+    public bool PlayerOnly { get; init; }
     public bool IsCandidateFor(ForceState force) => IsCommon || force.FormationGrants.Any(g => g.FormationId == Id && g.AppliesTo(force));
 
     [JsonRequired] public FormationTactics? Tactics { get; init; }
