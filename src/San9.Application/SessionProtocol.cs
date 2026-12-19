@@ -25,6 +25,7 @@ public sealed record RulesVersionWarning(string SavedVersion, string CurrentVers
 [JsonDerivedType(typeof(PrepareAdvanceOperation), "prepare-advance")]
 [JsonDerivedType(typeof(AdvanceDayOperation), "advance-day")]
 [JsonDerivedType(typeof(ChronicleOperation), "chronicle-note")]
+[JsonDerivedType(typeof(PromoteTraineeOperation), "promote-trainee")]
 [JsonDerivedType(typeof(TraineeProfileOperation), "trainee-profile")]
 [JsonDerivedType(typeof(TraineeMentorOperation), "trainee-mentor")]
 [JsonDerivedType(typeof(TraineeTeachingOperation), "trainee-teaching")]
@@ -92,6 +93,7 @@ public sealed record ChronicleOperation(string Text) : SessionOperation;
 /// operation rather than a bare method call because a command log can only replay requests, and promotion decisions
 /// must replay like every other one (18-06).
 /// </summary>
+public sealed record PromoteTraineeOperation(int ForceId) : SessionOperation;
 public sealed record TraineeProfileOperation(int OfficerId, string Surname, string GivenName, int Duration) : SessionOperation;
 public sealed record TraineeMentorOperation(int OfficerId, int MentorId, int Policy) : SessionOperation;
 /// <summary>The player answered event 25 with one of the four menu slots; replays pass the same refusal gate.</summary>

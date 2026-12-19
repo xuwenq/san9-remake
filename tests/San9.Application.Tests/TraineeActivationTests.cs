@@ -16,6 +16,16 @@ public sealed class TraineeActivationTests
 
     // 03-01 日期门：第 5 日不尝试；第 11 日也不符合上旬；跨到次月 1 日且已过 10 日才尝试。
     [Fact]
+    public void EveryXunAllowsActivationOnDayElevenButNotAtStartup()
+    {
+        var session = GameSession.Start(Scenario(day: 1), SeedForRoll(0));
+        session.ConfigureCompanion(new CompanionSettings { TraineeAlwaysActivate = true, TraineeEveryXun = true });
+        session.AddTrainee(Candidate());
+        Assert.Empty(session.ActivateTrainees());
+        Assert.Single(session.AdvanceXun().Events.OfType<TraineeActivatedEvent>());
+    }
+
+    [Fact]
     public void ActivationOnlyRunsOnTheFirstXunAfterTenDays()
     {
         var session = GameSession.Start(Scenario(day: 1), SeedForRoll(0));

@@ -73,41 +73,58 @@ internal static class TraineeTriggers
 
             // Re-read identities inside the loop: a previous trigger in the same operation already reserved a
             // name, a portrait and an officer id, and the next draw must see them as used.
-            var currentDefinitions = session.ScenarioDefinition.Definitions;
-            if ((existing?.OfficerId ?? KinshipRules.NextTraineeOfficerId(session.Snapshot.Simulation,
-                world.Officers.Select(p => p.Id).Concat(currentDefinitions.Officers.Select(p => p.Id))
-                    .Concat(session.ScenarioDefinition.Content.OfficerCatalog.Keys))) is not int officerId)
-                continue;
-            var random = new TraineeRandom(session.TraineeRandomState(fact.ForceId));
-            var input = new TraineeGenerationInput
-            {
-                CurrentYear = world.Clock.Year,
-                ForceId = fact.ForceId,
-                OfficerId = officerId,
-                TriggerCode = fact.Code,
-                TriggerOfficerId = triggerId,
-                TriggerAbilities = trigger.BaseAbilities,
-                TriggerAffinity = trigger.Affinity,
-                TriggerRighteousness = trigger.Righteousness,
-                TriggerAmbition = trigger.Ambition,
-                TriggerPersonality = trigger.Personality,
-                TriggerTactics = trigger.LearnedTactics,
-                RulerAffinity = RulerAffinity(world, fact.ForceId),
-                Surnames = pools.Surnames,
-                MaleNames = pools.MaleNames,
-                FemaleNames = pools.FemaleNames,
-                UsedPortraits = UsedPortraits(currentDefinitions),
-                UsedNames = pools.UsedNames.Union(UsedNames(currentDefinitions), StringComparer.Ordinal)
-                    .Union(world.Simulation.VirtualChildren.Where(child => child.Named).Select(child => child.FullName))
-                    .ToImmutableHashSet(StringComparer.Ordinal),
-                TacticCategories = rules.Categories,
-                TacticThresholds = rules.Thresholds,
-                ForcedTacticMapping = rules.Forced,
-                ScatterExclusions = rules.ScatterExclusions
-            };
-            var draft = TraineeGeneration.Generate(input, random);
-            session.CommitTrainee(fact.ForceId, draft, random.State);
+            if (Generate(session.ScenarioDefinition, world, session.TraineeRandomState(fact.ForceId), pools, fact, trigger, existing, rules) is { } generated)
+                session.CommitTrainee(fact.ForceId, generated.Draft, generated.State);
         }
+    }
+
+    internal static (TraineeDraft Draft, ulong State)? Manual(ScenarioSessionDefinition definition,
+        SimulationEngine simulation, TraineeNamePools pools, int force)
+    {
+        var world = simulation.Snapshot;
+        if (Discoverer(world, force) is not int id || Officer(world, id) is not { } trigger) return null;
+        return Generate(definition, world, simulation.TraineeRandomState(force), pools, new(force, 1, id), trigger,
+            null, TacticRules(definition.Content));
+    }
+
+    private static (TraineeDraft Draft, ulong State)? Generate(ScenarioSessionDefinition definition, WorldSnapshot world,
+        ulong randomState, TraineeNamePools pools, TraineeTriggerFact fact, OfficerState trigger,
+        TraineeRecord? existing, InitialTactics rules)
+    {
+        int triggerId = trigger.Id;
+        var currentDefinitions = definition.Definitions;
+        if ((existing?.OfficerId ?? KinshipRules.NextTraineeOfficerId(world.Simulation,
+            world.Officers.Select(p => p.Id).Concat(currentDefinitions.Officers.Select(p => p.Id))
+                .Concat(definition.Content.OfficerCatalog.Keys))) is not int officerId)
+            return null;
+        var random = new TraineeRandom(randomState);
+        var input = new TraineeGenerationInput
+        {
+            CurrentYear = world.Clock.Year,
+            ForceId = fact.ForceId,
+            OfficerId = officerId,
+            TriggerCode = fact.Code,
+            TriggerOfficerId = triggerId,
+            TriggerAbilities = trigger.BaseAbilities,
+            TriggerAffinity = trigger.Affinity,
+            TriggerRighteousness = trigger.Righteousness,
+            TriggerAmbition = trigger.Ambition,
+            TriggerPersonality = trigger.Personality,
+            TriggerTactics = trigger.LearnedTactics,
+            RulerAffinity = RulerAffinity(world, fact.ForceId),
+            Surnames = pools.Surnames,
+            MaleNames = pools.MaleNames,
+            FemaleNames = pools.FemaleNames,
+            UsedPortraits = UsedPortraits(currentDefinitions),
+            UsedNames = pools.UsedNames.Union(UsedNames(currentDefinitions), StringComparer.Ordinal)
+                .Union(world.Simulation.VirtualChildren.Where(child => child.Named).Select(child => child.FullName))
+                .ToImmutableHashSet(StringComparer.Ordinal),
+            TacticCategories = rules.Categories,
+            TacticThresholds = rules.Thresholds,
+            ForcedTacticMapping = rules.Forced,
+            ScatterExclusions = rules.ScatterExclusions
+        };
+        return (TraineeGeneration.Generate(input, random), random.State);
     }
 
     /// <summary>Reads the four creation events in emission order; the record gate keeps at most one candidate per force.</summary>

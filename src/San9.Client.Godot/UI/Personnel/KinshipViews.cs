@@ -1014,21 +1014,45 @@ public partial class KinshipPickerView : FixedPage
         AddChild(new ColorRect { Position = new Vector2(header.Position.X, header.End.Y - 1), Size = new Vector2(TableWidth, 1),
             Color = new Color("7a653e"), MouseFilter = MouseFilterEnum.Ignore });
         string[] columns = ["武将", "相性", "相性距", "性格", "统率", "武力", "智力", "政治", "状态", "不可选原因"];
+        int sorted = -1;
+        bool descending = false;
+        var headers = new List<Label>();
+        var list = new VBoxContainer { CustomMinimumSize = new Vector2(TableWidth, 0) };
+        var scroll = new ScrollContainer();
         for (int i = 0; i < columns.Length; i++)
         {
             var column = PickerColumns[i];
-            Label(columns[i], Bounds(TableLeft + column.X, HeaderTop, column.Width, HeaderHeight), BodyStyle,
-                column.Align, new Color("d3ba84"));
+            int index = i;
+            var rect = Bounds(TableLeft + column.X, HeaderTop, column.Width, HeaderHeight);
+            var label = Label(columns[i], rect, BodyStyle, column.Align, new Color("d3ba84"));
+            headers.Add(label);
+            var hit = new Button { Position = rect.Position, Size = rect.Size, Flat = true,
+                TooltipText = $"按{columns[i]}排序，再次点击反向", MouseDefaultCursorShape = CursorShape.PointingHand };
+            hit.Pressed += () =>
+            {
+                descending = sorted == index ? !descending : index is >= 4 and <= 7;
+                sorted = index;
+                var items = list.GetChildren().OfType<KinshipPickerRow>();
+                var ordered = (descending ? items.OrderByDescending(r => r.SortValue(index)) : items.OrderBy(r => r.SortValue(index)))
+                    .ThenBy(r => r.Candidate.OfficerId).ToArray();
+                for (int j = 0; j < ordered.Length; j++)
+                {
+                    list.MoveChild(ordered[j], j);
+                    ordered[j].Reindex(j);
+                }
+                scroll.ScrollVertical = 0;
+                for (int j = 0; j < headers.Count; j++) headers[j].Text = columns[j];
+                label.Text += descending ? "↓" : "↑";
+            };
+            AddChild(hit);
         }
 
         var rows = Bounds(TableLeft, HeaderTop + HeaderHeight, TableWidth + 18, RowHeight * VisibleRows);
-        var scroll = new ScrollContainer
-        {
-            Position = rows.Position, Size = rows.Size, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            VerticalScrollMode = ScrollContainer.ScrollMode.Auto, ClipContents = true
-        };
+        scroll.Position = rows.Position; scroll.Size = rows.Size;
+        scroll.HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled;
+        scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Auto;
+        scroll.ClipContents = true;
         AddChild(scroll);
-        var list = new VBoxContainer { CustomMinimumSize = new Vector2(TableWidth, 0) };
         list.AddThemeConstantOverride("separation", 0);
         scroll.AddChild(list);
         foreach (var candidate in Candidates)
@@ -1156,7 +1180,25 @@ public partial class KinshipPickerRow : Control
     public KinshipCandidateView Candidate { get; init; } = null!;
     public OfficerState? Officer { get; init; }
     public int RulerAffinity { get; init; }
-    public int RowIndex { get; init; }
+    public int RowIndex { get; set; }
+    internal IComparable SortValue(int column) => column switch
+    {
+        0 => _labels[0].Text,
+        1 => Officer?.Affinity ?? -1,
+        2 => Officer is null ? -1 : EconomyMath.AffinityDistance(Officer.Affinity, RulerAffinity),
+        3 => Officer?.Personality ?? -1,
+        4 => Officer?.BaseAbilities.Leadership ?? -1,
+        5 => Officer?.BaseAbilities.War ?? -1,
+        6 => Officer?.BaseAbilities.Intelligence ?? -1,
+        7 => Officer?.BaseAbilities.Politics ?? -1,
+        8 => _eligible ? 0 : 1,
+        _ => _labels[9].Text
+    };
+    internal void Reindex(int index)
+    {
+        RowIndex = index;
+        if (!_selected) _background.Color = index % 2 == 0 ? RowColor : RowAltColor;
+    }
     public TextureScope Textures { get; init; } = null!;
     public TextCatalog Texts { get; init; } = null!;
     public GameTextPresenter Presenter { get; init; } = null!;

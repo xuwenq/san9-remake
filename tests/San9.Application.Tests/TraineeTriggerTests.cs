@@ -257,6 +257,36 @@ public sealed class TraineeTriggerTests
         MasteredCategories = [], LearnedTactics = ImmutableSortedSet<int>.Empty
     };
 
+    [Fact]
+    public void ManualPromotionCreatesOneIdentityAndCannotReplaceTrainingStudent()
+    {
+        var game = NewSession();
+        var op = new PromoteTraineeOperation(PlayerForce);
+        var result = game.Apply(game.Request(op));
+        var activated = Assert.Single(result.Events.OfType<TraineeActivatedEvent>());
+        var student = Assert.Single(game.Trainees);
+        Assert.Equal(TraineeStage.Training, student.Stage);
+        Assert.True(student.ManualRecruit);
+        Assert.Equal(activated.OfficerId, student.OfficerId);
+        Assert.NotNull(game.Trainee(PlayerForce)!.PortraitKey);
+        Assert.Equal(SessionDisposition.Rejected, game.Apply(game.Request(op)).Disposition);
+        Assert.Equal(student, Assert.Single(game.Trainees));
+    }
+
+    [Fact]
+    public void ManualPromotionKeepsWaitingIdentity()
+    {
+        var game = NewSession();
+        Assert.True(game.TryCreateTraineeCandidate(PlayerForce));
+        var before = game.Trainee(PlayerForce)!;
+        var result = game.Apply(game.Request(new PromoteTraineeOperation(PlayerForce)));
+        Assert.Equal(SessionDisposition.Accepted, result.Disposition);
+        var after = game.Trainee(PlayerForce)!;
+        Assert.Equal(before.OfficerId, after.OfficerId);
+        Assert.Equal(before.PortraitKey, after.PortraitKey);
+        Assert.Equal(TraineeStage.Training, after.Stage);
+    }
+
     private static GameSession NewSession(int forceCount = 1, bool withNames = true, bool tieredTactics = false)
     {
         var source = Scenario(forceCount);

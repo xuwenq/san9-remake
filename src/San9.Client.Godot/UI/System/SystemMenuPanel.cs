@@ -101,6 +101,7 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
             OfficerTraitsPath = OfficerTraitsPath,
             TacticChoices = CompanionTacticCatalog.For(Session.View),
             ProficiencyCapDefault = Session.OfficerGrowth.TacticProficiencyCap,
+            PromotionSession = Session,
             SaveAndApply = ApplyCompanionSettings, Closed = Close });
     }
     public async void Open(SaveLoadMode mode)

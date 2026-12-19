@@ -106,6 +106,18 @@ public sealed partial class SimulationEngine
         });
     }
 
+    public TraineeActivatedEvent PromoteNow(int forceId)
+    {
+        var snapshot = Snapshot;
+        var record = Trainees.Single(t => t.ForceId == forceId);
+        if (!snapshot.Simulation.TraineePromotionEnabled || record.Stage != TraineeStage.WaitingForActivation ||
+            !TraineeActivation.HasRuler(snapshot, forceId) || !TraineeActivation.HasAvailablePerson(snapshot, forceId))
+            throw new InvalidOperationException("当前无法提拔。");
+        List<DomainEvent> events = [];
+        ChangeTrainees(mutation => TraineeActivation.Activate(mutation, events, snapshot, record));
+        return (TraineeActivatedEvent)events.Single();
+    }
+
     public ImmutableArray<TraineeTriggerFact> RouteTraineeFacts(ImmutableArray<TraineeTriggerFact> incoming)
     {
         var state = _world.Simulation;

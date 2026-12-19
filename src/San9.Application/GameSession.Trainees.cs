@@ -268,6 +268,38 @@ public sealed partial class GameSession
     /// one, through the same gates and the same generator the event path uses. It exists so a manual check does not
     /// have to wait for a specific battle; it consumes the candidate's own stream, so it is not a free re-roll.
     /// </summary>
+    public (bool Allowed, string Status) PromotionStatus(CompanionSettings settings)
+    {
+        var state = Snapshot.Simulation;
+        if (!state.TraineePromotionEnabled) return (false, "人才培养已关闭，请在 PK设定 → 人才与亲属 中开启。");
+        if (!CanEditWorld || View.PlayerForceId is not int force) return (false, "请在玩家势力的战略阶段操作。");
+        var record = Trainees.FirstOrDefault(t => t.ForceId == force);
+        if (record is null)
+        {
+            if (TraineeNames is not { IsUsable: true }) return (false, "姓名库未就绪。");
+            if (Personnel.TraineeTriggers.Discoverer(Snapshot, force) is null) return (false, "没有在职推荐人。");
+            bool pending = state.DeferredTraineeFacts is { IsDefaultOrEmpty: false } facts && facts.Any(t => t.ForceId == force);
+            return (true, pending ? "战斗触发待结算，可主动提拔。" : "暂无候选。击破部队、攻占据点、俘获武将或特定武力兵法加倍可触发。也可直接主动提拔。");
+        }
+        string name = Definitions.Officers.FirstOrDefault(p => p.Id == record.OfficerId)?.Name ?? "身份缺失";
+        string source = record.ManualRecruit == true ? "主动提拔" : record.TriggerCode switch
+        {
+            1 => "击破部队", 2 => "攻占据点", 3 => "俘获武将", _ => "武力兵法加倍"
+        };
+        string title = $"{name} · 来源：{source}　";
+        if (record.Stage == TraineeStage.Completed) return (false, title + "等待入仕，不能重复提拔。");
+        if (record.Stage == TraineeStage.Training)
+        {
+            string stage = record.Flags.HasFlag(TraineeFlags.Away) ? "暂离" : !record.PendingMenu.IsEmpty ? "待选教学" :
+                record.MentorId is null or -1 ? "待拜师" : "培养中";
+            return (false, $"{title}{stage}，剩余 {record.Countdown}/{record.TrainingDuration} 旬。按 F4 查看。");
+        }
+        // PromoteNow also gates on an available person; surface the same refusal instead of failing the operation.
+        if (Personnel.TraineeTriggers.Discoverer(Snapshot, force) is null) return (false, title + "没有在职推荐人，无法提拔。");
+        return (true, title + "等待激活。" + (settings.TraineeEveryXun ? "每旬判定" : "上旬判定") +
+            (settings.TraineeAlwaysActivate ? "，必定通过概率判定。" : "，仍需通过概率判定。"));
+    }
+
     public bool TryCreateTraineeCandidate(int forceId)
     {
         RequireIdleForTrainees();

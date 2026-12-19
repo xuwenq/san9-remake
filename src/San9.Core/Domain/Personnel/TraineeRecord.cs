@@ -68,6 +68,7 @@ public sealed record TraineeRecord(int OfficerId, int ForceId)
     /// </summary>
     public ImmutableArray<int> PendingMenu { get; init; } = [];
     /// <summary>The triggering path this candidate came from, 1..15.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? ManualRecruit { get; init; }
     [JsonRequired] public int TriggerCode { get; init; }
     [JsonRequired] public bool IsFemale { get; init; }
     [JsonRequired] public int BirthYear { get; init; }

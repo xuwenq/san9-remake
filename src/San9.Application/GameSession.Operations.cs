@@ -12,7 +12,7 @@ public sealed partial class GameSession
     internal sealed record OperationInput(SimulationEngine Simulation, ScenarioSessionDefinition Definition,
         StrategySnapshot View, long Sequence, OriginalAiState OriginalAi,
         SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts, MeritLedger Ledger,
-        ImmutableArray<DeploymentPreset> DeploymentPresets);
+        ImmutableArray<DeploymentPreset> DeploymentPresets, Personnel.TraineeNamePools? Names);
 
     internal sealed record OperationCommit(SimulationEngine Simulation, OriginalAiState OriginalAi,
         ImmutableArray<OriginalAiWorkReport> AiReports, SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts,
@@ -26,7 +26,7 @@ public sealed partial class GameSession
     }
 
     private OperationInput CaptureOperationInput() => new(_simulation, _definition, View,
-        NextOperationSequence, _originalAi, _ending, _strategicContexts, Ledger, DeploymentPresets);
+        NextOperationSequence, _originalAi, _ending, _strategicContexts, Ledger, DeploymentPresets, TraineeNames);
 
     public event Action<string>? Diagnostic;
 
@@ -340,6 +340,28 @@ public sealed partial class GameSession
                     var clock = candidate.Clock;
                     note = new(clock.Year, clock.Month, clock.Day, noteForce, chronicle.Text.Trim());
                     break;
+                case PromoteTraineeOperation promotion:
+                {
+                    int owner = promotion.ForceId;
+                    if (request.ControllerId != "player" || input.View.PlayerForceId != owner ||
+                        candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null ||
+                        !candidate.Snapshot.Simulation.TraineePromotionEnabled || !IsPlayerForce(candidate, owner))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    var held = candidate.Trainees.FirstOrDefault(t => t.ForceId == owner);
+                    if (held is { Stage: not TraineeStage.WaitingForActivation }) return Rejected(SessionRejection.InvalidRequest);
+                    if (held is null)
+                    {
+                        if (input.Names is not { IsUsable: true } pools ||
+                            Personnel.TraineeTriggers.Manual(input.Definition, candidate, pools, owner) is not { } generated)
+                            return Rejected(SessionRejection.InvalidRequest);
+                        var draft = generated.Draft;
+                        updatedIdentity = input.Definition.PrepareIdentity(draft.Definition, false);
+                        candidate.CommitTrainee(owner, draft.Record with { ManualRecruit = true }, generated.State);
+                        candidate.ReserveOfficerId(draft.Record.OfficerId);
+                    }
+                    events.Add(candidate.PromoteNow(owner));
+                    break;
+                }
                 case TraineeProfileOperation profile:
                 {
                     var record = candidate.Trainees.FirstOrDefault(t => t.OfficerId == profile.OfficerId);

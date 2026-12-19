@@ -11,6 +11,8 @@ public partial class CompanionSettingsView : ModalView
 {
     public CompanionConfiguration Initial { get; init; } = CompanionConfiguration.Default;
     public Action<CompanionConfiguration> SaveAndApply { get; init; } = null!;
+    public San9.Application.GameSession? PromotionSession { get; init; }
+    private Action? _refreshPromotion;
     public Action Closed { get; init; } = null!;
     /// <summary>Officer id/name roster available to per-officer settings; empty when no world is loaded.</summary>
     public IReadOnlyList<(int Id, string Name)> OfficerChoices { get; init; } = [];
@@ -90,6 +92,9 @@ public partial class CompanionSettingsView : ModalView
         {
             switch (option)
             {
+                case PromotionOption:
+                    if (PromotionSession is { } session) AddPromotion(body, session);
+                    break;
                 case PlayerAutomationOption automation:
                     AddPlayerAutomation(body, automation.Title);
                     break;
@@ -276,6 +281,7 @@ public partial class CompanionSettingsView : ModalView
     private void Edit(CompanionSettings settings)
     {
         _settings = settings;
+        _refreshPromotion?.Invoke();
         _failure.Hide();
         RefreshAutomationAvailability();
     }
@@ -323,13 +329,48 @@ public partial class CompanionSettingsView : ModalView
         foreach (var refresh in _officerListRefreshers) refresh();
     }
 
-    public void Back()
+    private void AddPromotion(VBoxContainer body, San9.Application.GameSession session)
+    {
+        var row = OptionRow(body, "小兵提拔诊断", "主动提拔会立即进入拜师流程，优先使用已有候选，不受日期及概率限制。");
+        var status = Note(""); body.AddChild(status);
+        var button = new Button { Text = "主动提拔小兵" };
+        CompanionPanelStyle.Primary(button); row.AddChild(button);
+        _refreshPromotion = () =>
+        {
+            var result = session.PromotionStatus(_settings);
+            status.Text = result.Status;
+            button.Disabled = !result.Allowed;
+        };
+        _refreshPromotion();
+        button.Pressed += () =>
+        {
+            var prompt = new ConfirmationDialog { Title = "主动提拔小兵", OkButtonText = "提拔", CancelButtonText = "取消",
+                DialogText = "保存当前伴侣设置并立即提拔一名小兵？已有候选将直接激活。" };
+            prompt.Canceled += prompt.QueueFree;
+            prompt.Confirmed += () => { prompt.QueueFree(); Finish(true); };
+            AddChild(prompt); prompt.PopupCentered(new(540, 170));
+        };
+    }
+
+    public void Back() => Finish(false);
+
+    private void Finish(bool promote)
     {
         try
         {
             foreach (var (_, control) in _numericEditors) control.Apply();
             var configuration = new CompanionConfiguration(_settings, _formationAppearance.ButtonPressed);
             if (configuration != Initial) SaveAndApply(configuration);
+            if (promote && PromotionSession is { } session)
+            {
+                if (!session.PromotionStatus(_settings).Allowed || session.View.PlayerForceId is not int force ||
+                    session.Apply(session.Request(new San9.Application.PromoteTraineeOperation(force))).Disposition != San9.Application.SessionDisposition.Accepted)
+                {
+                    _refreshPromotion?.Invoke();
+                    _failure.Text = "提拔未执行，请检查当前势力、培养开关和可用名额。";
+                    _failure.Show(); return;
+                }
+            }
             Closed();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or

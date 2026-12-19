@@ -24,7 +24,8 @@ internal static class TraineeActivation
     internal static void TryActivate(WorldMutation world, List<DomainEvent> events)
     {
         var clock = world.Clock;
-        if (!DateGate(clock, world.Simulation.Started)) return;
+        if (!DateGate(clock, world.Simulation.Started) &&
+            !(world.Companion.TraineeEveryXun && clock.IsXunBoundary && clock.DayNumber - world.Simulation.Started.DayNumber >= 10)) return;
         // Build one read-only view and use it for every gate, so the snapshot-tested helpers are the ones the
         // real entry point calls — no second copy of the eligibility rules can drift out of sync.
         var snapshot = new WorldSnapshot(clock, world.Simulation)
@@ -52,16 +53,21 @@ internal static class TraineeActivation
             bool activated = world.Companion.TraineeAlwaysActivate || roll < chance;
             world.SetRandomStreamState(name, random.State);
             if (!activated) continue;
-            world.ReplaceTrainee(record with
-            {
-                Stage = TraineeStage.Training,
-                TrainingDuration = world.Simulation.Periods.Trainee,
-                Countdown = world.Simulation.Periods.Trainee,
-                Evaluation = record.Policy == 2 ? 2 : 1,
-                DiscovererId = RefreshDiscoverer(snapshot, record)
-            });
-            events.Add(new TraineeActivatedEvent(clock, record.ForceId, record.OfficerId));
+            Activate(world, events, snapshot, record);
         }
+    }
+
+    internal static void Activate(WorldMutation world, List<DomainEvent> events, WorldSnapshot snapshot, TraineeRecord record)
+    {
+        world.ReplaceTrainee(record with
+        {
+            Stage = TraineeStage.Training,
+            TrainingDuration = world.Simulation.Periods.Trainee,
+            Countdown = world.Simulation.Periods.Trainee,
+            Evaluation = record.Policy == 2 ? 2 : 1,
+            DiscovererId = RefreshDiscoverer(snapshot, record)
+        });
+        events.Add(new TraineeActivatedEvent(world.Clock, record.ForceId, record.OfficerId));
     }
 
     /// <summary>Ruler gate over a snapshot; the same helper is used by the live entry point and by gate tests.</summary>

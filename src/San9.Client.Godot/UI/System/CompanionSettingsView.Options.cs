@@ -6,6 +6,7 @@ namespace San9.Client.Godot;
 public partial class CompanionSettingsView
 {
     private abstract record Option(string Title, string Note);
+    private sealed record PromotionOption() : Option("小兵提拔诊断", "");
     private sealed record ToggleOption(string Title, string Note,
         Func<CompanionSettings, bool> Read, Func<CompanionSettings, bool, CompanionSettings> Write, NumericOption? Parameter = null,
         string EnabledText = "开启", string DisabledText = "关闭", bool PresetValue = true, bool DomesticOnly = false) : Option(Title, Note);
@@ -107,9 +108,13 @@ public partial class CompanionSettingsView
                     settings => settings.DisableComputerRewardTimingRestrictions,
                     (settings, value) => settings with { DisableComputerRewardTimingRestrictions = value }),
                 new ToggleOption("小兵必定激活",
-                    "等待中的小兵候选跳过激活概率闸门（原版随已出师小兵数与武将数递减、最低3%），开启后必提拔。",
+                    "仅跳过已有候选的激活概率判定，不会自动生成候选人。",
                     settings => settings.TraineeAlwaysActivate,
                     (settings, value) => settings with { TraineeAlwaysActivate = value }),
+                new ToggleOption("取消小兵上旬限制", "开局满 10 天后，中旬和下旬首日也检查候选。可配合必定激活。",
+                    settings => settings.TraineeEveryXun,
+                    (settings, value) => settings with { TraineeEveryXun = value }, PresetValue: false),
+                new PromotionOption(),
             ]),
             new("自动计略", [], StrategyPermissions),
             new("自动外交", [], DiplomacyPermissions),
