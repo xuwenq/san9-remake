@@ -320,6 +320,17 @@ public partial class PortraitEditorPreviews : Control
     internal PortraitEditorImage? CutoutSource { get; set; }
     public PortraitDefinition? Portrait { get; set; }
     public PortraitCutoutDefinition? Cutout { get; set; }
+    /// <summary>64×80 与 32×40 小头像与 96×120 使用同一面部框，默认折叠，点击展开。</summary>
+    public bool ShowSmall { get; set; }
+    private Rect2 _smallToggle;
+    public override void _GuiInput(InputEvent input)
+    {
+        if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click && _smallToggle.HasPoint(click.Position))
+        {
+            ShowSmall = !ShowSmall; QueueRedraw(); AcceptEvent(); return;
+        }
+        base._GuiInput(input);
+    }
     public override void _Draw()
     {
         if (Portrait is null || Source is null) return;
@@ -332,8 +343,14 @@ public partial class PortraitEditorPreviews : Control
             DrawPreview(texture, new(0, y, width, height), view); y += height + 26;
         }
         Preview("头像 96×120", 96, 120, PortraitView.Face);
-        Preview("小头像 64×80", 64, 80, PortraitView.Face);
-        Preview("小头像 32×40", 32, 40, PortraitView.Face);
+        _smallToggle = new Rect2(0, y - 14, 160, 22);
+        DrawString(font, new(0, y), ShowSmall ? "▼ 收起 64×80 / 32×40 小头像" : "▶ 展开 64×80 / 32×40 小头像", fontSize: 13);
+        y += 22;
+        if (ShowSmall)
+        {
+            Preview("小头像 64×80", 64, 80, PortraitView.Face);
+            Preview("小头像 32×40", 32, 40, PortraitView.Face);
+        }
         var duel = Portrait.GetView(PortraitView.Duel);
         float duelHeight = 160f * duel.Height / Math.Max(1, duel.Width);
         Preview("单挑", 160, duelHeight, PortraitView.Duel);
@@ -345,7 +362,10 @@ public partial class PortraitEditorPreviews : Control
             var target = new Rect2(0, y, 160, height);
             DrawRect(target, new Color("303d50"));
             DrawTextureRectRegion(cutoutTexture, target, new Rect2((float)x, (float)cy, (float)cw, (float)ch));
+            y += height;
         }
+        float wanted = MathF.Ceiling(y + 8);
+        if (Math.Abs(CustomMinimumSize.Y - wanted) > 0.5f) CustomMinimumSize = new Vector2(160, wanted);
     }
     private void DrawPreview(Texture2D? texture, Rect2 target, PortraitView view)
     {

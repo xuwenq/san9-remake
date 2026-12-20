@@ -98,7 +98,8 @@ public partial class PortraitEditor
         };
         var previewScroll = new ScrollContainer { CustomMinimumSize = new(176, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         editing.AddChild(previewScroll);
-        _previews = new PortraitEditorPreviews { CustomMinimumSize = new(160, 760), MouseFilter = MouseFilterEnum.Ignore }; previewScroll.AddChild(_previews);
+        _previews = new PortraitEditorPreviews { CustomMinimumSize = new(160, 0), MouseFilter = MouseFilterEnum.Stop,
+            TooltipText = "点击小头像行可展开/收起 64×80 与 32×40 预览" }; previewScroll.AddChild(_previews);
         var coordinates = new HBoxContainer(); coordinates.AddThemeConstantOverride("separation", 8); body.AddChild(coordinates);
         coordinates.AddChild(new Label { Text = "X" }); _x = Coordinate(coordinates);
         coordinates.AddChild(new Label { Text = "Y" }); _y = Coordinate(coordinates);
