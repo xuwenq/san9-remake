@@ -11,6 +11,24 @@ public partial class OfficerEditorPage : SharedCatalogEditorPage
     private CenterContainer? _flagPreview;
     public OfficerFlagCatalog? Flags { get; init; }
     private int _tab;
+    private OptionButton? _listFilter;
+    private static readonly string[] ListFilterLabels = ["全部武将", "原武将", "新武将", "只看男性", "只看女性"];
+    protected override bool IsFiltering => base.IsFiltering || _listFilter is { Selected: > 0 };
+    protected override void BuildListFilter(VBoxContainer sidebar)
+    {
+        _listFilter = new OptionButton { Name = "OfficerEditorFilter", TooltipText = "按武将来源或性别筛选列表", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        foreach (string label in ListFilterLabels) _listFilter.AddItem(label);
+        _listFilter.ItemSelected += _ => RefreshList();
+        sidebar.AddChild(_listFilter);
+    }
+    protected override bool PassesListFilter(int id) => (_listFilter?.Selected ?? 0) switch
+    {
+        1 => !Workspace.IsCreatedOfficer(id),
+        2 => Workspace.IsCreatedOfficer(id),
+        3 => !Workspace.GetOfficer(id).IsFemale,
+        4 => Workspace.GetOfficer(id).IsFemale,
+        _ => true
+    };
     protected override bool ScrollForm => false;
     protected override string Subject => "武将";
     protected override IEnumerable<(int Id, string Name)> Entries => Workspace.Officers.Select(p => (p.Id, p.Name));

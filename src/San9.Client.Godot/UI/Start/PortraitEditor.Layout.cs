@@ -24,6 +24,10 @@ public partial class PortraitEditor
         Button(header, "关闭", RequestClose);
         var split = new HSplitContainer { SizeFlagsVertical = SizeFlags.ExpandFill, SplitOffsets = [244] }; column.AddChild(split);
         var sidebar = ContentEditorControls.Sidebar(split); sidebar.CustomMinimumSize = new(220, 0);
+        _genderFilter = new OptionButton { Name = "PortraitGenderFilter", TooltipText = "按使用者性别筛选头像；没有武将使用的头像只在“全部头像”中显示" };
+        foreach (string label in new[] { "全部头像", "男性头像", "女性头像" }) _genderFilter.AddItem(label);
+        _genderFilter.ItemSelected += _ => RefreshList();
+        sidebar.AddChild(_genderFilter);
         _search = new LineEdit { PlaceholderText = "搜索图片名或使用者" }; sidebar.AddChild(_search);
         _modified = new CheckBox { Text = "仅看未保存修改" }; sidebar.AddChild(_modified);
         _list = new Tree { SizeFlagsVertical = SizeFlags.ExpandFill, Columns = 2,

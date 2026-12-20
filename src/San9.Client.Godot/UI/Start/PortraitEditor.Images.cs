@@ -7,8 +7,8 @@ namespace San9.Client.Godot;
 
 public partial class PortraitEditor
 {
-    private Task<(string Key, string Name)[]> ReadCurrentUsers(CancellationToken token) =>
-        Task.Run(() => PortraitUsage.ReadAsync(Player, token), token);
+    private Task<(string Key, string Name, bool IsFemale)[]> ReadCurrentUsers(CancellationToken token) =>
+        Task.Run(() => PortraitUsage.ReadDetailedAsync(Player, token), token);
 
     private void DeletePortrait()
     {
@@ -25,6 +25,7 @@ public partial class PortraitEditor
                 var references = await ReadCurrentUsers(token);
                 token.ThrowIfCancellationRequested();
                 _savedReferences = references.ToLookup(p => p.Key, p => p.Name);
+                ApplyUsageGenders(references);
                 _workspace.Delete(key, PortraitUsers(key));
                 RefreshSelection();
             }, "删除失败");
@@ -254,6 +255,7 @@ public partial class PortraitEditor
         if (lastImported is not null)
         {
             _current = lastImported; _search.Text = ""; _modified.ButtonPressed = false;
+            _genderFilter.Select(0);
             RefreshSelection();
         }
         ShowImportResult(imported, pairs.Length, cancellation.IsCancellationRequested, issues);

@@ -294,11 +294,11 @@ public sealed class ScenarioEditorWorkspaceTests : IDisposable
     {
         await Create();
         var editor = await ScenarioEditorWorkspace.OpenAsync(Player, ScenarioId);
-        var additional = OfficerDefaults.Create(7101) with { PortraitKey = "portrait/test-extra" };
+        var additional = OfficerDefaults.Create(7101) with { PortraitKey = "portrait/test-extra", IsFemale = true };
         editor.Update(editor.Document with
         {
             Officers = editor.Document.Officers.Select(o => o.Id == 2 ? o with
-                { Overrides = o.Overrides with { PortraitKey = new("portrait/test-override") } } : o).ToArray(),
+                { Overrides = o.Overrides with { PortraitKey = new("portrait/test-override"), IsFemale = new(true) } } : o).ToArray(),
             AdditionalOfficerDefaults = [additional]
         });
         await editor.SaveAsync();
@@ -306,6 +306,9 @@ public sealed class ScenarioEditorWorkspaceTests : IDisposable
         var usage = await PortraitUsage.ReadAsync(Player);
         Assert.Contains(usage, p => p.Key == "portrait/test-override" && p.Name.Contains(ScenarioId, StringComparison.Ordinal));
         Assert.Contains(usage, p => p.Key == "portrait/test-extra" && p.Name.Contains(ScenarioId, StringComparison.Ordinal));
+        var detailed = await PortraitUsage.ReadDetailedAsync(Player);
+        Assert.Contains(detailed, p => p.Key == "portrait/test-override" && p.IsFemale && p.Name.Contains(ScenarioId, StringComparison.Ordinal));
+        Assert.Contains(detailed, p => p.Key == "portrait/test-extra" && p.IsFemale && p.Name.Contains(ScenarioId, StringComparison.Ordinal));
     }
 
     [Fact]

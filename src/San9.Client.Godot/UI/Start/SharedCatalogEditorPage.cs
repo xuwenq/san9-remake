@@ -21,8 +21,10 @@ public abstract partial class SharedCatalogEditorPage : SharedDataEditorPage
     protected virtual bool ScrollForm => true;
     protected virtual string RestoreText => "恢复打开时的值";
     protected virtual string RestoreTooltip => "";
-    protected bool IsFiltering => _search is { Text.Length: > 0 };
+    protected virtual bool IsFiltering => _search is { Text.Length: > 0 };
     protected virtual void BuildSidebarActions(VBoxContainer sidebar) { }
+    protected virtual void BuildListFilter(VBoxContainer sidebar) { }
+    protected virtual bool PassesListFilter(int id) => true;
     protected virtual void RefreshActions() { }
     protected virtual ItemList CreateList() => new();
     protected abstract bool Changed(int id);
@@ -57,6 +59,7 @@ public abstract partial class SharedCatalogEditorPage : SharedDataEditorPage
         BuildSidebarActions(side);
         _search = new LineEdit { PlaceholderText = "搜索" + Subject, Name = GetType().Name.Replace("EditorPage", "", StringComparison.Ordinal) + "Search" }; side.AddChild(_search);
         _search.TextChanged += _ => RefreshList();
+        BuildListFilter(side);
         _list = CreateList(); _list.SizeFlagsVertical = SizeFlags.ExpandFill;
         _list.Name = GetType().Name.Replace("EditorPage", "", StringComparison.Ordinal) + "List"; side.AddChild(_list);
         _list.ItemSelected += index => { if (!_building && CanProcess()) { Current = _visible[(int)index]; ShowCurrent(); } };
@@ -91,11 +94,12 @@ public abstract partial class SharedCatalogEditorPage : SharedDataEditorPage
         }
         Current = Entries.Select(e => (int?)e.Id).FirstOrDefault(); RefreshList(); ShowCurrent();
     }
-    private void RefreshList()
+    protected void RefreshList()
     {
         _building = true; _list.Clear(); _visible.Clear();
         foreach (var (id, name) in Entries)
         {
+            if (!PassesListFilter(id)) continue;
             if (_search.Text.Length > 0 && !name.Contains(_search.Text, StringComparison.OrdinalIgnoreCase) && id.ToString() != _search.Text) continue;
             _visible.Add(id); _list.AddItem(name + (Changed(id) ? "  *" : ""));
             _list.SetItemMetadata(_visible.Count - 1, id);
@@ -133,7 +137,7 @@ public abstract partial class SharedCatalogEditorPage : SharedDataEditorPage
     }
     private void RefreshCurrent()
     {
-        if (_search.Text.Length > 0) { RefreshList(); return; }
+        if (IsFiltering) { RefreshList(); return; }
         if (Current is int id)
         {
             int row = _visible.IndexOf(id);

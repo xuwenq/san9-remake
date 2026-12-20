@@ -23,6 +23,8 @@ public partial class PortraitEditor : ModalView
     private Tree _list = null!;
     private LineEdit _search = null!, _name = null!;
     private CheckBox _modified = null!;
+    private OptionButton _genderFilter = null!;
+    private HashSet<string> _femalePortraits = new(StringComparer.Ordinal), _malePortraits = new(StringComparer.Ordinal);
     private Label _framingHint = null!, _identity = null!, _references = null!;
     private AcceptDialog _errorDialog = null!;
     private global::Godot.Timer _saveFeedbackTimer = null!;
@@ -59,7 +61,12 @@ public partial class PortraitEditor : ModalView
             }
             token.ThrowIfCancellationRequested();
             string? usageError = null;
-            try { _savedReferences = (await ReadCurrentUsers(token)).ToLookup(p => p.Key, p => p.Name); }
+            try
+            {
+                var references = await ReadCurrentUsers(token);
+                _savedReferences = references.ToLookup(p => p.Key, p => p.Name);
+                ApplyUsageGenders(references);
+            }
             catch (Exception error) when (error is not OperationCanceledException) { usageError = error.Message; }
             token.ThrowIfCancellationRequested();
             _current = _workspace.Catalog.Portraits.FirstOrDefault()?.Image.Id;
@@ -74,19 +81,26 @@ public partial class PortraitEditor : ModalView
         }
     }
 
+    private void ApplyUsageGenders((string Key, string Name, bool IsFemale)[] references)
+    {
+        _femalePortraits = references.Where(p => p.IsFemale).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        _malePortraits = references.Where(p => !p.IsFemale).Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+    }
     private void RefreshList()
     {
         if (_workspace is null) return;
         _refreshing = true; _list.Clear();
         var root = _list.CreateItem();
         string filter = _search.Text.Trim();
+        int gender = _genderFilter?.Selected ?? 0;
         var modifiedKeys = _workspace.ModifiedKeys;
         foreach (var portrait in _workspace.Catalog.Portraits)
         {
             string key = portrait.Image.Id, name = _workspace.Name(key);
             var users = PortraitUsers(key);
             bool modified = modifiedKeys.Contains(key);
-            if (_modified.ButtonPressed && !modified || !name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
+            if (_modified.ButtonPressed && !modified || gender == 1 && !_malePortraits.Contains(key) || gender == 2 && !_femalePortraits.Contains(key) ||
+                !name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
                 !users.Any(user => user.Contains(filter, StringComparison.OrdinalIgnoreCase))) continue;
             var item = _list.CreateItem(root); item.SetMetadata(0, key);
             item.SetText(0, (modified ? "* " : "") + name); item.SetTooltipText(0, name);
