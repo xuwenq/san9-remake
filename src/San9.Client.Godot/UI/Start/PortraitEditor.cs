@@ -216,7 +216,7 @@ public partial class PortraitEditor : ModalView
     private void ShowHelp()
     {
         var help = new AcceptDialog { Title = "取景操作", OkButtonText = "知道了",
-            DialogText = "蓝框：面部/头像（所有小头像共用）；绿框：单挑面板。\n拖动取景框移动位置，拖右下角小方块改大小（或输入X、Y、宽）。\n无背景页签：调整无背景立绘的裁剪位置与缩放（对白/兵法/培养/亲属/势力选择使用）。\n方向键微调，Shift加速；Esc或右键取消拖动。滚轮缩放画布，中键平移。" };
+            DialogText = "流程：先「更多 → 裁剪当前大图」把有背景立绘截取为 502×800（同源未手工调整的无背景立绘会一起按相同位置裁剪），再用「面部」「单挑」微调，最后用「无背景」调整对白取景。\n蓝框：面部/头像（所有小头像共用）；绿框：单挑面板（4:5）。\n拖动取景框移动位置，拖右下角小方块改大小（或输入X、Y、宽）。\n无背景页签：调整无背景立绘的裁剪位置与缩放（对白/兵法/培养/亲属/势力选择使用）。\n方向键微调，Shift加速；Esc或右键取消拖动。滚轮缩放画布，中键平移。" };
         help.Confirmed += () => help.QueueFree(); help.Canceled += () => help.QueueFree();
         AddChild(help); help.PopupCentered(new(560, 240));
     }

@@ -7,9 +7,15 @@ public partial class PortraitCropDialog : Control
 {
     public Image Source { get; init; } = null!;
     public string Subject { get; init; } = "裁剪大图";
+    /// <summary>存在同源同比例的无背景立绘时显示「同步裁剪无背景立绘」勾选框。</summary>
+    public bool CutoutSyncAvailable { get; init; }
+    /// <summary>无背景立绘未手工调整过时默认勾选；调整过则默认不勾选。</summary>
+    public bool CutoutSyncDefault { get; init; } = true;
+    public bool CutoutSyncChecked { get; private set; }
     public Action<Rect2I>? Confirmed { get; set; }
     public Action? Canceled { get; set; }
     private PortraitCropCanvas _canvas = null!;
+    private CheckBox? _syncCutout;
     private bool _done;
 
     public override void _Ready()
@@ -29,6 +35,15 @@ public partial class PortraitCropDialog : Control
             MouseFilter = MouseFilterEnum.Ignore };
         hint.AddThemeColorOverride("font_color", ContentEditorStyle.Muted);
         column.AddChild(hint);
+        if (CutoutSyncAvailable)
+        {
+            _syncCutout = new CheckBox { Text = "同时把无背景立绘裁剪到相同位置", Name = "CropSyncCutout",
+                ButtonPressed = CutoutSyncDefault, SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+                TooltipText = CutoutSyncDefault
+                    ? "无背景立绘与有背景立绘同源同比例，按同一裁剪区域一起裁剪为 502×800 透明立绘"
+                    : "无背景立绘已手工调整过，默认不跟随大图裁剪；勾选后将按相同位置重新裁剪无背景立绘" };
+            column.AddChild(_syncCutout);
+        }
         _canvas = new PortraitCropCanvas { Source = Source,
             CustomMinimumSize = new(Math.Clamp((int)viewport.X - 180, 360, 900), Math.Clamp((int)viewport.Y - 250, 240, 580)),
             SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -49,6 +64,7 @@ public partial class PortraitCropDialog : Control
     private void Confirm()
     {
         if (_done) return; _done = true;
+        CutoutSyncChecked = _syncCutout?.ButtonPressed ?? false;
         Confirmed?.Invoke(_canvas.Crop); QueueFree();
     }
     private void Cancel()

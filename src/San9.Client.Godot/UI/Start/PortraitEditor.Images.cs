@@ -11,20 +11,39 @@ public partial class PortraitEditor
     private Task<(string Key, string Name, bool IsFemale)[]> ReadCurrentUsers(CancellationToken token) =>
         Task.Run(() => PortraitUsage.ReadDetailedAsync(Player, token), token);
 
-    private Task<Rect2I?> ChooseCropAsync(Image source, string subject)
+    private Task<(Rect2I Rect, bool SyncCutout)?> ChooseCropAsync(Image source, string subject,
+        bool cutoutSyncAvailable = false, bool cutoutSyncDefault = true)
     {
-        var completion = new TaskCompletionSource<Rect2I?>();
-        var dialog = new PortraitCropDialog { Source = source, Subject = subject };
-        void Close(Rect2I? result)
+        var completion = new TaskCompletionSource<(Rect2I, bool)?>();
+        var dialog = new PortraitCropDialog { Source = source, Subject = subject,
+            CutoutSyncAvailable = cutoutSyncAvailable, CutoutSyncDefault = cutoutSyncDefault };
+        void Close((Rect2I, bool)? result)
         {
             if (ReferenceEquals(_cropDialog, dialog)) _cropDialog = null;
             completion.TrySetResult(result);
         }
-        dialog.Confirmed = rect => Close(rect);
+        dialog.Confirmed = rect => Close((rect, dialog.CutoutSyncChecked));
         dialog.Canceled = () => Close(null);
         dialog.TreeExited += () => { if (ReferenceEquals(_cropDialog, dialog)) _cropDialog = null; completion.TrySetResult(null); };
         _cropDialog = dialog; AddChild(dialog);
         return completion.Task;
+    }
+    private (bool Available, bool DefaultChecked) CutoutSyncInfo(string key, int fullWidth, int fullHeight)
+    {
+        if (_workspace?.Cutout(key) is not { } cutout) return (false, false);
+        double ratio = (double)cutout.Image.Width / cutout.Image.Height, fullRatio = (double)fullWidth / fullHeight;
+        if (Math.Abs(ratio - fullRatio) > 0.003) return (false, false);
+        var framing = cutout.Framing;
+        bool unadjusted = Math.Abs(framing.X) < 1e-9 && Math.Abs(framing.Y) < 1e-9 && Math.Abs(framing.Scale - 1) < 1e-9;
+        return (true, unadjusted);
+    }
+    private Image? LoadCutoutForCrop(string key)
+    {
+        if (CutoutSource(key) is not { } source) return null;
+        var image = new Image();
+        var error = source.Pending is null ? image.Load(source.Path) : image.LoadPngFromBuffer(source.Pending);
+        if (error != Error.Ok) { image.Dispose(); return null; }
+        return image;
     }
     private static Image LoadCropImage(string path)
     {
@@ -114,13 +133,21 @@ public partial class PortraitEditor
         string key = _current;
         try
         {
-            var (_, path, pending) = ImageSource(key);
+            var (portrait, path, pending) = ImageSource(key);
             using var source = new Image();
             var error = pending is null ? source.Load(path) : source.LoadPngFromBuffer(pending);
             if (error != Error.Ok) throw new InvalidDataException("无法读取当前大图。");
-            var region = await ChooseCropAsync(source, $"裁剪当前大图：{_workspace.Name(key)}");
-            if (region is null || _lifetime.IsCancellationRequested || _workspace is null) return;
-            _workspace.Replace(key, CropPortrait(source, region.Value, alpha: false));
+            var sync = CutoutSyncInfo(key, portrait.Image.Width, portrait.Image.Height);
+            var picked = await ChooseCropAsync(source, $"裁剪当前大图：{_workspace.Name(key)}", sync.Available, sync.DefaultChecked);
+            if (picked is null || _lifetime.IsCancellationRequested || _workspace is null) return;
+            var (region, syncCutout) = picked.Value;
+            using var cutoutSource = syncCutout ? LoadCutoutForCrop(key) : null;
+            _workspace.Replace(key, CropPortrait(source, region, alpha: false));
+            if (cutoutSource is not null)
+            {
+                var mapped = ScaleRegion(region, source.GetWidth(), source.GetHeight(), cutoutSource.GetWidth(), cutoutSource.GetHeight());
+                _workspace.ReplaceCutout(key, CropPortrait(cutoutSource, mapped, alpha: true));
+            }
             _current = key; RefreshSelection(); await DetectFace();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
@@ -143,9 +170,9 @@ public partial class PortraitEditor
             if (cropPortrait)
             {
                 using var source = LoadCropImage(path);
-                var region = await ChooseCropAsync(source, $"裁剪替换：{Path.GetFileName(path)}");
-                if (region is null || _lifetime.IsCancellationRequested) return;
-                image = CropPortrait(source, region.Value, alpha: false);
+                var picked = await ChooseCropAsync(source, $"裁剪替换：{Path.GetFileName(path)}");
+                if (picked is null || _lifetime.IsCancellationRequested) return;
+                image = CropPortrait(source, picked.Value.Rect, alpha: false);
             }
             else image = ReadImportImage(path, width, alpha: false);
             _workspace.Replace(key, image);
@@ -163,9 +190,9 @@ public partial class PortraitEditor
             if (cropPortrait)
             {
                 using var source = LoadCropImage(path);
-                var region = await ChooseCropAsync(source, $"裁剪无背景立绘：{Path.GetFileName(path)}");
-                if (region is null || _lifetime.IsCancellationRequested) return;
-                image = CropPortrait(source, region.Value, alpha: true);
+                var picked = await ChooseCropAsync(source, $"裁剪无背景立绘：{Path.GetFileName(path)}");
+                if (picked is null || _lifetime.IsCancellationRequested) return;
+                image = CropPortrait(source, picked.Value.Rect, alpha: true);
             }
             else image = ReadImportImage(path, width, alpha: true);
             _workspace.ReplaceCutout(key, image);
@@ -324,17 +351,18 @@ public partial class PortraitEditor
                     {
                         using var source = LoadCropImage(path);
                         progress.Hide();
-                        var region = await ChooseCropAsync(source, $"裁剪导入：{Path.GetFileName(path)}（{i + 1}/{pairs.Length}）");
+                        var picked = await ChooseCropAsync(source, $"裁剪导入：{Path.GetFileName(path)}（{i + 1}/{pairs.Length}）");
                         cancellation.Token.ThrowIfCancellationRequested();
                         progress.Show();
-                        if (region is null) { issues.Add($"{name}：已取消裁剪，未导入。"); continue; }
-                        image = CropPortrait(source, region.Value, alpha: false);
+                        if (picked is null) { issues.Add($"{name}：已取消裁剪，未导入。"); continue; }
+                        var region = picked.Value.Rect;
+                        image = CropPortrait(source, region, alpha: false);
                         if (pairCutout && pairs[i].Cutout is { } croppedCutoutPath)
                         {
                             try
                             {
                                 using var cutoutSource = LoadCropImage(croppedCutoutPath);
-                                var mapped = ScaleRegion(region.Value, source.GetWidth(), source.GetHeight(), cutoutSource.GetWidth(), cutoutSource.GetHeight());
+                                var mapped = ScaleRegion(region, source.GetWidth(), source.GetHeight(), cutoutSource.GetWidth(), cutoutSource.GetHeight());
                                 cutout = CropPortrait(cutoutSource, mapped, alpha: true);
                             }
                             catch (Exception error) { issues.Add($"{name}：无背景立绘读取失败（{error.Message}），仅导入大图。"); }
