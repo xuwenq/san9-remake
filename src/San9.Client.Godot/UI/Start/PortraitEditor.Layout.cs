@@ -56,6 +56,7 @@ public partial class PortraitEditor
         var menu = _more.GetPopup();
         menu.AddItem("恢复打开时", 0); menu.AddItem("恢复基础取景", 1);
         menu.AddSeparator(); menu.AddItem("替换大图立绘", 4); menu.AddItem("替换无背景立绘", 7); menu.AddItem("清除无背景立绘覆盖", 8);
+        menu.AddItem("裁剪当前大图 → 502×800", 9);
         menu.AddItem("恢复原版", 5); menu.AddItem("删除头像", 6);
         menu.AddSeparator(); menu.AddItem("操作说明", 3);
         menu.IdPressed += id =>
@@ -64,6 +65,7 @@ public partial class PortraitEditor
             else if (id == 3) ShowHelp();
             else if (id == 4) ReplaceImage(); else if (id == 5) RestoreOriginal();
             else if (id == 6) DeletePortrait(); else if (id == 7) ReplaceCutoutImage(); else if (id == 8) RemoveCutout();
+            else if (id == 9) CropCurrentImage();
         };
         var toolbar = new HBoxContainer(); toolbar.AddThemeConstantOverride("separation", 8); body.AddChild(toolbar);
         _automatic = Button(toolbar, "自动面部取景", () => _ = DetectFace()); _automatic.Disabled = true;

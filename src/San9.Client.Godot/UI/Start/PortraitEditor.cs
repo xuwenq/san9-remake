@@ -40,6 +40,7 @@ public partial class PortraitEditor : ModalView
     private int _analysisVersion;
     private string _textureRoot = "";
     private string? _candidateKey;
+    private PortraitCropDialog? _cropDialog;
     private Button _save = null!, _import = null!, _undo = null!, _redo = null!;
     private bool _refreshing, _previousAutoQuit, _xDirty, _yDirty, _widthDirty, _nameDirty, _publishing;
 
@@ -196,6 +197,7 @@ public partial class PortraitEditor : ModalView
         menu.SetItemDisabled(menu.GetItemIndex(4), _current is null);
         menu.SetItemDisabled(menu.GetItemIndex(7), _current is null);
         menu.SetItemDisabled(menu.GetItemIndex(8), _current is null || _workspace?.HasCutoutOverride(_current) != true);
+        menu.SetItemDisabled(menu.GetItemIndex(9), _current is null);
         menu.SetItemDisabled(menu.GetItemIndex(5), _current is null || authored);
         menu.SetItemDisabled(menu.GetItemIndex(6), _current is null || !authored);
         _cutoutView.Disabled = _current is null || !hasCutout;
@@ -270,7 +272,7 @@ public partial class PortraitEditor : ModalView
     }
     private void RequestClose()
     {
-        if (_publishing) return;
+        if (_publishing || _cropDialog is not null) return;
         if (_importCancellation is not null) { _importCancellation.Cancel(); return; }
         FinishName();
         CancelAnalysis(); _canvas.CancelGesture(); ApplyCoordinates();
@@ -284,7 +286,7 @@ public partial class PortraitEditor : ModalView
     }
     public override void _UnhandledKeyInput(InputEvent input)
     {
-        if (_publishing || _importCancellation is not null || input is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (_publishing || _importCancellation is not null || _cropDialog is not null || input is not InputEventKey { Pressed: true, Echo: false } key) return;
         if (key.CtrlPressed && key.Keycode == Key.S) { _ = Save(); GetViewport().SetInputAsHandled(); }
         else if (key.Keycode == Key.Escape) { RequestClose(); GetViewport().SetInputAsHandled(); }
     }
