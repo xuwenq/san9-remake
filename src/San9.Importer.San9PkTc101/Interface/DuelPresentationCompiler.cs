@@ -39,21 +39,29 @@ internal static class DuelPresentationCompiler
         }
         BattlePoint Point(int address) => new(read(address), read(address + 4));
         BattlePoint[] Points(int address, int count) => Enumerable.Range(0, count).Select(i => Point(address + i * 8)).ToArray();
-        DuelUiRect Rect(int address) => new(read(address), read(address + 4), read(address + 8) - read(address), read(address + 12) - read(address + 4));
+        // The extracted G_Ikki 17/18 panels are 588x308 and carry a 240x300 portrait window with
+        // fitted label slots. The raw 617E48/6657A8 tables give a 160x180 portrait and labels shifted
+        // off those slots, so the compiled interface uses the corrected layout shared by every
+        // existing scenario package.
+        DuelPanelLayout[] panels =
+        [
+            new(false, Image(17), new(14, 460), new(8, 4, 240, 300), new(272, 210, 116, 29),
+                new(417, 184, 35, 19), new(410, 213, 41, 23), new(449, 247, 33, 19), Image(9), new(257, 250)),
+            new(true, Image(18), new(430, 0), new(340, 4, 240, 300), new(197, 80, 122, 25),
+                new(137, 53, 34, 18), new(131, 81, 52, 23), new(105, 114, 34, 19), Image(10), new(146, 118))
+        ];
+        DuelSpeechLayout[] speech =
+        [
+            new(false, Image(11), Image(12), Image(13), new(243, 470), 336, new(0, 20), 336, 28),
+            new(true, Image(14), Image(15), Image(16), new(263, 166), 336, new(0, 20), 336, 28)
+        ];
         return new(messages, [Body(false,false),Body(false,true),Body(true,false),Body(true,true)],
             [new([0],[2],Image(1)),new([0],[3],Image(2)),new([0],[0,1],Image(0)),
              new([3,5,8],[2],Image(5)),new([3,5,8],[3],Image(6)),new([3,5,8],[0,1],Image(4)),
              new([6,9,10,12,15,16],[0,1,2,3],Image(7)),new([11],[0,1,2,3],Image(8))], Image(3), sounds,
             Enumerable.Range(19,8).Select(Effect).ToArray(), Effect(27))
         {
-            Interface = new(new(24, 104), "072746", 179 / 256f,
-                Enumerable.Range(0, 2).Select(side => new DuelPanelLayout(side != 0, Image(17 + side), Point(0x617E28 + side * 8),
-                    new(read(0x617E48 + side * 8), read(0x617E4C + side * 8), 160, 180),
-                    Rect(0x6657A8 + side * 16), Rect(0x6657C8 + side * 16), Rect(0x6657E8 + side * 16),
-                    Rect(0x665808 + side * 16), Image(9 + side), Point(0x617E58 + side * 8))).ToArray(),
-                Enumerable.Range(0, 2).Select(side => new DuelSpeechLayout(side != 0,
-                    Image(11 + side * 3), Image(12 + side * 3), Image(13 + side * 3),
-                    Point(0x617E38 + side * 8), 336, new(0, 20), 336, 28)).ToArray()),
+            Interface = new(new(24, 104), "072746", 179 / 256f, panels, speech),
             Flags = new(Points(0x6182A8, 11), Points(0x618300, 11)),
             Particles = Enumerable.Range(0, 3).Select(kind => new DuelParticleDefinition((DuelParticleKind)kind,
                 new(Image(37 + kind), read(0x618498 + kind * 4), 100) { Additive = true, Opacity = 165 / 256f },
