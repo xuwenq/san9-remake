@@ -25,7 +25,7 @@ import sys
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "yunet.onnx")
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
@@ -169,7 +169,24 @@ def resize_rgb(im, w, h):
 
 
 def load_rgb(path):
-    return Image.open(path).convert("RGB")
+    im = Image.open(path)
+    has_alpha = im.mode in ("RGBA", "LA") or "transparency" in im.info
+    if has_alpha:
+        rgba = im.convert("RGBA")
+        alpha = np.asarray(rgba.getchannel("A"))
+        if (alpha < 255).any():
+            # 透明底图片：用自身模糊+压暗的柔化背景合成，避免透明区域变黑
+            arr = np.asarray(rgba)
+            opaque = alpha > 16
+            mean = arr[:, :, :3][opaque].mean(axis=0) if opaque.any() else np.array([60, 50, 42])
+            base = Image.new("RGB", rgba.size, tuple(int(c) for c in np.clip(mean * 0.85, 0, 255)))
+            base.paste(rgba, (0, 0), rgba)
+            radius = max(6, min(rgba.size) // 18)
+            blurred = np.asarray(base.filter(ImageFilter.GaussianBlur(radius))).astype(np.float32) * 0.72
+            backdrop = Image.fromarray(np.clip(blurred, 0, 255).astype(np.uint8), "RGB")
+            backdrop.paste(rgba, (0, 0), rgba)
+            return backdrop
+    return im.convert("RGB")
 
 
 def build_overview(items, out_dir, cols=8, tw=125, th=199, filename="预览总览.png"):
@@ -199,6 +216,11 @@ def main(argv=None):
     ap.add_argument("--face-y", type=float, default=0.25, help="目标：人脸框中心落在裁剪画面高度的比例（默认0.25）")
     ap.add_argument("--exclude", help="姓名题字排除配置 JSON：{名字: [左边界比例, 右边界比例]}，可按完整 key 或去掉末尾_序号的名字匹配")
     ap.add_argument("--name-map", help="可选输出名前缀映射 JSON：{key: 输出前缀}")
+    ap.add_argument("--full-face-height", type=float, default=0.19,
+                    help="全身类原图（主体高度远大于基准裁剪高度）使用的人脸占比，默认0.19，比半身类略紧")
+    ap.add_argument("--full-height-ratio", type=float, default=1.5,
+                    help="主体轮廓高度超过基准裁剪高度的该倍数时按全身类处理（默认1.5）")
+    ap.add_argument("--tune", help="按名字微调 JSON：{名字: {face_height, face_y, dx, dy}}（dx/dy 为裁剪框宽高比例，负dx人物右移，正dy人物上移）")
     ap.add_argument("--format", choices=["png", "jpg", "webp"], default="png")
     ap.add_argument("--overview", action="store_true", help="生成预览总览.png")
     ap.add_argument("--model", default=DEFAULT_MODEL, help="YuNet 人脸检测模型路径")
@@ -213,6 +235,10 @@ def main(argv=None):
     if args.name_map:
         with open(args.name_map, encoding="utf-8") as f:
             name_map = json.load(f)
+    tunes = {}
+    if args.tune:
+        with open(args.tune, encoding="utf-8") as f:
+            tunes = json.load(f)
     detector = FaceDetector(args.model)
     aspect = args.width / args.height
     pairs = find_pairs(args.input)
@@ -238,11 +264,29 @@ def main(argv=None):
             x0 = int(round((W - cw) / 2)); y0 = int(round((H - ch) / 2))
             crop = (x0, y0, int(round(cw)), int(round(ch)))
         else:
+            base = re.sub(r"_\d+$", "", key)
             ex = excludes.get(key)
             if ex is None:
-                base = re.sub(r"_\d+$", "", key)
                 ex = excludes.get(base)
-            crop = compute_crop(W, H, face, ex, aspect, args.face_height, args.face_y, cutout_rgba)
+            tune = tunes.get(key) or tunes.get(base) or {}
+            fh_frac = float(tune.get("face_height", args.face_height))
+            fy_frac = float(tune.get("face_y", args.face_y))
+            # 全身类原图（主体轮廓远高于按半身比例算出的裁剪高度）人物更修长，略微放大、少留下半身
+            if cutout_rgba is not None and "face_height" not in tune:
+                alpha = np.asarray(cutout_rgba.getchannel("A"))
+                rows = np.where((alpha > 16).any(axis=1))[0]
+                subject_h = int(rows[-1] - rows[0] + 1) if len(rows) else 0
+                base_ch = face["Height"] * H / fh_frac
+                if subject_h > args.full_height_ratio * base_ch:
+                    fh_frac = args.full_face_height
+            crop = compute_crop(W, H, face, ex, aspect, fh_frac, fy_frac, cutout_rgba)
+            x0, y0, cw, ch = crop
+            dx = float(tune.get("dx", 0.0)); dy = float(tune.get("dy", 0.0))
+            if dx or dy:
+                left = int(round((ex[0] if ex else 0.0) * W)); right = int(round((ex[1] if ex else 1.0) * W))
+                x0 = max(left, min(right - cw, max(0, min(W - cw, x0 + int(round(dx * cw))))))
+                y0 = max(0, min(H - ch, y0 + int(round(dy * ch))))
+            crop = (x0, y0, cw, ch)
         x0, y0, cw, ch = crop
         out_img = resize_rgb(src.crop((x0, y0, x0 + cw, y0 + ch)), args.width, args.height)
         prefix = name_map.get(key) or key
