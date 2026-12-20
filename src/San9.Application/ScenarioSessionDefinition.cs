@@ -9,10 +9,15 @@ namespace San9.Application;
 internal sealed class ScenarioSessionDefinition
 {
     private readonly HashSet<int> _playerForces;
+    // Collision checks compare session identities with the authored scenario, not the composed startup
+    // content: NewGameComposer copies deployed opening officers into Content, and those ids belong to
+    // the session itself.
+    private readonly ScenarioInitialState _authoredBase;
     internal ScenarioSessionDefinition(ScenarioInitialState definition, IReadOnlyCollection<int>? playerForceIds = null,
-        SessionDefinitions? definitions = null)
+        SessionDefinitions? definitions = null, ScenarioInitialState? authoredBase = null)
     {
         Definitions = definitions ?? SessionDefinitions.Empty;
+        _authoredBase = authoredBase ?? definition;
         Definitions.Validate();
         definition.Validate();
         _playerForces = (playerForceIds ?? (definition.PlayerForceId is int player ? [player] : [])).ToHashSet();
@@ -68,7 +73,7 @@ internal sealed class ScenarioSessionDefinition
             Identities = ImmutableArray.CreateRange(identities.OrderBy(p => p.Id).ToArray()),
             Officers = ImmutableArray.CreateRange(officers.OrderBy(p => p.Id).ToArray())
         };
-        next.Validate(Content);
+        next.Validate(_authoredBase);
         return next;
     }
 

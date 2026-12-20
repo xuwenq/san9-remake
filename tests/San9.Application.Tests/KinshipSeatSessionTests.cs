@@ -1,3 +1,4 @@
+using San9.Content.Authoring;
 using San9.Content.Scenarios;
 using San9.Core.Domain;
 using San9.Core.Simulation;
@@ -138,6 +139,45 @@ public sealed class KinshipSeatSessionTests
         Assert.Contains(restored.Snapshot.Officers, officer => officer.Id == child.Id);
         var again = Persistence.SaveService.Decode(Persistence.SaveService.Encode(restored), scenario);
         Assert.Equal(child.FullName, again.Definitions.Officers.Single(p => p.Id == child.Id).Name);
+    }
+
+    [Fact]
+    public void ChildIdentityCanBeRegisteredInSessionStartedWithOpeningOfficers()
+    {
+        var original = G01ScenarioTests.Fixture();
+        var scenario = original with
+        {
+            OfficerCatalog = new Dictionary<int, OfficerDefaults>
+            {
+                [50] = OfficerDefaults.Create(50) with
+                    { Name = "新甲", Surname = "新", BirthYear = 160, AppearanceYear = 180 }
+            },
+            Officers = original.Officers.Select(person => person.State.Id switch
+            {
+                1 => person with { State = person.State with { Surname = "刘", Status = OfficerStatus.Ruler } },
+                2 => person with { State = person.State with { Surname = "孙", IsFemale = true } },
+                _ => person
+            }).ToArray(),
+            Information = original.Information with
+            {
+                Corps = [.. original.Information.Corps.Select(c => c.Id == 1
+                    ? c with { Treasury = c.Treasury with { Money = 10000 } } : c)]
+            }
+        };
+        var session = GameSession.Start(scenario, 42, setup: new NewGameSetup { Placements = [new(50, 1, false)] });
+        Assert.Contains(50, session.Definitions.OfficerIds);
+        Assert.True(session.SetKinshipSettings(false, true, true, false, KinshipAdultPreset.OneXun).Accepted);
+        Assert.True(session.Marry(1, 1, 2).Accepted);
+        int xun = (int)(session.Snapshot.Clock.DayNumber / 10);
+        var child = session.DiagnosticAddChild(1, new SimulationEngine.KinshipDiagnosticSeed(
+            "宁", KinshipTalentType.Warrior, KinshipPortraitCategory.MartialMale, 0, false,
+            new(80, 80, 70, 70), VirtualChildRecord.MaximumGrowthSteps, 1, xun - 12));
+        Assert.Contains(child.Id, session.Definitions.OfficerIds);
+
+        var events = session.AdvanceXun().Events;
+        Assert.Contains(events, fact => fact is ChildAdultEvent adult && adult.ChildId == child.Id);
+        Assert.Contains(session.Snapshot.Officers, officer => officer.Id == child.Id);
+        Assert.Contains(session.View.Officers, officer => officer.Id == child.Id);
     }
 
     [Fact]

@@ -74,6 +74,19 @@ public sealed class TraineeIdentityTests
         Assert.Equal("张小兵", RestoredText(session).Resolve(definition.NameKey));
     }
 
+    // 开局部署了新武将的会话仍可在运行期追加身份（子嗣取名、兵士拔擢）；
+    // 撞号检查必须针对剧本原稿，而不是已并入开局武将的组合内容。
+    [Fact]
+    public void AppendingIdentityAfterOpeningDeploymentChecksOnlyAuthoredContent()
+    {
+        var session = GameSession.Start(Scenario(), 7, setup: Setup());
+
+        session.AppendDefinition(DefinedOfficer(761));
+
+        Assert.Equal(2, session.Definitions.Officers.Length);
+        Assert.Throws<InvalidDataException>(() => session.AppendDefinition(DefinedOfficer(1000)));
+    }
+
     // 开局部署的人物定义与人物状态随档保存。
     [Fact]
     public void SaveRoundTripPreservesDefinitionAndNameResolution()

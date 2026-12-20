@@ -43,7 +43,7 @@ public sealed partial class GameSession
     {
         var input = setup ?? San9.Content.Authoring.NewGameSetup.Empty;
         var composition = Authoring.NewGameComposer.Compose(definition, input, playerForceIds);
-        var owned = new ScenarioSessionDefinition(composition.Scenario, playerForceIds, composition.Definitions);
+        var owned = new ScenarioSessionDefinition(composition.Scenario, playerForceIds, composition.Definitions, definition);
         var simulation = (factory ?? owned.Rules.CreateEngine)(owned.CreateWorld(seed, computerDamageBonusPercent, battleDeathsEnabled, playerForceController, settings, aiKindSelector));
         if (companionSettings is not null) simulation.ConfigureCompanion(companionSettings);
         var session = new GameSession(owned, simulation)
