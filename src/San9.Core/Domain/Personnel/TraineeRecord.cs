@@ -108,6 +108,13 @@ public sealed record TraineeRecord(int OfficerId, int ForceId)
 /// <summary>The rules the collection itself must satisfy, independent of any single record.</summary>
 public static class TraineeRecords
 {
+    /// <summary>每名玩家势力当前小兵总数上限（培养中的候选 + 仍在任的出师毕业生），暂时固定为 50。</summary>
+    public const int MaximumPerForce = 50;
+
+    /// <summary>当前小兵数是否已达上限。</summary>
+    public static bool ReachedLimit(int activeCandidates, int servingGraduates) =>
+        activeCandidates + servingGraduates >= MaximumPerForce;
+
     /// <summary>
     /// One record per force, one record per person, and every record belongs to a force still in the world.
     /// The original build's eight-slot table is deliberately not reproduced: that table was the count of player

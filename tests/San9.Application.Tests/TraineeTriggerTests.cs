@@ -258,6 +258,32 @@ public sealed class TraineeTriggerTests
         }
     }
 
+    [Fact]
+    public void TraineeCapacityCapsServingGraduatesPlusActiveCandidatesAtFifty()
+    {
+        Assert.True(TraineeRecords.ReachedLimit(0, 50));
+        Assert.False(TraineeRecords.ReachedLimit(0, 49));
+        Assert.True(TraineeRecords.ReachedLimit(1, 49));
+        Assert.False(TraineeRecords.ReachedLimit(1, 48));
+
+        var session = NewSession();
+        var world = session.Capture().World;
+        var ruler = world.Officers.First(officer => officer.Id == RulerId);
+        var extra = Enumerable.Range(0, 50).Select(i => ruler with { Id = 5000 + i }).ToArray();
+        var full = world with
+        {
+            Officers = world.Officers.Concat(extra).ToArray(),
+            Simulation = world.Simulation with { PromotedOfficers = extra.Select(officer => officer.Id).ToImmutableHashSet() }
+        };
+        Assert.True(TraineeTriggers.AtCapacity(full, PlayerForce));
+        var under = full with
+        {
+            Simulation = full.Simulation with { PromotedOfficers = full.Simulation.PromotedOfficers.Remove(5000) }
+        };
+        Assert.False(TraineeTriggers.AtCapacity(under, PlayerForce));
+        Assert.Equal(49, TraineeTriggers.Count(under, PlayerForce));
+    }
+
     private static int TraineePortraitId(string? key) =>
         key is not null && key.StartsWith("portrait/", StringComparison.Ordinal) && int.TryParse(key["portrait/".Length..], out int id) ? id : -1;
 

@@ -82,7 +82,7 @@ internal static class KinshipPregnancy
         bool weak = false;
         int talentSum = KinshipBirth.TalentSum(world, father, mother, weak);
         if (KinshipRules.PeekGeneratedOfficerId(world) is null ||
-            KinshipBirth.ChoosePortrait(world, pregnancy.ForceId) is not { } chosen)
+            KinshipBirth.ChoosePortrait(world, pregnancy.ForceId, father, mother) is not { } chosen)
         {
             world.SetSimulation(world.Simulation with
             {

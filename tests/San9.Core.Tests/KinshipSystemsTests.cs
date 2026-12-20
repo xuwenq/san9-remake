@@ -659,6 +659,25 @@ public sealed class KinshipSystemsTests
     }
 
     [Fact]
+    public void ChildTalentIsInfluencedByParentsAbilities()
+    {
+        Assert.Equal((60, 120), KinshipBirth.TalentFactorRange(0, 0));
+        var (lowMinimum, lowMaximum) = KinshipBirth.TalentFactorRange(100, 100);
+        var (highMinimum, highMaximum) = KinshipBirth.TalentFactorRange(400, 400);
+        Assert.True(highMinimum > lowMinimum && highMaximum > lowMaximum);
+
+        // 武力/统率突出的父母更容易生出猛将/帅才；智力/政治突出的父母更容易生出谋士/能吏。
+        var martial = new OfficerAbilities(100, 10, 10, 80);
+        var martialWeights = KinshipBirth.TalentWeights(martial, martial);
+        Assert.True(martialWeights[(int)KinshipTalentType.Warrior] > martialWeights[(int)KinshipTalentType.Advisor]);
+        Assert.True(martialWeights[(int)KinshipTalentType.Commander] > martialWeights[(int)KinshipTalentType.Administrator]);
+        var civil = new OfficerAbilities(10, 100, 100, 20);
+        var civilWeights = KinshipBirth.TalentWeights(civil, civil);
+        Assert.True(civilWeights[(int)KinshipTalentType.Advisor] > civilWeights[(int)KinshipTalentType.Commander]);
+        Assert.True(civilWeights[(int)KinshipTalentType.Administrator] > civilWeights[(int)KinshipTalentType.Warrior]);
+    }
+
+    [Fact]
     public void GenericForceFixesTwoOfFourImagesPerCategory()
     {
         var world = Ready();

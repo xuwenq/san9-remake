@@ -37,10 +37,60 @@ public static class KinshipBirth
         int fatherSum = AbilitySum(father.BaseAbilities);
         int motherSum = AbilitySum(mother.BaseAbilities);
         int weighted = (fatherSum * 75 + motherSum * 25 + 50) / 100;
-        int factor = RollInclusive(world, "kinship-talent-sum", 60, 120);
+        var (minimum, maximum) = TalentFactorRange(fatherSum, motherSum);
+        int factor = RollInclusive(world, "kinship-talent-sum", minimum, maximum);
         int value = (weighted * factor + 50) / 100;
         if (weak) value = value * 85 / 100;
         return Math.Max(0, value);
+    }
+
+    /// <summary>
+    /// 父母加权资质和（0..400）抬高随机系数区间：基础 60%～120%，父母越高整体上移最多 20 个百分点，
+    /// 使高资质父母的孩子不仅期望更高，也更容易抽到高倍率。
+    /// </summary>
+    public static (int Minimum, int Maximum) TalentFactorRange(int fatherSum, int motherSum)
+    {
+        int weighted = (Math.Max(0, fatherSum) * 75 + Math.Max(0, motherSum) * 25 + 50) / 100;
+        int bonus = Math.Clamp(weighted / 20, 0, 20);
+        return (60 + bonus, 120 + bonus);
+    }
+
+    /// <summary>
+    /// 六种资质类型的权重：父母四维按 75/25 合成后与各类型的能力倾向表点乘，突出项越强对应类型权重越高；
+    /// 每类保留 600 保底，避免冷门类型完全消失。
+    /// </summary>
+    public static int[] TalentWeights(OfficerAbilities father, OfficerAbilities mother)
+    {
+        int[] parent =
+        [
+            (father.Leadership * 75 + mother.Leadership * 25 + 50) / 100,
+            (father.War * 75 + mother.War * 25 + 50) / 100,
+            (father.Intelligence * 75 + mother.Intelligence * 25 + 50) / 100,
+            (father.Politics * 75 + mother.Politics * 25 + 50) / 100
+        ];
+        int[] weights = new int[Percentages.Length];
+        for (int type = 0; type < Percentages.Length; type++)
+        {
+            int score = 0;
+            for (int ability = 0; ability < 4; ability++)
+                score += parent[ability] * Percentages[type][ability];
+            weights[type] = score + 600;
+        }
+        return weights;
+    }
+
+    internal static KinshipTalentType ChooseTalent(WorldMutation world, OfficerState father, OfficerState mother)
+    {
+        var weights = TalentWeights(father.BaseAbilities, mother.BaseAbilities);
+        int total = 0;
+        foreach (int weight in weights) total += weight;
+        int pick = (int)(world.NextRandom("kinship-talent") % (ulong)total);
+        for (int type = 0; type < weights.Length; type++)
+        {
+            if (pick < weights[type]) return (KinshipTalentType)type;
+            pick -= weights[type];
+        }
+        return KinshipTalentType.Generalist;
     }
 
     internal static OfficerAbilities InitialAbilities(WorldMutation world, KinshipTalentType type, int talentSum)
@@ -62,7 +112,7 @@ public static class KinshipBirth
         return Cap(raw);
     }
 
-    /// <summary>纯资质和：父母四维和按 75/25 加权，再乘 60%～120%；体弱再打 85 折。</summary>
+    /// <summary>纯资质和：父母四维和按 75/25 加权，再乘随机系数（区间随父母资质上移，见 <see cref="TalentFactorRange"/>）；体弱再打 85 折。</summary>
     public static int TalentFor(int fatherSum, int motherSum, int percent, bool weak)
     {
         int weighted = (fatherSum * 75 + motherSum * 25 + 50) / 100;
@@ -127,11 +177,11 @@ public static class KinshipBirth
     /// 返回的 type 是最终类型，初始四维必须按它分配。
     /// </summary>
     internal static (bool Female, KinshipTalentType Type, KinshipPortraitCategory Category, int Slot)? ChoosePortrait(
-        WorldMutation world, int forceId)
+        WorldMutation world, int forceId, OfficerState father, OfficerState mother)
     {
         var children = world.Simulation.VirtualChildren.Where(c => c.ForceId == forceId).ToArray();
         bool female = RollInclusive(world, "kinship-sex", 0, 1) == 1;
-        KinshipTalentType type = (KinshipTalentType)RollInclusive(world, "kinship-talent", 0, 5);
+        KinshipTalentType type = ChooseTalent(world, father, mother);
 
         int SlotFor(KinshipPortraitCategory category)
         {

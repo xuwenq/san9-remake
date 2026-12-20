@@ -50,6 +50,17 @@ internal static class TraineeTriggers
     /// <summary>The officer a force credits when the trigger names none; null when nobody can be credited.</summary>
     internal static int? Discoverer(WorldSnapshot world, int forceId) => Responsible(world, forceId, null);
 
+    /// <summary>当前小兵数：该势力培养中的候选 + 仍在任的出师毕业生（与激活概率里的 G 口径一致）。</summary>
+    internal static int Count(WorldSnapshot world, int forceId) =>
+        world.Simulation.Trainees.Count(record => record.ForceId == forceId) +
+        world.Simulation.PromotedOfficers.Count(id => world.Officers.Any(officer =>
+            officer.Id == id && officer.IsServing && officer.OwnerId == forceId));
+
+    internal static bool AtCapacity(WorldSnapshot world, int forceId) =>
+        TraineeRecords.ReachedLimit(world.Simulation.Trainees.Count(record => record.ForceId == forceId),
+            world.Simulation.PromotedOfficers.Count(id => world.Officers.Any(officer =>
+                officer.Id == id && officer.IsServing && officer.OwnerId == forceId)));
+
     private static void Create(GameSession session, ImmutableArray<TraineeTriggerFact> facts, InitialTactics rules)
     {
         if (facts.IsEmpty || session.TraineeNames is not { IsUsable: true } pools) return;
@@ -66,6 +77,7 @@ internal static class TraineeTriggers
             var existing = session.Trainees.FirstOrDefault(t => t.ForceId == fact.ForceId);
             // Waiting is the only re-rollable stage: training and completed records are never rebuilt (RE-0149 §触发).
             if (existing is { Stage: not TraineeStage.WaitingForActivation }) continue;
+            if (existing is null && AtCapacity(world, fact.ForceId)) continue;
             if (!world.Simulation.Controls.Any(seat => seat.ForceId == fact.ForceId && seat.Kind == ControllerKind.Player)) continue;
             if (Responsible(world, fact.ForceId, fact.OfficerId) is not int triggerId) continue;
             var trigger = Officer(world, triggerId);
@@ -82,6 +94,7 @@ internal static class TraineeTriggers
         SimulationEngine simulation, TraineeNamePools pools, int force)
     {
         var world = simulation.Snapshot;
+        if (AtCapacity(world, force)) return null;
         if (Discoverer(world, force) is not int id || Officer(world, id) is not { } trigger) return null;
         return Generate(definition, world, simulation.Companion.TraineeFemalePercent, simulation.TraineeRandomState(force), pools, new(force, 1, id), trigger,
             null, TacticRules(definition.Content));

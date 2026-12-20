@@ -352,6 +352,7 @@ public sealed partial class GameSession
                     if (held is null)
                     {
                         if (input.Names is not { IsUsable: true } pools ||
+                            Personnel.TraineeTriggers.AtCapacity(candidate.Snapshot, owner) ||
                             Personnel.TraineeTriggers.Manual(input.Definition, candidate, pools, owner) is not { } generated)
                             return Rejected(SessionRejection.InvalidRequest);
                         var draft = generated.Draft;
@@ -374,9 +375,9 @@ public sealed partial class GameSession
                         return Rejected(SessionRejection.InvalidRequest);
                     int? portraitId = profile.PortraitId;
                     if (portraitId is int pid && (pid < Personnel.TraineeGeneration.FirstCandidatePortrait ||
-                        pid >= Personnel.TraineeGeneration.FirstCandidatePortrait + Personnel.TraineeGeneration.CandidatePortraitCount ||
-                        (pid - Personnel.TraineeGeneration.FirstCandidatePortrait >= 35) != record.IsFemale))
+                        pid >= Personnel.TraineeGeneration.FirstCandidatePortrait + Personnel.TraineeGeneration.CandidatePortraitCount))
                         return Rejected(SessionRejection.InvalidRequest);
+                    bool? portraitFemale = portraitId is int chosen ? chosen - Personnel.TraineeGeneration.FirstCandidatePortrait >= 35 : null;
                     string name = profile.Surname + profile.GivenName;
                     if (input.Definition.Content.OfficerCatalog.Values.Concat(input.Definition.Definitions.Officers)
                         .Any(p => p.Id != person.Id && p.Name == name) ||
@@ -385,9 +386,14 @@ public sealed partial class GameSession
                     int elapsed = record.TrainingDuration - record.Countdown;
                     if (profile.Duration <= elapsed) return Rejected(SessionRejection.InvalidRequest);
                     var updated = person with { Name = name, Surname = profile.Surname };
-                    if (portraitId is int chosenPortrait) updated = updated with { PortraitKey = $"portrait/{chosenPortrait}" };
+                    if (portraitId is int chosenPortrait)
+                        updated = updated with { PortraitKey = $"portrait/{chosenPortrait}", IsFemale = portraitFemale!.Value };
                     updatedIdentity = input.Definition.PrepareIdentity(updated, true);
-                    candidate.ReplaceTrainee(record with { TrainingDuration = profile.Duration, Countdown = profile.Duration - elapsed });
+                    candidate.ReplaceTrainee(record with
+                    {
+                        TrainingDuration = profile.Duration, Countdown = profile.Duration - elapsed,
+                        IsFemale = portraitFemale ?? record.IsFemale
+                    });
                     break;
                 }
                 case TraineeMentorOperation mentorChoice:

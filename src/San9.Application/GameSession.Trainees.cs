@@ -274,19 +274,23 @@ public sealed partial class GameSession
         if (!state.TraineePromotionEnabled) return (false, "人才培养已关闭，请在 PK设定 → 人才与亲属 中开启。");
         if (!CanEditWorld || View.PlayerForceId is not int force) return (false, "请在玩家势力的战略阶段操作。");
         var record = Trainees.FirstOrDefault(t => t.ForceId == force);
+        int count = Personnel.TraineeTriggers.Count(Snapshot, force);
+        string capacity = $"小兵 {count}/{San9.Core.Domain.TraineeRecords.MaximumPerForce}　";
         if (record is null)
         {
-            if (TraineeNames is not { IsUsable: true }) return (false, "姓名库未就绪。");
-            if (Personnel.TraineeTriggers.Discoverer(Snapshot, force) is null) return (false, "没有在职推荐人。");
+            if (Personnel.TraineeTriggers.AtCapacity(Snapshot, force))
+                return (false, capacity + "已达小兵上限，无法再提拔新人。");
+            if (TraineeNames is not { IsUsable: true }) return (false, capacity + "姓名库未就绪。");
+            if (Personnel.TraineeTriggers.Discoverer(Snapshot, force) is null) return (false, capacity + "没有在职推荐人。");
             bool pending = state.DeferredTraineeFacts is { IsDefaultOrEmpty: false } facts && facts.Any(t => t.ForceId == force);
-            return (true, pending ? "战斗触发待结算，可主动提拔。" : "暂无候选。击破部队、攻占据点、俘获武将或特定武力兵法加倍可触发。也可直接主动提拔。");
+            return (true, capacity + (pending ? "战斗触发待结算，可主动提拔。" : "暂无候选。击破部队、攻占据点、俘获武将或特定武力兵法加倍可触发。也可直接主动提拔。"));
         }
         string name = Definitions.Officers.FirstOrDefault(p => p.Id == record.OfficerId)?.Name ?? "身份缺失";
         string source = record.ManualRecruit == true ? "主动提拔" : record.TriggerCode switch
         {
             1 => "击破部队", 2 => "攻占据点", 3 => "俘获武将", _ => "武力兵法加倍"
         };
-        string title = $"{name} · 来源：{source}　";
+        string title = $"{capacity}{name} · 来源：{source}　";
         if (record.Stage == TraineeStage.Completed) return (false, title + "等待入仕，不能重复提拔。");
         if (record.Stage == TraineeStage.Training)
         {

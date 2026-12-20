@@ -238,16 +238,24 @@ public sealed class TraineeGraduationSessionTests
     }
 
     [Fact]
-    public void PromotionProfileCanChangeNameAndPortraitWithinTheCandidatesGender()
+    public void PromotionProfileCanChangeNameAndAnyCandidatePortraitAndSyncsGender()
     {
         var source = Scenario(day: 21);
         var game = Started(source, 7);
-        // 男性候选只能用 786..820 的男性立绘，女性立绘或池外编号都会被拒绝。
-        Assert.Equal(SessionDisposition.Rejected,
-            game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 821))).Disposition);
+        // 池外编号仍被拒绝；786..835 的 50 张候选立绘全部可选。
         Assert.Equal(SessionDisposition.Rejected,
             game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 700))).Disposition);
+        Assert.Equal(SessionDisposition.Rejected,
+            game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 836))).Disposition);
 
+        // 男性候选选择女性立绘（821）后，候选性别同步为女性。
+        var femalePick = game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 821)));
+        Assert.Equal(SessionDisposition.Accepted, femalePick.Disposition);
+        Assert.True(game.Trainees.Single().IsFemale);
+        Assert.True(game.Definitions.Officers.Single(p => p.Id == OfficerId).IsFemale);
+        Assert.Equal("portrait/821", game.Definitions.Officers.Single(p => p.Id == OfficerId).PortraitKey);
+
+        // 再改回男性立绘（800）并改名与培养期，读档后保持一致。
         var result = game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "夏侯", "清", 15, 800)));
 
         Assert.Equal(SessionDisposition.Accepted, result.Disposition);
@@ -255,6 +263,8 @@ public sealed class TraineeGraduationSessionTests
         var person = restored.Definitions.Officers.Single(p => p.Id == OfficerId);
         Assert.Equal("夏侯清", person.Name);
         Assert.Equal("portrait/800", person.PortraitKey);
+        Assert.False(person.IsFemale);
+        Assert.False(restored.Trainees.Single().IsFemale);
         Assert.Equal(13, restored.Trainees.Single().Countdown);
     }
 
