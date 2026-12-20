@@ -388,9 +388,18 @@ public partial class TraineeHudEntry : Node
         var forces = world.Simulation.Controls.Where(c => c.Kind == ControllerKind.Player).Select(c => c.ForceId).ToHashSet();
         var dialog = _roster = new AcceptDialog { Title = "小兵名册 · 培养中与在任毕业生", OkButtonText = "返回", Exclusive = true,
             Theme = GameDialogTheme.Create(this) };
-        var scroll = new ScrollContainer { CustomMinimumSize = new(600, 360) };
+        var scroll = new ScrollContainer { CustomMinimumSize = new(700, 380) };
         var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         dialog.AddChild(scroll); scroll.AddChild(rows);
+        string MentorName(int? mentorId)
+        {
+            if (mentorId is not int id || id < 0) return "无";
+            var key = Session.View.Officers.FirstOrDefault(o => o.Id == id)?.NameKey
+                ?? Session.Definitions.Officers.FirstOrDefault(p => p.Id == id)?.NameKey;
+            if (key is not null) return TraineeCopy.Of(Texts, key);
+            return Session.Definitions.Officers.FirstOrDefault(p => p.Id == id)?.Name
+                ?? Session.View.World.Officers.FirstOrDefault(o => o.Id == id)?.Surname ?? "无";
+        }
         foreach (var record in world.Simulation.Trainees.Where(t => forces.Contains(t.ForceId)))
         {
             int id = record.OfficerId;
@@ -409,11 +418,25 @@ public partial class TraineeHudEntry : Node
             world.Simulation.PromotedOfficers.Contains(o.Id)))
         {
             var person = Session.Definitions.Officers.FirstOrDefault(p => p.Id == officer.Id);
-            rows.AddChild(new Label { Text = $"{person?.Name}　已出师　忠诚 {officer.Loyalty}", TooltipText = person?.Biography ?? "" });
+            int? mentorId = officer.Relations?.Where(relation => relation.Kind == OfficerRelationKind.Mentor)
+                .Select(relation => (int?)relation.OtherId).FirstOrDefault();
+            var row = new Button
+            {
+                Text = $"{person?.Name ?? $"#{officer.Id}"}　已出师　忠诚 {officer.Loyalty}　导师：{MentorName(mentorId)}",
+                TooltipText = person?.Biography ?? "", CustomMinimumSize = new(0, 38),
+                MouseDefaultCursorShape = Control.CursorShape.PointingHand
+            };
+            row.Pressed += () =>
+            {
+                dialog.Hide();
+                Anchor.Information.OpenContext(new MapContextEntry("武将",
+                    new InformationLink("武将", InformationCategory.Officers), officer.Id));
+            };
+            rows.AddChild(row);
         }
         if (rows.GetChildCount() == 0) rows.AddChild(new Label { Text = "暂无培养记录" });
         dialog.VisibilityChanged += () => { if (!dialog.Visible) { _roster = null; dialog.QueueFree(); } };
-        AddChild(dialog); dialog.PopupCentered(new(660, 460));
+        AddChild(dialog); dialog.PopupCentered(new(760, 480));
     }
 
     private void EditProfile(TraineeOverview overview)
