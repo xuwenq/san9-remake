@@ -100,6 +100,15 @@ def _find_sibling_cutout(path):
             candidate = os.path.join(folder, name + ext)
             if os.path.isfile(candidate):
                 return candidate
+    # 也识别 [IT-XIAOBIN]抠图结果 子目录（文件名形如 [IT-XIAOBIN]-<原名>_<时间戳>.png）
+    for base in (directory, parent):
+        cut_dir = os.path.join(base, "[IT-XIAOBIN]抠图结果")
+        if not os.path.isdir(cut_dir):
+            continue
+        pattern = re.compile(r"^\[IT-XIAOBIN\]-" + re.escape(name) + r"(?:_\d+)?\.(?:png|webp|jpg|jpeg)$", re.IGNORECASE)
+        for f in sorted(os.listdir(cut_dir)):
+            if pattern.match(f):
+                return os.path.join(cut_dir, f)
     return None
 
 
@@ -121,9 +130,10 @@ def compute_crop(width, height, face, exclude=None, aspect=502.0 / 800.0, face_h
         cw = right - left; ch = cw / aspect
     if ch > height:
         ch = float(height); cw = ch * aspect
-    # 若居中会导致越过排除区，则按可用空间缩小裁剪框，保持人脸水平居中
+    # 有姓名题字排除区且人脸靠近排除边界时，按可用空间缩小裁剪框以保持人脸水平居中；
+    # 无排除区时不强求居中（超大特写原图强行缩到居中会过度放大）。
     max_cw = 2.0 * min(fcx - left, right - fcx)
-    if max_cw >= 24 and cw > max_cw:
+    if (left > 0 or right < width) and max_cw >= 24 and cw > max_cw and max_cw >= 0.75 * cw:
         cw = max_cw; ch = cw / aspect
     if ch > height:
         ch = float(height); cw = ch * aspect
@@ -298,7 +308,7 @@ def main(argv=None):
             out_img.save(out_path, quality=95, subsampling=0)
         else:
             out_img.save(out_path, "WEBP", quality=95, method=6)
-        label = re.sub(r"_\d+$", "", key)
+        label = name_map.get(key) or re.sub(r"_\d+$", "", key)
         items.append((label, out_path))
         fh_frac = (face["Height"] * H / ch) if face else 0.0
         print(f"{key:<14} 源{W}x{H} -> 裁剪({x0},{y0},{cw},{ch}) 脸高占{fh_frac:.2f} -> {out_name}")
