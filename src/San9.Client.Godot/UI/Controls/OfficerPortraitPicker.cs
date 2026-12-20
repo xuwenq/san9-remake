@@ -17,9 +17,10 @@ internal static class OfficerPortraitPicker
     }
 
     internal static void Show(Node owner, TextureService service, string? current, Action<string> selected,
-        Func<IReadOnlyDictionary<string, IReadOnlyList<string>>>? portraitNames = null)
+        Func<IReadOnlyDictionary<string, IReadOnlyList<string>>>? portraitNames = null,
+        Func<PortraitDefinition, bool>? portraitFilter = null)
     {
-        var portraits = service.Portraits.Values.OrderBy(p => p.Id).ToArray();
+        var portraits = service.Portraits.Values.Where(portraitFilter ?? (_ => true)).OrderBy(p => p.Id).ToArray();
         if (portraits.Length == 0) return;
         var owners = portraitNames?.Invoke() ?? new Dictionary<string, IReadOnlyList<string>>();
         // Show the portrait number plus the names of the officers currently using it, e.g. "2(关羽、关胜)".
@@ -29,7 +30,8 @@ internal static class OfficerPortraitPicker
                 : portrait.DisplayName is { } display ? $"{portrait.Id} {display}" : portrait.Id.ToString();
         bool fullBody = false;
         int PageSize() => fullBody ? 8 : 24;
-        var dialog = new AcceptDialog { Title = "选择头像", OkButtonText = "取消", Exclusive = true };
+        var dialog = new AcceptDialog { Title = "选择头像", OkButtonText = "取消", Exclusive = true,
+            Theme = GameDialogTheme.Create(owner) };
         var column = new VBoxContainer(); column.AddThemeConstantOverride("separation", 10); dialog.AddChild(column);
         var filter = new LineEdit { PlaceholderText = "搜索头像编号或名称", Name = "PortraitSearch" }; column.AddChild(filter);
         var viewToggle = new CheckButton { Text = "显示全身立绘", Name = "PortraitFullBody" }; column.AddChild(viewToggle);

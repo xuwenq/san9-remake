@@ -386,7 +386,8 @@ public partial class TraineeHudEntry : Node
         if (!IsEnabled || !Anchor.Turn.IsStrategy || Overlay.HasModal || _page is not null || _roster is not null) return;
         var world = Session.Snapshot;
         var forces = world.Simulation.Controls.Where(c => c.Kind == ControllerKind.Player).Select(c => c.ForceId).ToHashSet();
-        var dialog = _roster = new AcceptDialog { Title = "小兵名册 · 培养中与在任毕业生", OkButtonText = "返回", Exclusive = true };
+        var dialog = _roster = new AcceptDialog { Title = "小兵名册 · 培养中与在任毕业生", OkButtonText = "返回", Exclusive = true,
+            Theme = GameDialogTheme.Create(this) };
         var scroll = new ScrollContainer { CustomMinimumSize = new(600, 360) };
         var rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         dialog.AddChild(scroll); scroll.AddChild(rows);
@@ -419,12 +420,36 @@ public partial class TraineeHudEntry : Node
     {
         var person = Session.Definitions.Officers.FirstOrDefault(p => p.Id == overview.OfficerId);
         if (person is null || _page is null) return;
-        var dialog = new ConfirmationDialog { Title = "提拔 · 姓名与培养期", OkButtonText = "确定", CancelButtonText = "取消",
-            DialogHideOnOk = false, Exclusive = true };
+        var dialog = new ConfirmationDialog { Title = "提拔 · 姓名、立绘与培养期", OkButtonText = "确定", CancelButtonText = "取消",
+            DialogHideOnOk = false, Exclusive = true, Theme = GameDialogTheme.Create(this) };
         var body = new VBoxContainer(); dialog.AddChild(body);
+        string selectedPortrait = person.PortraitKey ?? $"portrait/{TraineeGeneration.FirstCandidatePortrait}";
+        string PortraitText(string key) => TraineePortrait.IdOf(key) is var id and >= 0
+            ? $"编号 {id}（{(id - TraineeGeneration.FirstCandidatePortrait >= 35 ? "女" : "男")}）" : "未设置";
+        var portraitRow = new HBoxContainer(); portraitRow.AddThemeConstantOverride("separation", 14);
+        body.AddChild(portraitRow);
+        Control preview = OfficerPortraitPicker.Preview(Service, selectedPortrait, new(126, 170),
+            San9.Content.Images.PortraitView.Full);
+        portraitRow.AddChild(preview);
+        var portraitColumn = new VBoxContainer(); portraitRow.AddChild(portraitColumn);
+        var portraitLabel = new Label { Text = $"候选立绘：{PortraitText(selectedPortrait)}" };
+        var pickPortrait = new Button { Text = "选择立绘" };
+        pickPortrait.Pressed += () => OfficerPortraitPicker.Show(dialog, Service, selectedPortrait, key =>
+        {
+            selectedPortrait = key;
+            portraitLabel.Text = $"候选立绘：{PortraitText(selectedPortrait)}";
+            var next = OfficerPortraitPicker.Preview(Service, selectedPortrait, new(126, 170),
+                San9.Content.Images.PortraitView.Full);
+            portraitRow.AddChild(next); portraitRow.MoveChild(next, 0);
+            preview.QueueFree(); preview = next;
+        }, portraitFilter: portrait => portrait.Id >= TraineeGeneration.FirstCandidatePortrait &&
+            portrait.Id < TraineeGeneration.FirstCandidatePortrait + TraineeGeneration.CandidatePortraitCount &&
+            (portrait.Id - TraineeGeneration.FirstCandidatePortrait >= 35) == person.IsFemale);
+        portraitColumn.AddChild(portraitLabel); portraitColumn.AddChild(pickPortrait);
+        body.AddChild(new Label { Text = "姓、名分别为一至两个汉字" });
         var surname = new LineEdit { Text = person.Surname, PlaceholderText = "姓", MaxLength = 2 };
         var given = new LineEdit { Text = person.GivenName, PlaceholderText = "名", MaxLength = 2 };
-        body.AddChild(new Label { Text = "姓、名分别为一至两个汉字" }); body.AddChild(surname); body.AddChild(given);
+        body.AddChild(surname); body.AddChild(given);
         body.AddChild(new Label { Text = "培养总旬数（已过旬数不重置）" });
         var duration = new SpinBox { MinValue = 1, MaxValue = 99, Value = overview.TrainingDuration, Rounded = true };
         body.AddChild(duration);
@@ -432,16 +457,18 @@ public partial class TraineeHudEntry : Node
         dialog.Confirmed += () =>
         {
             duration.Apply();
-            var result = Session.Apply(Session.Request(new TraineeProfileOperation(person.Id, surname.Text.Trim(), given.Text.Trim(), (int)duration.Value)));
+            int portraitId = TraineePortrait.IdOf(selectedPortrait);
+            var result = Session.Apply(Session.Request(new TraineeProfileOperation(person.Id, surname.Text.Trim(),
+                given.Text.Trim(), (int)duration.Value, portraitId >= 0 ? portraitId : null)));
             if (result.Disposition != SessionDisposition.Accepted)
-            { error.Text = "请检查姓名、重名及培养总旬数（须大于已过旬数）。"; return; }
+            { error.Text = "请检查姓名、重名、立绘及培养总旬数（须大于已过旬数）。"; return; }
             RefreshTexts();
             dialog.Hide();
             _followUps.Enqueue((person.Id, FollowUp.Mentor));
             _page?.QueueFree(); _page = null;
         };
         dialog.Canceled += dialog.QueueFree;
-        _page.AddChild(dialog); dialog.PopupCentered(new(490, 330));
+        _page.AddChild(dialog); dialog.PopupCentered(new(580, 500));
     }
 
     internal void Open()

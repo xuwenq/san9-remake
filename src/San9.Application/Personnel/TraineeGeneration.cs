@@ -28,6 +28,8 @@ public sealed record TraineeGenerationInput
     public required IReadOnlySet<string> UsedNames { get; init; }
     /// <summary>Tactic id -&gt; 0..8 category, from the active rulebook.</summary>
     public required IReadOnlyDictionary<int, int> TacticCategories { get; init; }
+    /// <summary>Chance in percent that a candidate is female (0..100). Defaults to the pool's own 15/50 split.</summary>
+    public int FemalePercent { get; init; } = 30;
     /// <summary>Tactic id -&gt; learning threshold, from the active rulebook.</summary>
     public required IReadOnlyDictionary<int, int> TacticThresholds { get; init; }
     /// <summary>Isolates the forced-tactic table in tests; normal generation always keeps the scatter roll.</summary>
@@ -66,12 +68,13 @@ public static class TraineeGeneration
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(random);
         if (input.TriggerCode is < 1 or > 15) throw new ArgumentOutOfRangeException(nameof(input.TriggerCode));
+        if (input.FemalePercent is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(input.FemalePercent));
 
-        int portraitId = PickPortrait(input.UsedPortraits, random);
-        int group = portraitId - FirstCandidatePortrait;
+        bool female = random.P(input.FemalePercent);
+        int group = PickPortrait(input.UsedPortraits, random, female);
+        int portraitId = FirstCandidatePortrait + group;
         // 35..49 are the female half of the pool (821..835) — checked against the art pack, not assumed: 820 and
         // below are men, 821 and up are women, so the boundary sits exactly where the rule says it does.
-        bool female = group >= 35;
         int age = AgeForGroup(group, random);
         int lifespanTier = 2 + random.R(6);
         string given = PickSurnameAndGiven(input, female, random, out string surname);
@@ -232,12 +235,14 @@ public static class TraineeGeneration
         return (Math.Max(0, martial), Math.Max(0, scheme));
     }
 
-    private static int PickPortrait(IReadOnlySet<int> used, TraineeRandom random)
+    private static int PickPortrait(IReadOnlySet<int> used, TraineeRandom random, bool female)
     {
-        var free = Enumerable.Range(FirstCandidatePortrait, CandidatePortraitCount)
-            .Where(id => !used.Contains(id)).ToArray();
-        var pool = free.Length > 0 ? free : Enumerable.Range(FirstCandidatePortrait, CandidatePortraitCount).ToArray();
-        return pool[random.R(pool.Length)];
+        // Male half 786..820 (groups 0..34), female half 821..835 (groups 35..49).
+        int start = FirstCandidatePortrait + (female ? 35 : 0);
+        int count = female ? 15 : 35;
+        var free = Enumerable.Range(start, count).Where(id => !used.Contains(id)).ToArray();
+        var pool = free.Length > 0 ? free : Enumerable.Range(start, count).ToArray();
+        return pool[random.R(pool.Length)] - FirstCandidatePortrait;
     }
 
     private static string PickSurnameAndGiven(TraineeGenerationInput input, bool female, TraineeRandom random,

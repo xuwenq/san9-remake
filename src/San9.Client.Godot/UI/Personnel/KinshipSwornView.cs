@@ -184,6 +184,7 @@ public partial class KinshipSwornView : KinshipPortraitPage
         }
         var dialog = new ConfirmationDialog
         {
+            Theme = GameDialogTheme.Create(this),
             Title = "确认破誓",
             DialogText = $"与 {person.Name} 破誓后，对方将转为在野，并在 10 年内不得仕于本势力。\n" +
                 "同组其他义兄弟忠诚 −5，关系不可恢复。",

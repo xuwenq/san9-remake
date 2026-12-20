@@ -238,6 +238,27 @@ public sealed class TraineeGraduationSessionTests
     }
 
     [Fact]
+    public void PromotionProfileCanChangeNameAndPortraitWithinTheCandidatesGender()
+    {
+        var source = Scenario(day: 21);
+        var game = Started(source, 7);
+        // 男性候选只能用 786..820 的男性立绘，女性立绘或池外编号都会被拒绝。
+        Assert.Equal(SessionDisposition.Rejected,
+            game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 821))).Disposition);
+        Assert.Equal(SessionDisposition.Rejected,
+            game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 700))).Disposition);
+
+        var result = game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "夏侯", "清", 15, 800)));
+
+        Assert.Equal(SessionDisposition.Accepted, result.Disposition);
+        var restored = SaveService.Decode(SaveService.Encode(game), source);
+        var person = restored.Definitions.Officers.Single(p => p.Id == OfficerId);
+        Assert.Equal("夏侯清", person.Name);
+        Assert.Equal("portrait/800", person.PortraitKey);
+        Assert.Equal(13, restored.Trainees.Single().Countdown);
+    }
+
+    [Fact]
     public void LegacySaveWithoutPeriodsStillRestoresTraining()
     {
         var source = Scenario(day: 21);

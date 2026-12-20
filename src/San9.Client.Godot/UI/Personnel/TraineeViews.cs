@@ -30,8 +30,8 @@ public partial class TraineeMentorView : TraineeWindow
     protected override void Build()
     {
         if (EditProfile is not null)
-            AddChild(CommandWindow.CreateActionButton(Textures, "姓名与培养期", "edit",
-                new Rect2(RefPos(310, 920), new Vector2(180, 32)), EditProfile, 16));
+            AddChild(KinshipChrome.Action(Textures, new Rect2(RefPos(300, 920), new Vector2(232, 34)),
+                "姓名、立绘与培养期", 16, EditProfile));
         _policy = Screen.Policies.FirstOrDefault(p => p.Selected)?.Policy ?? 0;
         Body.Visible = false;
 
@@ -67,8 +67,8 @@ public partial class TraineeMentorView : TraineeWindow
         At(Text("trainee.field.mentor"), RefRect(758, 929, 158, 34), heading);
         _mentorChoice = At(Text(TraineeTextKeys.MentorNone), RefRect(909, 929, 167, 34), reading);
         if (!Screen.Mentors.IsEmpty)
-            AddChild(CommandWindow.CreateActionButton(Textures, "选择指导武将", "edit",
-                new Rect2(RefPos(1080, 920), new Vector2(RefSize(250, 0).X, 40)), OpenPicker, 16));
+            AddChild(KinshipChrome.Action(Textures, new Rect2(RefPos(1080, 920), new Vector2(RefSize(250, 0).X, 40)),
+                "选择指导武将", 16, OpenPicker));
 
         At(Text("trainee.field.policy"), RefRect(445, 982, 155, 36), heading);
         var group = new ButtonGroup { AllowUnpress = false };

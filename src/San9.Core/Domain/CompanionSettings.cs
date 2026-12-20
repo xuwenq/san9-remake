@@ -28,6 +28,8 @@ public sealed record CompanionSettings
     public bool TraineeAlwaysActivate { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool TraineeEveryXun { get; init; }
+    /// <summary>新生成小兵候选的女性比例（0～100，默认30，与50张候选立绘中15张女性的原比例一致）。</summary>
+    public int TraineeFemalePercent { get; init; } = 30;
     /// <summary>开启后，玩家势力可选择倭、乌丸、羌、山越、南蛮与异船等蛮族阵型。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PlayerBarbarianFormations { get; init; }
@@ -158,6 +160,8 @@ public sealed record CompanionSettings
             throw new ArgumentOutOfRangeException(nameof(MartialTacticDamageCoefficient), "Martial tactic damage coefficient must be between 5 and 10.");
         if (SnipingChanceCoefficient is < 0 or > 10)
             throw new ArgumentOutOfRangeException(nameof(SnipingChanceCoefficient), "Sniping chance coefficient must be between 0 and 10.");
+        if (TraineeFemalePercent is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(TraineeFemalePercent), "The trainee female percentage must be between 0 and 100.");
         ArgumentNullException.ThrowIfNull(TacticAllocation);
         TacticAllocation.Validate();
     }

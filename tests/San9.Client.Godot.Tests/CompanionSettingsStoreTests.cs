@@ -25,6 +25,7 @@ public sealed class CompanionSettingsStoreTests : IDisposable
             DisableComputerRewardTimingRestrictions = true,
             DisableComputerPrisonerExecution = true,
             TraineeEveryXun = true,
+            TraineeFemalePercent = 65,
             PlayerBarbarianFormations = true,
             SimplifyPrisonerReturn = true,
             DisablePlayerPrisonerExecution = true,
@@ -55,7 +56,8 @@ public sealed class CompanionSettingsStoreTests : IDisposable
             settings with { ComputerRevenuePercent = -1 }, settings with { ComputerHarvestPercent = -1 },
             settings with { CityBattleDamagePercent = -1 }, settings with { NoRetreatCaptureBonus = -1 },
             settings with { NoRetreatCaptureBonus = 101 }, settings with { BattleDeathProtectionThreshold = -1 },
-            settings with { DuelDeathCoefficient = -1 }, settings with { DuelDeathCoefficient = 11 } })
+            settings with { DuelDeathCoefficient = -1 }, settings with { DuelDeathCoefficient = 11 },
+            settings with { TraineeFemalePercent = -1 }, settings with { TraineeFemalePercent = 101 } })
             Assert.Throws<ArgumentOutOfRangeException>(() => store.Save(new(invalid, false)));
         foreach (var invalid in new[] {
             settings with { ComputerStrategyPermissions = null! }, settings with { PlayerDelegatedStrategyPermissions = null! },

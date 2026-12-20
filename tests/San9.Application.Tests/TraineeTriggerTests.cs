@@ -238,6 +238,29 @@ public sealed class TraineeTriggerTests
         Assert.Equal(stream, session.TraineeRandomState(PlayerForce));
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(100, true)]
+    public void TraineeFemalePercentControlsGeneratedGenderAndPortraitHalf(int percent, bool expectedFemale)
+    {
+        var session = NewSession();
+        session.ConfigureCompanion(CompanionSettings.Default with { TraineeFemalePercent = percent });
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.True(session.TryCreateTraineeCandidate(PlayerForce));
+            var record = Assert.Single(session.Trainees);
+            Assert.Equal(expectedFemale, record.IsFemale);
+            var person = session.Definitions.Officers.Single(p => p.Id == record.OfficerId);
+            Assert.Equal(expectedFemale, person.IsFemale);
+            int portraitId = TraineePortraitId(person.PortraitKey);
+            Assert.InRange(portraitId, expectedFemale ? 821 : 786, expectedFemale ? 835 : 820);
+            session.RemoveTrainee(record.OfficerId);
+        }
+    }
+
+    private static int TraineePortraitId(string? key) =>
+        key is not null && key.StartsWith("portrait/", StringComparison.Ordinal) && int.TryParse(key["portrait/".Length..], out int id) ? id : -1;
+
     private static TacticActivatedEvent Tactic(GameSession session, int tacticId, bool doubled,
         int forceId = PlayerForce, int officerId = RulerId) => new(session.Snapshot.Clock, 5, false, 9, false, tacticId,
         [new(officerId, tacticId)], doubled, 10);

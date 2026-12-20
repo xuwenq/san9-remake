@@ -372,6 +372,11 @@ public sealed partial class GameSession
                         !IsPlayerForce(candidate, record.ForceId) || !ValidPart(profile.Surname) || !ValidPart(profile.GivenName) ||
                         profile.Duration is < 1 or > 99 || record.Countdown <= 0)
                         return Rejected(SessionRejection.InvalidRequest);
+                    int? portraitId = profile.PortraitId;
+                    if (portraitId is int pid && (pid < Personnel.TraineeGeneration.FirstCandidatePortrait ||
+                        pid >= Personnel.TraineeGeneration.FirstCandidatePortrait + Personnel.TraineeGeneration.CandidatePortraitCount ||
+                        (pid - Personnel.TraineeGeneration.FirstCandidatePortrait >= 35) != record.IsFemale))
+                        return Rejected(SessionRejection.InvalidRequest);
                     string name = profile.Surname + profile.GivenName;
                     if (input.Definition.Content.OfficerCatalog.Values.Concat(input.Definition.Definitions.Officers)
                         .Any(p => p.Id != person.Id && p.Name == name) ||
@@ -379,7 +384,9 @@ public sealed partial class GameSession
                         return Rejected(SessionRejection.InvalidRequest);
                     int elapsed = record.TrainingDuration - record.Countdown;
                     if (profile.Duration <= elapsed) return Rejected(SessionRejection.InvalidRequest);
-                    updatedIdentity = input.Definition.PrepareIdentity(person with { Name = name, Surname = profile.Surname }, true);
+                    var updated = person with { Name = name, Surname = profile.Surname };
+                    if (portraitId is int chosenPortrait) updated = updated with { PortraitKey = $"portrait/{chosenPortrait}" };
+                    updatedIdentity = input.Definition.PrepareIdentity(updated, true);
                     candidate.ReplaceTrainee(record with { TrainingDuration = profile.Duration, Countdown = profile.Duration - elapsed });
                     break;
                 }

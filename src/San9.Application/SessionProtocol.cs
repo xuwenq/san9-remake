@@ -94,7 +94,8 @@ public sealed record ChronicleOperation(string Text) : SessionOperation;
 /// must replay like every other one (18-06).
 /// </summary>
 public sealed record PromoteTraineeOperation(int ForceId) : SessionOperation;
-public sealed record TraineeProfileOperation(int OfficerId, string Surname, string GivenName, int Duration) : SessionOperation;
+public sealed record TraineeProfileOperation(int OfficerId, string Surname, string GivenName, int Duration,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PortraitId = null) : SessionOperation;
 public sealed record TraineeMentorOperation(int OfficerId, int MentorId, int Policy) : SessionOperation;
 /// <summary>The player answered event 25 with one of the four menu slots; replays pass the same refusal gate.</summary>
 public sealed record TraineeTeachingOperation(int OfficerId, int Project) : SessionOperation;

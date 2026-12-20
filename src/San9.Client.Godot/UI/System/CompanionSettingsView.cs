@@ -345,7 +345,7 @@ public partial class CompanionSettingsView : ModalView
         button.Pressed += () =>
         {
             var prompt = new ConfirmationDialog { Title = "主动提拔小兵", OkButtonText = "提拔", CancelButtonText = "取消",
-                DialogText = "保存当前伴侣设置并立即提拔一名小兵？已有候选将直接激活。" };
+                DialogText = "保存当前伴侣设置并立即提拔一名小兵？已有候选将直接激活。", Theme = GameDialogTheme.Create(this) };
             prompt.Canceled += prompt.QueueFree;
             prompt.Confirmed += () => { prompt.QueueFree(); Finish(true); };
             AddChild(prompt); prompt.PopupCentered(new(540, 170));

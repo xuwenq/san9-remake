@@ -29,6 +29,7 @@ public static class StrictJson
                     type.Type == typeof(San9.Core.Domain.TraineeRecord) && property.Name == "trainingDuration";
                 if (type.Type == typeof(San9.Core.Domain.CompanionSettings) && property.Name == "traineeEveryXun") continue;
                 if (type.Type == typeof(San9.Core.Domain.CompanionSettings) && property.Name == "playerBarbarianFormations") continue;
+                if (type.Type == typeof(San9.Core.Domain.CompanionSettings) && property.Name == "traineeFemalePercent") continue;
                 if (property.Get is not null && !omitsNull && !legacyPeriod) property.IsRequired = true;
             }
         });

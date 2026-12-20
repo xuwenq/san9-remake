@@ -547,6 +547,7 @@ public partial class KinshipRelationView : KinshipWindow
             : $"迎娶 {name}。\n费用 {Overview.NextMarriageCost} 金；配偶忠诚锁定 255，君主身故后不改嫁。";
         var dialog = new ConfirmationDialog
         {
+            Theme = GameDialogTheme.Create(this),
             Title = title,
             DialogText = detail,
             OkButtonText = Mode == "sworn" ? "确认结义" : "确认婚姻",
@@ -567,6 +568,7 @@ public partial class KinshipRelationView : KinshipWindow
         }
         var dialog = new ConfirmationDialog
         {
+            Theme = GameDialogTheme.Create(this),
             Title = "确认破誓",
             DialogText = $"与 {person.Name} 破誓后，对方将转为在野，并在 10 年内不得仕于本势力。\n" +
                 "同组其他义兄弟忠诚 −5，关系不可恢复。",

@@ -19,6 +19,8 @@ public partial class InformationMenuButton : BaseButton
     public string? RichTitle { get; init; }
     public string DisplayText => _richLabel?.GetParsedText() ?? Title;
     public Func<bool, bool, bool, GameTextStyle> TextStyle { get; init; } = GameTextStyles.InformationMenu;
+    /// <summary>When set, the button draws this flat stylebox (hovered, pressed, disabled) instead of its skin textures.</summary>
+    public Func<bool, bool, bool, StyleBoxFlat>? SurfaceStyle { get; init; }
     public TextureScope Textures { get; init; } = null!;
     private readonly GameTextPresenter _text = new();
     private Label? _label;
@@ -86,6 +88,12 @@ public partial class InformationMenuButton : BaseButton
     public override void _Draw()
     {
         RefreshVisual();
+        if (SurfaceStyle is not null)
+        {
+            var state = _state ?? (false, false, Disabled);
+            DrawStyleBox(SurfaceStyle(state.Item1, state.Item2, state.Item3), new Rect2(Vector2.Zero, Size));
+            return;
+        }
         string suffix = VisualFrame == 0 ? "" : $"-{VisualFrame}";
         var left = Textures.Get(SkinPrefix + "-left" + suffix, this);
         var middle = Textures.Get(SkinPrefix + "-middle" + suffix, this);

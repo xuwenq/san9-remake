@@ -22,9 +22,25 @@ internal static class KinshipChrome
     internal static InformationMenuButton Action(TextureScope textures, Rect2 rect, string title, int fontSize,
         Action pressed, bool primary = false, bool disabled = false, bool cancel = false)
     {
-        string skin = cancel ? "cancel" : primary ? "accept" : "edit";
-        var button = CommandWindow.CreateActionButton(textures, title, skin, rect, pressed, fontSize);
-        button.Disabled = disabled;
+        if (primary || cancel)
+        {
+            var textured = CommandWindow.CreateActionButton(textures, title, cancel ? "cancel" : "accept", rect, pressed, fontSize);
+            textured.Disabled = disabled;
+            return textured;
+        }
+        // 普通操作按钮使用墨底铜边（与亲属页面板/页签一致），不再使用偏蓝的 deployment-edit 贴图。
+        var button = new InformationMenuButton
+        {
+            Title = title, Textures = textures, Position = rect.Position, Size = rect.Size,
+            TextStyle = (hovered, pressedState, isDisabled) => new(fontSize,
+                new Color(isDisabled ? "8f8676" : hovered || pressedState ? "ffe7a2" : "f3e5bf"),
+                GameTextEffect.Outline, new Color(isDisabled ? "1c1813" : "2a1a10")),
+            SurfaceStyle = (hovered, pressedState, isDisabled) => Box(
+                new Color(isDisabled ? "24211d" : pressedState ? "302016" : hovered ? "503825" : "3d2a1c"),
+                new Color(isDisabled ? "5a5143" : hovered ? "b68f60" : "95734f")),
+            Disabled = disabled,
+        };
+        button.Pressed += pressed;
         return button;
     }
 
@@ -130,24 +146,8 @@ public abstract partial class KinshipPortraitPage : FixedPage
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, MouseFilter = MouseFilterEnum.Ignore });
     }
 
-    protected AcceptDialog Roster(string title)
-    {
-        var theme = new Theme { DefaultFont = GetThemeFont("font"), DefaultFontSize = 17 };
-        foreach (string type in new[] { "Button", "LineEdit", "Label" })
-        {
-            theme.SetColor("font_color", type, new Color("f3e5bf"));
-            theme.SetColor("font_hover_color", type, new Color("ffe7a2"));
-            theme.SetColor("font_disabled_color", type, new Color("b8aa91"));
-        }
-        foreach (var (state, fill, edge) in new[] { ("normal", "242929", "796341"), ("hover", "433722", "cda45c"),
-            ("pressed", "5a3022", "e3ba75"), ("disabled", "201f20", "50463a") })
-            theme.SetStylebox(state, "Button", KinshipChrome.Box(new Color(fill), new Color(edge)));
-        theme.SetStylebox("normal", "LineEdit", KinshipChrome.Box(new Color("141b20"), new Color("836f4c")));
-        var panel = KinshipChrome.Box(new Color("191f24"), new Color("b49560"));
-        panel.ContentMarginLeft = panel.ContentMarginRight = panel.ContentMarginTop = panel.ContentMarginBottom = 14;
-        theme.SetStylebox("panel", "AcceptDialog", panel);
-        return new AcceptDialog { Theme = theme, Title = title, OkButtonText = "返回", Exclusive = true };
-    }
+    protected AcceptDialog Roster(string title) =>
+        new() { Theme = GameDialogTheme.Create(this), Title = title, OkButtonText = "返回", Exclusive = true };
 
     protected void Ruler(float x) => MakeSlot(x, "君主", Overview.RulerId,
         PersonName(Overview.RulerName, Overview.RulerNameKey), Overview.RulerPortrait);

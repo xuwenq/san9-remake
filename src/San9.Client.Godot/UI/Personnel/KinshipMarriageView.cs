@@ -194,6 +194,7 @@ public partial class KinshipMarriageView : KinshipPortraitPage
         string name = PersonName(candidate.Name, candidate.NameKey);
         var dialog = new ConfirmationDialog
         {
+            Theme = GameDialogTheme.Create(this),
             Title = "确认婚姻",
             DialogText = $"迎娶 {name}。\n费用 {Overview.NextMarriageCost} 金；配偶忠诚锁定 255，君主身故后不改嫁。",
             OkButtonText = "确认婚姻",

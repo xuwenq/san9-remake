@@ -73,7 +73,7 @@ internal static class TraineeTriggers
 
             // Re-read identities inside the loop: a previous trigger in the same operation already reserved a
             // name, a portrait and an officer id, and the next draw must see them as used.
-            if (Generate(session.ScenarioDefinition, world, session.TraineeRandomState(fact.ForceId), pools, fact, trigger, existing, rules) is { } generated)
+            if (Generate(session.ScenarioDefinition, world, session.Companion.TraineeFemalePercent, session.TraineeRandomState(fact.ForceId), pools, fact, trigger, existing, rules) is { } generated)
                 session.CommitTrainee(fact.ForceId, generated.Draft, generated.State);
         }
     }
@@ -83,12 +83,12 @@ internal static class TraineeTriggers
     {
         var world = simulation.Snapshot;
         if (Discoverer(world, force) is not int id || Officer(world, id) is not { } trigger) return null;
-        return Generate(definition, world, simulation.TraineeRandomState(force), pools, new(force, 1, id), trigger,
+        return Generate(definition, world, simulation.Companion.TraineeFemalePercent, simulation.TraineeRandomState(force), pools, new(force, 1, id), trigger,
             null, TacticRules(definition.Content));
     }
 
     private static (TraineeDraft Draft, ulong State)? Generate(ScenarioSessionDefinition definition, WorldSnapshot world,
-        ulong randomState, TraineeNamePools pools, TraineeTriggerFact fact, OfficerState trigger,
+        int femalePercent, ulong randomState, TraineeNamePools pools, TraineeTriggerFact fact, OfficerState trigger,
         TraineeRecord? existing, InitialTactics rules)
     {
         int triggerId = trigger.Id;
@@ -115,6 +115,7 @@ internal static class TraineeTriggers
             Surnames = pools.Surnames,
             MaleNames = pools.MaleNames,
             FemaleNames = pools.FemaleNames,
+            FemalePercent = femalePercent,
             UsedPortraits = UsedPortraits(currentDefinitions),
             UsedNames = pools.UsedNames.Union(UsedNames(currentDefinitions), StringComparer.Ordinal)
                 .Union(world.Simulation.VirtualChildren.Where(child => child.Named).Select(child => child.FullName))

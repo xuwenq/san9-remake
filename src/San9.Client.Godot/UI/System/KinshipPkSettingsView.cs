@@ -128,7 +128,7 @@ public partial class KinshipPkSettingsView : SettingsView
     {
         var plan = _worldDraft.Periods!;
         var dialog = new ConfirmationDialog { Title = "培养与生育周期 · 36 旬为一年", OkButtonText = "应用到草稿",
-            CancelButtonText = "取消", DialogHideOnOk = false };
+            CancelButtonText = "取消", DialogHideOnOk = false, Theme = GameDialogTheme.Create(this) };
         var body = new VBoxContainer();
         body.AddThemeConstantOverride("separation", 10);
         dialog.AddChild(body);
