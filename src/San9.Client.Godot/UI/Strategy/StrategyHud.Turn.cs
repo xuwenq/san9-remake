@@ -122,7 +122,11 @@ public partial class StrategyHud
         _advanceButton.Disabled = !Interaction.CanAdvance || traineeSpeech;
 
         _informationButton.Disabled = !Interaction.CanSave;
-        _functionsButton.Disabled = !Interaction.CanSave;
+        // 全托管（无玩家势力）时自动推进期间也要能打开功能菜单，以便在「选择玩家势力」收回控制权。
+        bool observerMenu = Session.View.PlayerForceId is null && !OverlayHost.HasModal &&
+            Turn.Screen is TurnScreen.Strategy or TurnScreen.Confirmation or TurnScreen.Preparing or TurnScreen.Playing
+                or TurnScreen.Presenting or TurnScreen.Entering or TurnScreen.Returning;
+        _functionsButton.Disabled = !(Interaction.CanSave || observerMenu);
         _minimap!.MouseFilter = Turn.CanBrowseMap ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         _turnDialog.Visible = Turn.Screen is TurnScreen.Confirmation or TurnScreen.Failed;
         if (Turn.Screen == TurnScreen.Failed)

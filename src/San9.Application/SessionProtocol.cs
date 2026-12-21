@@ -43,6 +43,7 @@ public sealed record RulesVersionWarning(string SavedVersion, string CurrentVers
 [JsonDerivedType(typeof(PkSettingsOperation), "pk-settings")]
 [JsonDerivedType(typeof(ForceControlOperation), "force-control")]
 [JsonDerivedType(typeof(HandOverAllForcesOperation), "hand-over-all-forces")]
+[JsonDerivedType(typeof(SelectPlayerForcesOperation), "select-player-forces")]
 [JsonDerivedType(typeof(ForceAiKindOperation), "force-ai-kind")]
 [JsonDerivedType(typeof(AllForcesAiKindOperation), "all-forces-ai-kind")]
 [JsonDerivedType(typeof(WorldEditOperation), "world-edit")]
@@ -54,6 +55,8 @@ public sealed record DeleteDeploymentPresetOperation(Guid PresetId) : SessionOpe
 public sealed record WorldEditOperation(WorldEditorKind Kind, ImmutableArray<WorldEdit> Edits) : SessionOperation;
 public sealed record ForceControlOperation(int ForceId, ControllerKind Kind) : SessionOperation;
 public sealed record HandOverAllForcesOperation : SessionOperation;
+/// <summary>Sets exactly which eligible forces are player-controlled; an empty list delegates every force.</summary>
+public sealed record SelectPlayerForcesOperation(ImmutableArray<int> ForceIds) : SessionOperation;
 /// <summary>Switches one seat between the original and the enhanced AI. Replays pass the same refusal gate.</summary>
 public sealed record ForceAiKindOperation(int ForceId, AiKind Kind) : SessionOperation;
 /// <summary>Applies one AI kind to every seat, including player seats that may later be handed over.</summary>

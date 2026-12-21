@@ -144,6 +144,7 @@ public sealed partial class GameSession
                     break;
                 case ForceControlOperation:
                 case HandOverAllForcesOperation:
+                case SelectPlayerForcesOperation:
                     if (request.ControllerId != "player")
                         return Rejected(SessionRejection.InvalidRequest);
                     if (candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null)
@@ -152,8 +153,10 @@ public sealed partial class GameSession
                     {
                         if (request.Operation is ForceControlOperation control)
                             candidate.SetForceControl(control.ForceId, control.Kind);
-                        else
+                        else if (request.Operation is HandOverAllForcesOperation)
                             candidate.HandOverAllForces();
+                        else
+                            candidate.SetPlayerForces(((SelectPlayerForcesOperation)request.Operation).ForceIds);
                     }
                     catch (ArgumentException) { return Rejected(SessionRejection.InvalidRequest); }
                     break;

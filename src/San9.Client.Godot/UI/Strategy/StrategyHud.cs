@@ -236,6 +236,7 @@ public partial class StrategyHud : Control
             ActivateSession = ActivateSession,
             ReturnToOpening = ReturnToOpening, LoadGame = LoadGame,
             ControlDelegated = ControlDelegated,
+            StopAutomaticRun = () => Turn.StopAtStrategyBoundary(),
             ReadSettings = ReadSettings,
             ApplyCompanionSettings = ApplyCompanionSettings,
             ReadFormationAppearance = ReadFormationAppearance,

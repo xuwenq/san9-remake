@@ -171,6 +171,50 @@ AdvanceInput();
     }
 
     [Fact]
+    public void SelectingPlayerForcesCanTakeBackFromFullDelegationAndReshapeMidGame()
+    {
+        var scenario = G01ScenarioTests.Fixture();
+        var session = GameSession.Start(scenario, 190);
+        Assert.Equal(1, session.View.PlayerForceId);
+
+        Assert.Equal(SessionDisposition.Accepted, session.Apply(session.Request(new SelectPlayerForcesOperation([2]))).Disposition);
+        Assert.Equal(2, session.View.PlayerForceId);
+        Assert.Equal(ControllerKind.Automatic, session.Snapshot.Simulation.Controls.Single(c => c.ForceId == 1).Kind);
+        Assert.Equal(ControllerKind.Player, session.Snapshot.Simulation.Controls.Single(c => c.ForceId == 2).Kind);
+
+        Assert.Equal(SessionDisposition.Accepted, session.Apply(session.Request(new SelectPlayerForcesOperation([]))).Disposition);
+        Assert.Null(session.View.PlayerForceId);
+        Assert.All(session.Snapshot.Simulation.Controls, c => Assert.Equal(ControllerKind.Automatic, c.Kind));
+
+        // 全托管存档读回后仍可在稳定边界收回控制权。
+        var restored = SaveService.Decode(SaveService.Encode(session), scenario);
+        Assert.Equal(SessionDisposition.Accepted, restored.Apply(restored.Request(new SelectPlayerForcesOperation([1]))).Disposition);
+        Assert.Equal(1, restored.View.PlayerForceId);
+        Assert.Equal(1, restored.Snapshot.Simulation.Controls[0].ForceId);
+        Assert.Equal(ControllerKind.Player, restored.Snapshot.Simulation.Controls[0].Kind);
+
+        Assert.Equal(SessionDisposition.Accepted, restored.Apply(restored.Request(new SelectPlayerForcesOperation([1, 2]))).Disposition);
+        Assert.Equal(2, restored.Snapshot.Simulation.Controls.Count(c => c.Kind == ControllerKind.Player));
+        Assert.Equal(1, restored.View.PlayerForceId);
+    }
+
+    [Fact]
+    public void SelectingPlayerForcesRejectsInvalidOrUnstableRequestsAtomically()
+    {
+        var session = GameSession.Start(G01ScenarioTests.Fixture(), 190);
+        var before = session.Capture();
+        Assert.Equal(SessionRejection.InvalidRequest, session.Apply(session.Request(new SelectPlayerForcesOperation([999]))).Rejection);
+        Assert.Equal(SessionRejection.InvalidRequest, session.Apply(session.Request(new SelectPlayerForcesOperation([1, 1]))).Rejection);
+        Assert.Equal(SessionRejection.InvalidRequest, session.Apply(session.Request(new SelectPlayerForcesOperation([2]), "ai:2")).Rejection);
+        StateAssert.Equal(before, session.Capture());
+        session.Apply(session.Request(new PrepareAdvanceOperation()));
+        session.Apply(session.Request(new AdvanceDayOperation()));
+        var mid = session.CaptureCurrentState();
+        Assert.Equal(SessionRejection.NotStable, session.Apply(session.Request(new SelectPlayerForcesOperation([2]))).Rejection);
+        StateAssert.Equal(mid, session.CaptureCurrentState());
+    }
+
+    [Fact]
     public void DailyAdvancementCannotChangeControl()
     {
         var session = GameSession.Start(G01ScenarioTests.Fixture(), 190);

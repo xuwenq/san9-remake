@@ -84,7 +84,11 @@ public sealed class TurnPresentation(GameSession session, bool enterStrategy = f
     public void StopAtStrategyBoundary()
     {
         if (CanStopAtStrategyBoundary)
+        {
             _stopAtBoundary = true;
+            // 玩家在全托管时按过「静止」也会在这里恢复推进，先走完本旬到稳定边界再停。
+            Paused = false;
+        }
     }
 
     public bool Request(bool requireConfirmation = true)

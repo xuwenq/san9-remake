@@ -26,6 +26,8 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
     public Func<Task> ReturnToOpening { get; init; } = null!;
     public Func<SlotSaveDocument, Task> LoadGame { get; init; } = null!;
     public Action ControlDelegated { get; init; } = null!;
+    /// <summary>请求自动推进在本旬结算后停在战略画面（全托管观察者打开功能菜单时用）。</summary>
+    public Action StopAutomaticRun { get; init; } = () => { };
     public Func<Settings.UserSettings> ReadSettings { get; init; } = null!;
     public Action<Settings.UserSettings> ApplySettings { get; init; } = null!;
     public Func<bool> ReadFormationAppearance { get; init; } = () => false;
@@ -50,14 +52,40 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         if (_busy) return;
         Browser.Close();
         ReplacePage(null);
+        // 全托管观察者：打开功能菜单时请求自动推进在本旬结束停在战略画面，以便收回控制权。
+        if (Session.View.PlayerForceId is null) StopAutomaticRun();
         _textures ??= Service.CreateScope();
         _textures.RequestPrefixes("information-menu-", "save-load-", "message-");
         Show();
         ReplacePage(new FunctionsMenuView { AnchorControl = MenuAnchor, Textures = _textures, Texts = Texts, Open = Open,
             OpenEnvironment = OpenEnvironment, OpenPkSettings = OpenPkSettings, OpenExit = OpenExit, Closed = Close,
-            OpenCompanionSettings = OpenCompanionSettings, CanConfigureCompanion = () => Session.CanEditWorld,
+            OpenCompanionSettings = OpenCompanionSettings, OpenPlayerForces = OpenPlayerForces,
+            CanConfigureCompanion = () => Session.CanEditWorld,
             ReturnToOpening = RequestReturnToOpening,
             OpenEditor = OpenEditor, CanEdit = kind => Session.CanEditWorld && WorldEditing.Candidates(Session.Snapshot, kind).Count > 0 });
+    }
+
+    private void OpenPlayerForces()
+    {
+        if (_busy) return;
+        if (Session.View.PlayerForceId is null) StopAutomaticRun();
+        _textures!.RequestPrefixes("save-load-", "message-");
+        ReplacePage(new PlayerForcesView
+        {
+            Session = Session, Texts = Texts, Closed = Close, Submit = SubmitPlayerForces
+        });
+    }
+
+    private string? SubmitPlayerForces(System.Collections.Immutable.ImmutableArray<int> forceIds)
+    {
+        if (_busy) return "正在处理，请稍候。";
+        var result = Session.Apply(Session.Request(new SelectPlayerForcesOperation(forceIds)));
+        if (result.Disposition != SessionDisposition.Accepted)
+            return $"切换失败：{result.Rejection}";
+        _busy = true;
+        var token = _lifetime.Token;
+        Callable.From(() => { if (!token.IsCancellationRequested) ControlDelegated(); }).CallDeferred();
+        return null;
     }
     private void OpenEditor(WorldEditorKind kind)
     {

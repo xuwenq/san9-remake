@@ -20,10 +20,12 @@ internal static class GameDialogTheme
             theme.SetColor("font_color", type, new Color("f3e5bf"));
             theme.SetColor("font_hover_color", type, new Color("ffe7a2"));
             theme.SetColor("font_pressed_color", type, new Color("ffe7a2"));
+            theme.SetColor("font_hover_pressed_color", type, new Color("ffe7a2"));
             theme.SetColor("font_disabled_color", type, new Color("b8aa91"));
         }
         foreach (var (state, fill, edge) in new[] { ("normal", "2c241b", "7d6742"), ("hover", "453724", "cda45c"),
-            ("pressed", "5a3022", "e3ba75"), ("disabled", "201f20", "50463a") })
+            ("pressed", "4a3a22", "e3ba75"), ("hover_pressed", "5a4728", "f0d3a3"),
+            ("disabled", "201f20", "50463a"), ("focus", "00000000", "cda45c") })
             theme.SetStylebox(state, "Button", KinshipChrome.Box(new Color(fill), new Color(edge)));
         theme.SetStylebox("normal", "LineEdit", KinshipChrome.Box(new Color("141b20"), new Color("836f4c")));
         theme.SetStylebox("focus", "LineEdit", KinshipChrome.Box(new Color("141b20"), new Color("cda45c")));
