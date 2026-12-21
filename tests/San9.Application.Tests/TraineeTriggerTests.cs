@@ -336,7 +336,25 @@ public sealed class TraineeTriggerTests
         Assert.Equal(TraineeStage.Training, after.Stage);
     }
 
-    private static GameSession NewSession(int forceCount = 1, bool withNames = true, bool tieredTactics = false)
+    // 暂离失踪或被放弃的候选不会再成为武将，但会话定义保留其身份编号以防重用；存档重载必须仍被接受。
+    [Fact]
+    public void LostTraineeIdentityWithoutWorldOfficerStillReloads()
+    {
+        ScenarioInitialState? definition = null;
+        var session = NewSession(prepared: source => definition = source);
+        Assert.True(session.TryCreateTraineeCandidate(PlayerForce));
+        var record = Assert.Single(session.Trainees);
+        session.RemoveTrainee(record.OfficerId);
+
+        var restored = SaveService.Decode(SaveService.Encode(session), definition!);
+
+        Assert.Empty(restored.Trainees);
+        Assert.Contains(record.OfficerId, restored.Definitions.OfficerIds);
+        Assert.DoesNotContain(restored.Snapshot.Officers, officer => officer.Id == record.OfficerId);
+    }
+
+    private static GameSession NewSession(int forceCount = 1, bool withNames = true, bool tieredTactics = false,
+        Action<ScenarioInitialState>? prepared = null)
     {
         var source = Scenario(forceCount);
         int width = source.Settlements.Select(s => s.X + 1).DefaultIfEmpty(1).Max();
@@ -356,6 +374,7 @@ public sealed class TraineeTriggerTests
                     .Select(id => new TacticCatalogDefinition(id, $"tactic.{id}")).ToArray()
             }
         };
+        prepared?.Invoke(source);
         var session = GameSession.Start(source, 7);
         var entries = new Dictionary<string, string>();
         foreach (var officer in source.Officers)

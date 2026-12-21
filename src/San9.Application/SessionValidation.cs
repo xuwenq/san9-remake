@@ -65,8 +65,14 @@ internal static class SessionValidation
         var childrenAwaitingAdmission = snapshot.World.Simulation.VirtualChildren
             .Where(child => child.Named && !child.IsAdult && addedPeople.Contains(child.Id))
             .Select(child => child.Id).ToHashSet();
-        Same(initialPeople.Where(id => !pendingTraineePeople.Contains(id) && !childrenAwaitingAdmission.Contains(id)),
-            snapshot.World.Officers.Select(o => o.Id));
+        // Runtime-created identities (promoted trainees, named children) keep their reserved id in the
+        // session definitions even when the person never becomes an officer: a trainee can be lost while
+        // away or abandoned when its force leaves player control, and a named child can die before admission.
+        var worldPeople = snapshot.World.Officers.Select(o => o.Id).ToHashSet();
+        static bool RuntimeCreated(int id) => OfficerIdentityRanges.Contains(OfficerIdentityRanges.Trainee, id) ||
+            OfficerIdentityRanges.Contains(OfficerIdentityRanges.Child, id);
+        Same(initialPeople.Where(id => !pendingTraineePeople.Contains(id) && !childrenAwaitingAdmission.Contains(id) &&
+                !(RuntimeCreated(id) && !worldPeople.Contains(id))), worldPeople);
         // Field units are created and absorbed at runtime; identities are allocated by the world.
         if (snapshot.World.Units.Any(u => u.ServicePlaceId is int home &&
             !content.Settlements.Any(s => s.Id == home) && !content.UnbuiltPlaces.Any(p => p.Id == home)))
