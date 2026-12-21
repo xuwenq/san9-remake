@@ -67,7 +67,8 @@ internal static class FullDialogueArt
             MouseFilter = Control.MouseFilterEnum.Ignore
         });
         // No smoke-wisps overlay: the mist carries its own texture and the overlay would only add a pale haze behind the text.
-        return (Caption(0, new(114, 36), Name, true), Caption(FactionGap, new(114, 26), Faction, false));
+        // 姓名栏略加宽（114→132）：30px 字号原先约显示 3.7 个汉字，四字姓名会被裁掉；同时仍不压到正文（x=373）。
+        return (Caption(0, new(132, 36), Name, true), Caption(FactionGap, new(132, 26), Faction, false));
 
         Label Caption(float offsetY, Vector2 size, GameTextStyle style, bool bold)
         {
