@@ -6,7 +6,7 @@ namespace San9.Core.Simulation;
 public enum SimulationBoundary { New, Stable, Terminal, AwaitingDecision, Advancing }
 public enum ControllerKind { Player, Automatic }
 /// <summary>Which AI implementation drives an automatic seat. Never part of any random derivation key.</summary>
-public enum AiKind { Original = 0, Enhanced = 1 }
+public enum AiKind { Original = 0, Enhanced = 1, Mushu = 2 }
 /// <summary>
 /// One control seat. The AI kind is orthogonal to the controller kind: player seats ignore it and it survives every
 /// control transfer. It is a required save field, so the save format version moves with it; seats that do not opt in

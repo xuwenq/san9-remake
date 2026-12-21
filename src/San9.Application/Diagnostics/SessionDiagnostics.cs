@@ -10,7 +10,7 @@ namespace San9.Application.Diagnostics;
 public sealed record SessionDiagnosticSnapshot(WorldDiagnosticSnapshot World, ImmutableArray<SessionRecord> Records,
     ImmutableArray<ChronicleEntry> Chronicle, ImmutableList<ChronicleFact> History, SavedEnding? Ending, ImmutableDictionary<int, Presentation.StrategicContextState> StrategicContexts,
     long NextOperationSequence, ControllerKind PlayerForceController, AI.OriginalAiState OriginalAi,
-    ImmutableArray<DeploymentPreset> DeploymentPresets, San9.Content.Scenarios.SessionDefinitions Definitions);
+    AI.Mushu.MushuAiState? MushuAi, ImmutableArray<DeploymentPreset> DeploymentPresets, San9.Content.Scenarios.SessionDefinitions Definitions);
 
 public static class SessionDiagnostics
 {
@@ -20,7 +20,7 @@ public static class SessionDiagnostics
 
     public static SessionDiagnosticSnapshot Capture(SessionSnapshot session) => new(WorldDiagnostics.Capture(session.World),
         session.Records, session.Chronicle, session.History, session.Ending, session.StrategicContexts,
-        session.NextOperationSequence, session.PlayerForceController, session.OriginalAi, session.DeploymentPresets, session.Definitions);
+        session.NextOperationSequence, session.PlayerForceController, session.OriginalAi, session.MushuAi, session.DeploymentPresets, session.Definitions);
 
     public static JsonElement Serialize(SessionSnapshot session) =>
         JsonSerializer.SerializeToElement(Capture(session), SessionDiagnosticJsonContext.Default.SessionDiagnosticSnapshot);
@@ -47,6 +47,7 @@ public static class SessionDiagnostics
             comparison.Check(expected.History, actual.History, "$.history") &&
             comparison.Check(expected.NextOperationSequence, actual.NextOperationSequence, "$.nextOperationSequence") &&
             comparison.Check(expected.OriginalAi, actual.OriginalAi, "$.originalAi") &&
+            comparison.Check(expected.MushuAi, actual.MushuAi, "$.mushuAi") &&
             comparison.Check(expected.PlayerForceController, actual.PlayerForceController, "$.playerForceController") &&
             comparison.Check(expected.Records, actual.Records, "$.records") &&
             comparison.Check(expected.Definitions, actual.Definitions, "$.definitions") &&

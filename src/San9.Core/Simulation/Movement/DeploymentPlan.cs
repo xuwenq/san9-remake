@@ -43,12 +43,7 @@ public sealed class DeploymentPlan
     public CommandRejection TryPrepare(DeployUnitCommand command, out PreparedDeployment? prepared)
     {
         prepared = null;
-        if (engine.Revision != revision || invalidated) return CommandRejection.NotStable;
-        var rejection = engine.CheckDeploymentEnvelope(context, command);
-        if (rejection != CommandRejection.None) return rejection;
-        if (issuer is int owner && owner != command.IssuerId) return CommandRejection.NotActiveController;
-        rejection = MilitaryMovement.PrepareDeployment(world, command, rules.Military, rules.Governance, rules.Treasures,
-            UnitPurpose.Combat, 0, 0, out var data, this);
+        var rejection = Preview(command, out var data);
         if (rejection != CommandRejection.None) return rejection;
         issuer = command.IssuerId;
         prepared = new(this, Count, command, data!);
@@ -62,8 +57,19 @@ public sealed class DeploymentPlan
         return CommandRejection.None;
     }
 
+    internal CommandRejection Preview(DeployUnitCommand command, out MilitaryMovement.DeploymentPreparation? preparation)
+    {
+        preparation = null;
+        if (engine.Revision != revision || invalidated) return CommandRejection.NotStable;
+        var rejection = engine.CheckDeploymentEnvelope(context, command);
+        if (rejection != CommandRejection.None) return rejection;
+        if (issuer is int owner && owner != command.IssuerId) return CommandRejection.NotActiveController;
+        return MilitaryMovement.PrepareDeployment(world, command, rules.Military, rules.Governance, rules.Treasures,
+            UnitPurpose.Combat, 0, 0, out preparation, this);
+    }
+    internal bool BelongsTo(SimulationEngine owner) => ReferenceEquals(owner, engine);
     internal bool Matches(SimulationEngine owner, CommandContext caller, DeployUnitCommand command, PreparedDeployment prepared) =>
-        ReferenceEquals(owner, engine) && caller.ControllerId == context.ControllerId &&
+        BelongsTo(owner) && caller.ControllerId == context.ControllerId &&
         command with { CommandId = prepared.Command.CommandId, Sequence = prepared.Command.Sequence } == prepared.Command;
     internal bool CanReuse(PreparedDeployment prepared, long currentRevision) =>
         !invalidated && prepared.Index == committed && currentRevision == revision + committed;

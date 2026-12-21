@@ -37,6 +37,29 @@ public sealed class MilitaryRouteQueryContext
     public MilitaryRoutePlan Plan(UnitState unit, int? movingUnit, int maximumDays = 4096, int maximumExpanded = 100000) =>
         MilitaryRouteQuery.Plan(World, rules, unit, movingUnit, maximumDays, maximumExpanded);
 
+    /// <summary>Trace the coarse route of a committed waypoint order and time each cell on that route.</summary>
+    public ImmutableArray<(MapCell Cell, int Days)> TraceWaypoint(UnitState unit, int maximumCells)
+    {
+        if (unit.ActiveWaypoint is null || unit.EffectiveOrder is null || unit.FormationId is null) return [];
+        var travel = rules.Travel(unit);
+        if (travel.DailyBudget <= 0) return [];
+        var route = MilitaryRouteQuery.Estimate(World, rules, unit, unit.Id, new(100000));
+        if (route.Status != RouteReachability.Reachable) return [];
+        var trace = ImmutableArray.CreateBuilder<(MapCell, int)>();
+        var origin = unit.Cell;
+        int start = route.Cells.Length > 1 && route.Cells[0] == origin ? 1 : 0;
+        long cost = 0;
+        for (int i = start; i < route.Cells.Length && i - start < maximumCells; i++)
+        {
+            var cell = route.Cells[i];
+            var point = MapCoordinates.Center(cell);
+            if ((i != 0 || cell != origin) && travel.Map.TerrainPassageCost(point, travel.Mode) is not null)
+                cost += travel.Map.Reweight(travel.Map.PassageComponents(point, travel.Mode) * MapCoordinates.UnitsPerCell);
+            trace.Add((cell, (int)Math.Min(int.MaxValue, (cost + travel.DailyBudget - 1) / travel.DailyBudget)));
+        }
+        return trace.ToImmutable();
+    }
+
     /// <summary>One strategic search; frozen occupancy affects route selection, never adds to travel time.
     /// This estimate does not guarantee that daily movement will reach the destination on that day.</summary>
     public MilitaryRouteEstimate Estimate(UnitState unit, int? movingUnit, int maximumExpanded = 100000)
@@ -73,9 +96,9 @@ public sealed class MilitaryRouteQueryContext
         return route;
     }
 
-    public WorldPosition? DeploymentPosition(SettlementState source, int land, int? naval, int owner, UnitPolicies policies)
+    public WorldPosition? DeploymentPosition(SettlementState source, int land, int? naval, int owner, UnitPolicies policies, uint soldiers = 1)
     {
-        var travel = rules.Travel(land, naval);
+        var travel = rules.Travel(land, naval, soldiers);
         if (travel.DailyBudget <= 0 || !rules.TryPlace(source, out var place)) return null;
         var key = (owner, policies);
         if (!deploymentOccupancy.TryGetValue(key, out var occupancy))

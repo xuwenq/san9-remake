@@ -16,6 +16,7 @@ public sealed partial class GameSession
         simulation.ConfigureReservedOfficerIds(definition.Content.OfficerCatalog.Keys.Concat(definition.Definitions.OfficerIds));
         _lastXunStartDay = simulation.Snapshot.Clock.DayNumber;
         _originalAi = OriginalAiState.Create(definition.Content);
+        _mushuAi = AI.Mushu.MushuAiState.Create(definition.Content);
         _initialEvents = simulation.InitialEvents;
         _snapshotSource = new(definition.Content, definition.Rules, definition.Definitions);
         _view = _snapshotSource.Project(simulation.Snapshot, simulation.Companion);
@@ -101,6 +102,9 @@ public sealed partial class GameSession
         session._ending = EndingSession.RestoreSelection(owned, session.Snapshot, snapshot.Ending);
         session._strategicContexts = Presentation.StrategicContext.RestorePublications(session.View, snapshot.StrategicContexts);
         session._originalAi = snapshot.OriginalAi.Restore(session.Snapshot, owned.Content);
+        session._mushuAi = snapshot.MushuAi is { } mushu
+            ? mushu.Restore(session.Snapshot, owned.Content)
+            : AI.Mushu.MushuAiState.Create(owned.Content).Reconcile(session.Snapshot);
         session.PlayerForceController = snapshot.PlayerForceController;
         session.InitialPlayerForceIds = snapshot.InitialPlayerForceIds;
         session.HasUnsavedChanges = false;

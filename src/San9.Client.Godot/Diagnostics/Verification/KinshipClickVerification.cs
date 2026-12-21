@@ -284,7 +284,7 @@ public partial class ClientVerification
         Check(aiOriginal.Length == 5, $"The AI tab showed {aiOriginal.Length} force rows instead of five.");
         Check(Descendants<EnvironmentOptionButton>(pk).Any(b => b.Title is "上一页" or "下一页"),
             "The AI tab did not show its page buttons.");
-        var aiSwitch = Descendants<EnvironmentOptionButton>(pk).Where(b => b.Title == "新AI").ToArray();
+        var aiSwitch = Descendants<EnvironmentOptionButton>(pk).Where(b => b.Title == "小兵AI").ToArray();
         await ClickControl(aiSwitch[0]);
         Check(aiSwitch[0].Selected, "The AI switch did not change.");
         await Capture(Path.Combine(output, "00d-pk-ai.png"));

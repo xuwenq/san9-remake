@@ -90,6 +90,7 @@ public sealed class AiKindSplitTests
     [Theory]
     [InlineData(AiKind.Original)]
     [InlineData(AiKind.Enhanced)]
+    [InlineData(AiKind.Mushu)]
     public void EachAutomaticStrategyIsDeterministicAcrossXuns(AiKind kind)
     {
         var scenario = G01ScenarioTests.Fixture();
@@ -109,13 +110,14 @@ public sealed class AiKindSplitTests
     [Theory]
     [InlineData(AiKind.Original)]
     [InlineData(AiKind.Enhanced)]
+    [InlineData(AiKind.Mushu)]
     public void ChangingTheNextSeatDoesNotAlterTheCurrentAutomaticTurn(AiKind current)
     {
         var scenario = G01ScenarioTests.Fixture();
         var baseline = GameSession.Start(scenario, 190, playerForceController: ControllerKind.Automatic,
             aiKindSelector: _ => current);
         var active = baseline.Snapshot.Simulation.Controls[0];
-        var other = current == AiKind.Original ? AiKind.Enhanced : AiKind.Original;
+        var other = current == AiKind.Original ? AiKind.Enhanced : current == AiKind.Enhanced ? AiKind.Mushu : AiKind.Original;
         var mixed = GameSession.Start(scenario, 190, playerForceController: ControllerKind.Automatic,
             aiKindSelector: id => id == active.ForceId ? current : other);
 
@@ -132,5 +134,47 @@ public sealed class AiKindSplitTests
                 Controls = simulation.Controls.Select(seat => seat with { AiKind = current }).ToImmutableArray()
             }
         });
+    }
+
+    [Fact]
+    public void MushuStateSurvivesSaveAndReplayWithMixedSeats()
+    {
+        var scenario = G01ScenarioTests.Fixture();
+        var session = GameSession.Start(scenario, 190, playerForceController: ControllerKind.Automatic,
+            aiKindSelector: id => id == 1 ? AiKind.Mushu : AiKind.Original);
+        Assert.Contains("mushuAi", System.Text.Encoding.UTF8.GetString(SaveService.Encode(session)));
+        session.AdvanceXun();
+        var restored = SaveService.Decode(SaveService.Encode(session), scenario);
+        StateAssert.Equal(session.Capture(), restored.Capture());
+        Assert.NotNull(restored.MushuAi.TurnOpening is null ? restored.MushuAi : restored.MushuAi);
+        restored.AdvanceXun();
+        Assert.Equal(AiKind.Mushu, restored.Snapshot.Simulation.Controls.Single(c => c.ForceId == 1).AiKind);
+    }
+
+    [Fact]
+    public void MushuTurnsReplayFromCommandLog()
+    {
+        var scenario = G01ScenarioTests.Fixture();
+        GameSession Start() => GameSession.Start(scenario, 190, playerForceController: ControllerKind.Automatic,
+            aiKindSelector: id => id == 1 ? AiKind.Mushu : AiKind.Original);
+        var session = Start();
+        var header = San9.Application.Persistence.CommandLogService.CreateHeader(session);
+        var requests = new List<SessionRequest>();
+        for (int xun = 0; xun < 2; xun++)
+        {
+            var request = session.Request(new AdvanceOperation());
+            Assert.Equal(SessionDisposition.Accepted, session.Apply(request).Disposition);
+            requests.Add(request);
+        }
+        string path = Path.Combine(Path.GetTempPath(), $"san9-mushu-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            San9.Application.Persistence.CommandLogService.Write(path, header, requests);
+            var replay = Start();
+            var result = San9.Application.Persistence.CommandLogService.Replay(path, replay);
+            Assert.Null(result.FirstFailure);
+            StateAssert.Equal(session.Capture(), replay.Capture());
+        }
+        finally { File.Delete(path); }
     }
 }

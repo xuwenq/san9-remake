@@ -25,7 +25,10 @@ public sealed partial class GameSession
     public ImmutableArray<DeploymentPreset> DeploymentPresets { get; private set; } = [];
     private bool _executing;
     internal bool IsExecuting => _executing;
-    public bool CanEditWorld => !_executing && Snapshot.Simulation.Boundary == SimulationBoundary.Stable && _originalAi.Continuation is null;
+    public bool CanEditWorld => !_executing && Snapshot.Simulation.Boundary == SimulationBoundary.Stable && !AiContinuationPending;
+    internal bool AiContinuationPending => _originalAi.Continuation is not null || _mushuAi.Continuation is not null;
+    internal static bool HasMushuSeat(WorldSnapshot world) => world.Simulation.Controls.Any(c =>
+        c.Kind == ControllerKind.Automatic && c.AiKind == AiKind.Mushu);
     private SavedEnding? _ending;
     /// <summary>Initial controller configuration, used to reconstruct command logs.</summary>
     public ImmutableArray<int> InitialPlayerForceIds { get; private set; } = [];
@@ -36,14 +39,16 @@ public sealed partial class GameSession
     public void ConfigureCompanion(CompanionSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (_executing || _originalAi.Continuation is not null ||
+        if (_executing || AiContinuationPending ||
             Snapshot.Simulation.Boundary is not (SimulationBoundary.Stable or SimulationBoundary.Terminal))
             throw new InvalidOperationException("Companion settings require an idle stable session.");
         _simulation.ConfigureCompanion(settings);
         _view = _snapshotSource.Project(Snapshot, Companion);
     }
     private OriginalAiState _originalAi;
+    private AI.Mushu.MushuAiState _mushuAi = null!;
     public OriginalAiState OriginalAi => _originalAi;
+    public AI.Mushu.MushuAiState MushuAi => _mushuAi;
     public ImmutableArray<OriginalAiWorkReport> LastOriginalAiWork { get; private set; } = [];
     private ImmutableDictionary<int, StrategicContextState> _strategicContexts = ImmutableDictionary<int, StrategicContextState>.Empty;
     public StrategicContextState StrategicContext => View.PlayerForceId is int force
@@ -79,7 +84,7 @@ public sealed partial class GameSession
     /// <summary>Adds a person the scenario never defined, as one validated and deterministic world transaction.</summary>
     public IReadOnlyList<DomainEvent> InsertOfficer(OfficerState officer)
     {
-        if (_executing || Snapshot.Simulation.Boundary != SimulationBoundary.Stable || _originalAi.Continuation is not null)
+        if (_executing || Snapshot.Simulation.Boundary != SimulationBoundary.Stable || AiContinuationPending)
             throw new InvalidOperationException("Adding a person requires an idle stable session.");
         var events = _simulation.InsertOfficer(officer);
         _view = _snapshotSource.Project(Snapshot, Companion);
@@ -136,7 +141,7 @@ public sealed partial class GameSession
     }
 
     public bool CanChangeForceControl => !_executing && Snapshot.Simulation.Boundary == SimulationBoundary.Stable &&
-        _originalAi.Continuation is null;
+        !AiContinuationPending;
 
     public SessionResult HandOverForce(int forceId) => Apply(Request(new ForceControlOperation(forceId, ControllerKind.Automatic)));
 

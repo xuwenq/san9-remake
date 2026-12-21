@@ -79,6 +79,6 @@ public sealed partial class GameSession
         var records = _records.ToImmutableArray();
         var chronicle = _chronicle.ToImmutableArray();
         return _capture = new(world, records, chronicle, NextOperationSequence)
-            { ScenarioId = _definition.Content.ScenarioId, ContentSetId = _definition.Content.ContentSetId, Definitions = Definitions, InitialPlayerForceIds = InitialPlayerForceIds, Ending = _ending, StrategicContexts = _strategicContexts, PlayerForceController = PlayerForceController, OriginalAi = _originalAi, History = History, DeploymentPresets = DeploymentPresets };
+            { ScenarioId = _definition.Content.ScenarioId, ContentSetId = _definition.Content.ContentSetId, Definitions = Definitions, InitialPlayerForceIds = InitialPlayerForceIds, Ending = _ending, StrategicContexts = _strategicContexts, PlayerForceController = PlayerForceController, OriginalAi = _originalAi, MushuAi = HasMushuSeat(world) || _mushuAi.TurnOpening is not null ? _mushuAi : null, History = History, DeploymentPresets = DeploymentPresets };
     }
 }

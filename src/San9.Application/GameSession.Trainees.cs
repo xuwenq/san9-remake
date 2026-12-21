@@ -140,7 +140,7 @@ public sealed partial class GameSession
 
     private void RequireIdleForTrainees()
     {
-        if (_executing || Snapshot.Simulation.Boundary != SimulationBoundary.Stable || _originalAi.Continuation is not null)
+        if (_executing || Snapshot.Simulation.Boundary != SimulationBoundary.Stable || AiContinuationPending)
             throw new InvalidOperationException("Changing promotion records requires an idle stable session.");
     }
 

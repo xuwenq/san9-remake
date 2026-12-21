@@ -10,12 +10,12 @@ public sealed partial class GameSession
 {
     // Captured on the owner thread. Calculation forks the engine and never accesses the live session.
     internal sealed record OperationInput(SimulationEngine Simulation, ScenarioSessionDefinition Definition,
-        StrategySnapshot View, long Sequence, OriginalAiState OriginalAi,
+        StrategySnapshot View, long Sequence, OriginalAiState OriginalAi, AI.Mushu.MushuAiState MushuAi,
         SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts, MeritLedger Ledger,
         ImmutableArray<DeploymentPreset> DeploymentPresets, Personnel.TraineeNamePools? Names);
 
     internal sealed record OperationCommit(SimulationEngine Simulation, OriginalAiState OriginalAi,
-        ImmutableArray<OriginalAiWorkReport> AiReports, SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts,
+        AI.Mushu.MushuAiState MushuAi, ImmutableArray<OriginalAiWorkReport> AiReports, SavedEnding? Ending, ImmutableDictionary<int, StrategicContextState> StrategicContexts,
         MeritLedger Ledger, SessionRecord[] Records, ChronicleEntry? Note, ImmutableArray<DeploymentPreset> DeploymentPresets,
         San9.Content.Scenarios.SessionDefinitions? UpdatedIdentity);
 
@@ -26,7 +26,7 @@ public sealed partial class GameSession
     }
 
     private OperationInput CaptureOperationInput() => new(_simulation, _definition, View,
-        NextOperationSequence, _originalAi, _ending, _strategicContexts, Ledger, DeploymentPresets, TraineeNames);
+        NextOperationSequence, _originalAi, _mushuAi, _ending, _strategicContexts, Ledger, DeploymentPresets, TraineeNames);
 
     public event Action<string>? Diagnostic;
 
@@ -38,7 +38,7 @@ public sealed partial class GameSession
             string type = request?.Operation is CommandOperation command ? command.Command?.GetType().Name ?? "null" :
                 request?.Operation?.GetType().Name ?? "none";
             sink($"seq={request?.Sequence ?? NextOperationSequence} op={type} day={Snapshot.Clock.DayNumber} " +
-                $"boundary={Snapshot.Simulation.Boundary} aiPending={_originalAi.Continuation is not null} {status} {error}");
+                $"boundary={Snapshot.Simulation.Boundary} aiPending={AiContinuationPending} {status} {error}");
         }
         catch (Exception) { /* A diagnostic listener must never affect publication. */ }
     }
@@ -85,8 +85,12 @@ public sealed partial class GameSession
             San9.Content.Scenarios.SessionDefinitions? updatedIdentity = null;
             var candidate = input.Simulation.Fork();
             var originalAi = input.OriginalAi;
+            var mushuAi = input.MushuAi;
+            if (HasMushuSeat(candidate.Snapshot))
+                mushuAi = mushuAi.ObserveTurnOpening(candidate.Snapshot, input.Definition.Rules.Governance);
             List<OriginalAiWorkReport> aiReports = [];
             var terrainRoutes = new OriginalAiTerrainRoutes();
+            var mushuTerrainRoutes = new AI.Mushu.OriginalAiTerrainRoutes();
             List<DomainEvent> events = [];
             List<ResolutionPresentationTransition> transitions = [];
             using var observation = captureTransitions ? candidate.ObserveResolution(transition => transitions.Add(new(transition.Phase,
@@ -101,7 +105,7 @@ public sealed partial class GameSession
                     if (request.ControllerId != "player" || savePreset.Preset is null ||
                         input.View.PlayerForceId != savePreset.Preset.ForceId)
                         return Rejected(SessionRejection.InvalidRequest);
-                    if (candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null)
+                    if (candidate.Boundary != SimulationBoundary.Stable || (originalAi.Continuation is not null || mushuAi.Continuation is not null))
                         return Rejected(SessionRejection.NotStable);
                     var previousPreset = deploymentPresets.FirstOrDefault(p => p.Id == savePreset.Preset.Id);
                     if (previousPreset is not null && previousPreset.ForceId != savePreset.Preset.ForceId)
@@ -123,13 +127,13 @@ public sealed partial class GameSession
                     var removedPreset = deploymentPresets.FirstOrDefault(p => p.Id == deletePreset.PresetId);
                     if (request.ControllerId != "player" || removedPreset is null || input.View.PlayerForceId != removedPreset.ForceId)
                         return Rejected(SessionRejection.InvalidRequest);
-                    if (candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null)
+                    if (candidate.Boundary != SimulationBoundary.Stable || (originalAi.Continuation is not null || mushuAi.Continuation is not null))
                         return Rejected(SessionRejection.NotStable);
                     deploymentPresets = deploymentPresets.Remove(removedPreset);
                     break;
                 case WorldEditOperation edit:
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
-                    if (candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null)
+                    if (candidate.Boundary != SimulationBoundary.Stable || (originalAi.Continuation is not null || mushuAi.Continuation is not null))
                         return Rejected(SessionRejection.NotStable);
                     try { events.AddRange(candidate.EditWorld(edit.Kind, edit.Edits)); }
                     catch (ArgumentException) { return Rejected(SessionRejection.InvalidRequest); }
@@ -147,7 +151,7 @@ public sealed partial class GameSession
                 case SelectPlayerForcesOperation:
                     if (request.ControllerId != "player")
                         return Rejected(SessionRejection.InvalidRequest);
-                    if (candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null)
+                    if (candidate.Boundary != SimulationBoundary.Stable || (originalAi.Continuation is not null || mushuAi.Continuation is not null))
                         return Rejected(SessionRejection.NotStable);
                     try
                     {
@@ -164,7 +168,7 @@ public sealed partial class GameSession
                 case AllForcesAiKindOperation:
                     if (request.ControllerId != "player")
                         return Rejected(SessionRejection.InvalidRequest);
-                    if (candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null)
+                    if (candidate.Boundary != SimulationBoundary.Stable || (originalAi.Continuation is not null || mushuAi.Continuation is not null))
                         return Rejected(SessionRejection.NotStable);
                     try
                     {
@@ -304,7 +308,7 @@ public sealed partial class GameSession
                     if (candidate.Boundary != SimulationBoundary.Stable ||
                         candidate.ActiveControl?.ControllerId != request.ControllerId)
                         return Rejected(SessionRejection.NotStable);
-                    originalAi = AutomaticTurnRunner.EndControl(candidate, new(request.ControllerId), events, input.Definition, originalAi, aiReports, terrainRoutes);
+                    (originalAi, mushuAi) = AutomaticTurnRunner.EndControl(candidate, new(request.ControllerId), events, input.Definition, originalAi, mushuAi, aiReports, terrainRoutes, mushuTerrainRoutes);
                     break;
                 case PrepareAdvanceOperation:
                 case AdvanceOperation:
@@ -318,7 +322,7 @@ public sealed partial class GameSession
                     {
                         if (request.Operation is PrepareAdvanceOperation && closedPlayer && seat.Kind == ControllerKind.Player) break;
                         closedPlayer |= seat.Kind == ControllerKind.Player;
-                        originalAi = AutomaticTurnRunner.EndControl(candidate, new(seat.ControllerId), events, input.Definition, originalAi, aiReports, terrainRoutes);
+                        (originalAi, mushuAi) = AutomaticTurnRunner.EndControl(candidate, new(seat.ControllerId), events, input.Definition, originalAi, mushuAi, aiReports, terrainRoutes, mushuTerrainRoutes);
                     }
                     if (request.Operation is AdvanceOperation && candidate.Boundary == SimulationBoundary.Stable)
                     {
@@ -347,7 +351,7 @@ public sealed partial class GameSession
                 {
                     int owner = promotion.ForceId;
                     if (request.ControllerId != "player" || input.View.PlayerForceId != owner ||
-                        candidate.Boundary != SimulationBoundary.Stable || originalAi.Continuation is not null ||
+                        candidate.Boundary != SimulationBoundary.Stable || (originalAi.Continuation is not null || mushuAi.Continuation is not null) ||
                         !candidate.Snapshot.Simulation.TraineePromotionEnabled || !IsPlayerForce(candidate, owner))
                         return Rejected(SessionRejection.InvalidRequest);
                     var held = candidate.Trainees.FirstOrDefault(t => t.ForceId == owner);
@@ -372,7 +376,7 @@ public sealed partial class GameSession
                     var person = input.Definition.Definitions.Officers.FirstOrDefault(p => p.Id == profile.OfficerId);
                     static bool ValidPart(string? part) => part is { Length: 1 or 2 } && part.All(c => c is >= '\u4e00' and <= '\u9fff');
                     if (request.ControllerId != "player" || candidate.Boundary != SimulationBoundary.Stable ||
-                        originalAi.Continuation is not null || person is null || record is not { Stage: TraineeStage.Training } ||
+                        (originalAi.Continuation is not null || mushuAi.Continuation is not null) || person is null || record is not { Stage: TraineeStage.Training } ||
                         !IsPlayerForce(candidate, record.ForceId) || !ValidPart(profile.Surname) || !ValidPart(profile.GivenName) ||
                         profile.Duration is < 1 or > 99 || record.Countdown <= 0)
                         return Rejected(SessionRejection.InvalidRequest);
@@ -403,7 +407,7 @@ public sealed partial class GameSession
                 case TraineeTeachingOperation teachingChoice:
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
                     if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable ||
-                        originalAi.Continuation is not null)
+                        (originalAi.Continuation is not null || mushuAi.Continuation is not null))
                         return Rejected(SessionRejection.NotStable);
                     int choiceOfficer = request.Operation is TraineeMentorOperation pickMentor
                         ? pickMentor.OfficerId
@@ -437,13 +441,17 @@ public sealed partial class GameSession
             // record stays at 0 旬 forever and its save later fails the identity check.
             events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));
             AutomaticResponseRunner.Run(candidate, events, input.Definition.Rules.MilitaryCities);
-            originalAi = AutomaticTurnRunner.Resume(candidate, events, input.Definition, originalAi, aiReports, terrainRoutes);
+            (originalAi, mushuAi) = AutomaticTurnRunner.Resume(candidate, events, input.Definition, originalAi, mushuAi, aiReports, terrainRoutes, mushuTerrainRoutes);
             if (candidate.Trainees.Any(t => t.Stage == TraineeStage.Completed))
                 events.AddRange(CompleteTraineeGraduations(candidate, input.Definition));
             var completed = events.OfType<DevelopmentCompletedEvent>().Select(e =>
                 new SessionRecord(e.Clock, e.Command.ForceId, e.Command.SettlementId, e.Command.OfficerIds[0],
                     e.Command.Activity, e.Increment, e.Cost)).ToArray();
             var snapshot = candidate.Snapshot;
+            originalAi = originalAi.Reconcile(snapshot);
+            mushuAi = mushuAi.Reconcile(snapshot);
+            if (HasMushuSeat(snapshot))
+                mushuAi = mushuAi.ObserveTurnOpening(snapshot, input.Definition.Rules.Governance);
             var view = input.View.ForWorld(snapshot);
             var history = input.Ledger.Append(ChronicleHistory.Read(input.View, view, events, input.Definition.Content.Terminal));
             var strategicContexts = input.StrategicContexts.Where(p => snapshot.Simulation.Controls.Any(c =>
@@ -453,7 +461,7 @@ public sealed partial class GameSession
                     strategicContexts.GetValueOrDefault(force, StrategicContextState.Empty)));
             strategicContexts = Presentation.StrategicContext.TrackOfficerReports(strategicContexts, input.View.World, snapshot, events);
             var publishedEvents = events.ToImmutableArray();
-            var commit = new OperationCommit(candidate, originalAi.Reconcile(snapshot), aiReports.ToImmutableArray(),
+            var commit = new OperationCommit(candidate, originalAi, mushuAi, aiReports.ToImmutableArray(),
                 ending, strategicContexts, history, completed, note, deploymentPresets, updatedIdentity);
             return new(new(SessionDisposition.Accepted, SessionRejection.None, publishedEvents, snapshot, Development: development),
                 view, commit) { Transitions = transitions.ToArray() };
@@ -488,6 +496,7 @@ public sealed partial class GameSession
                 _simulation = commit.Simulation;
                 _view = prepared.View;
                 _originalAi = commit.OriginalAi;
+                _mushuAi = commit.MushuAi;
                 LastOriginalAiWork = commit.AiReports;
                 _ending = commit.Ending;
                 _strategicContexts = commit.StrategicContexts;

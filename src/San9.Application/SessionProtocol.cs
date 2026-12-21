@@ -135,4 +135,5 @@ public sealed record SessionSnapshot(WorldSnapshot World, ImmutableArray<Session
     [JsonRequired] public ImmutableArray<int> InitialPlayerForceIds { get; init; } = [];
     [JsonRequired] public ControllerKind PlayerForceController { get; init; } = ControllerKind.Player;
     [JsonRequired] public AI.OriginalAiState OriginalAi { get; init; } = new();
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public AI.Mushu.MushuAiState? MushuAi { get; init; }
 }

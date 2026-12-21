@@ -41,6 +41,17 @@ public sealed partial class SimulationEngine
     public SimulationEngine Fork() => new(_world.Fork(), _rules, new(_rules), Companion)
         { _reservedOfficerIds = _reservedOfficerIds };
 
+    // Read-only planning branch over a projected world snapshot; commands are still submitted to this engine.
+    internal SimulationEngine ForPlanning(WorldSnapshot snapshot) => ReferenceEquals(snapshot, Snapshot) ? this :
+        new(WorldState.Restore(snapshot, snapshot.DefaultLoyalty), _rules, new(_rules), Companion);
+
+    /// <summary>Whether the settlement is in close military engagement.</summary>
+    public bool IsSettlementEngaged(int settlementId)
+    {
+        var mutation = BeginMutation();
+        return _rules.Military is { } military && mutation.Engagements(military).Engaged(new(settlementId, true));
+    }
+
     /// <summary>Observes immutable phase boundaries on this calculation branch only.</summary>
     public IDisposable ObserveResolution(Action<ResolutionTransition> observer)
     {

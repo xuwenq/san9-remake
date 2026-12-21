@@ -70,7 +70,7 @@ internal static class TraineeTriggers
         // AwaitingDecision 会留下续跑，Reconcile 用 with {} 不会清掉 Continuation。CommitTrainee →
         // RequireIdleForTrainees() 会因 Continuation 非空抛 InvalidOperationException，而这一步跑在序号自增之后，
         // 抛出去就变成「推进失败：None」。fact 已被 RouteTraineeFacts 存进延迟队列，这里直接延后即可。
-        if (session.OriginalAi.Continuation is not null) return;
+        if (session.AiContinuationPending) return;
 
         foreach (var fact in facts)
         {
