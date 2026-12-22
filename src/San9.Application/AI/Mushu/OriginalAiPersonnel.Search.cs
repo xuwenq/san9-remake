@@ -23,7 +23,7 @@ internal sealed partial class OriginalAiPersonnel
         // R1.35：电脑寻宝开关打开时，埋着宝物的区域同样是合法目标（结算层已对电脑放开）。
         district.IntersectWith(World.Officers.Where(p => !p.IsDormant && p.Status == OfficerStatus.Undiscovered)
             .Select(p => p.SettlementId ?? p.RegionId).OfType<int>()
-            .Concat(System.Array.Empty<int>()));
+            .Concat(MushuTuning.TreasureSearchEnabled ? World.Treasures.Select(t => t.RegionId).OfType<int>() : []));
         var targets = legalPlaces.Where(district.Contains).ToList();
         var actors = Actors(45).OrderBy(p => SiegeCore(p) ? 1 : 0).Select(p => p.Id).Where(actor => targets.Any(target =>
             Queries.GetPersonnelJourney(Owner, actor, target, PersonnelJourneyKind.Search, includeAdvice: false)

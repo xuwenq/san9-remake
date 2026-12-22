@@ -7,7 +7,8 @@ namespace San9.Application.AI.Mushu;
 /// <summary>Own orders and resources are live. Other forces share the same opening observation.</summary>
 internal sealed class OriginalAiPlanningView(SimulationEngine engine, int owner, MushuAiState state)
 {
-    private readonly WorldSnapshot opening = state.TurnOpening is { } start && start.Clock == engine.Snapshot.Clock
+    private WorldSnapshot? openingCache;
+    private WorldSnapshot Opening => openingCache ??= state.TurnOpening is { } start && start.Clock == engine.Snapshot.Clock
         ? start : RecoverOpening(engine.Snapshot, state.AssaultObservation);
     private WorldSnapshot? committed;
     private WorldSnapshot? observed;
@@ -17,9 +18,11 @@ internal sealed class OriginalAiPlanningView(SimulationEngine engine, int owner,
     {
         get
         {
+            if (MushuTuning.LiveEnemyInformation) return engine.Snapshot;
             var current = engine.Snapshot;
             if (!ReferenceEquals(committed, current))
             {
+                var opening = Opening;
                 observed = opening.Clock == current.Clock
                     ? Project(opening, current, owner, observed) : current;
                 committed = current;
@@ -33,6 +36,7 @@ internal sealed class OriginalAiPlanningView(SimulationEngine engine, int owner,
     {
         get
         {
+            if (MushuTuning.LiveEnemyInformation) return engine;
             var world = World;
             return queries ??= engine.ForPlanning(world);
         }

@@ -17,7 +17,7 @@ internal static class OriginalAiFrenzy
     internal static bool Active(CompanionSettings settings, WorldSnapshot world) => true;
 
     /// <summary>R1.45：返回混战强度 0（无）到 3（疯狂）。Auto 命中旧判定时按 II 档运行。</summary>
-    internal static int Level(CompanionSettings settings, WorldSnapshot world) => 3;
+    internal static int Level(CompanionSettings settings, WorldSnapshot world) => MushuTuning.FrenzyLevel;
 
     internal static bool Active(SimulationState simulation) => true;
 

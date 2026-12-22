@@ -44,6 +44,7 @@ public sealed record MushuAiState
 
     internal MushuAiState ObserveTurnOpening(WorldSnapshot world, GovernanceRulebook governance)
     {
+        if (MushuTuning.LiveEnemyInformation) return this;
         if (TurnOpening?.Clock == world.Clock || !world.Clock.IsXunBoundary ||
             world.Simulation.Boundary != SimulationBoundary.Stable || world.Simulation.ActiveControl != 0) return this;
         if (AssaultObservation is { } legacy && legacy.Clock == world.Clock &&

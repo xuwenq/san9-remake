@@ -123,6 +123,8 @@ internal static class OriginalDomesticWork
             // 士气门槛从 90 降到 70，避免为了等士气把兵源窗口关掉。
             DomesticActivity.Recruit => input.RecruitmentAllowed && city.DraftPopulation > 0 && city.Soldiers < 500000 &&
                 (city.Soldiers < 10000 || city.Morale >= 70) &&
+                input.Sites.Where(s => s.IsCity).Sum(s => (long)s.Settlement.Soldiers) <
+                    Math.Max(10000L, (long)input.Sites.Sum(s => s.Settlement.OfficerIds.Length) * MushuTuning.SoldiersPerOfficerCap) &&
                 city.Food >= (long)(city.Soldiers + 15000) * 3 / 50 && HasResources(input, activity),
             DomesticActivity.Train => city.Morale < 100 && city.Soldiers > 0,
             _ => false,

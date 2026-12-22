@@ -497,7 +497,8 @@ internal sealed class PersonnelMissionRule(SimulationRules simulationRules, stri
     {
         int destination = task.Journey!.DestinationPlaceId;
         int? corpsId = PersonnelLocations.TaskHome(world, task).CorpsId;
-        if (Direct(world, task))
+        if (Direct(world, task) || world.Simulation.Controls.Any(c => c.ForceId == task.ForceId &&
+                c.Kind == ControllerKind.Automatic && c.AiKind == AiKind.Mushu))
         {
             var items = world.Treasures.Values.Where(t => t.RegionId == destination).OrderBy(t => t.Id).ToArray();
             long threshold = PersonnelSearchChances.Treasure(politicsScore, items.Length);
