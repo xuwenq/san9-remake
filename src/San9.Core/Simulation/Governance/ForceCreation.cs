@@ -9,7 +9,7 @@ internal static class ForceCreation
     {
         // Validate/allocate before staging any change; identities are unrelated to display resources.
         int forceId = checked(world.AllForces.Keys.DefaultIfEmpty(-1).Max() + 1);
-        int corpsId = checked(world.AllCorps.Keys.DefaultIfEmpty(-1).Max() + 1);
+        int corpsId = world.AllocateCorpsId();
         var city = world.Settlements[cityId];
         int? predecessor = city.OwnerId;
         string reason = kind == ForceCreationKind.EmptyCityUprising ? "empty-city-uprising" : "city-independence";

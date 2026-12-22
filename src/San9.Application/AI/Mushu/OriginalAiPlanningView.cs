@@ -87,6 +87,30 @@ internal sealed class OriginalAiPlanningView(SimulationEngine engine, int owner,
         var officers = Merge(opening.Officers, current.Officers, p => p.Id, (world, p) => People(world).Contains(p.Id), previous?.Officers);
         var units = Merge(opening.Units, current.Units, u => u.Id, (_, u) => u.OwnerId == owner, previous?.Units);
         var corps = Merge(opening.Corps, current.Corps, c => c.Id, (_, c) => c.OwnerId == owner, previous?.Corps);
+        // A settlement lost to another force during this xun can reference a corps that force created after the
+        // opening snapshot; keep the projected snapshot structurally valid without revealing that force's treasury.
+        var referencedCorps = places.Where(p => p.CorpsId is int).Select(p => p.CorpsId!.Value)
+            .Concat(units.Where(u => u.CorpsId is int).Select(u => u.CorpsId!.Value)).ToHashSet();
+        if (referencedCorps.Any(id => corps.All(c => c.Id != id)))
+        {
+            var knownCorps = corps.Select(c => c.Id).ToHashSet();
+            var missingCorps = current.Corps.Where(c => referencedCorps.Contains(c.Id) && !knownCorps.Contains(c.Id)).ToArray();
+            var knownOfficers = officers.Select(o => o.Id).ToHashSet();
+            var extraLeaders = current.Officers.Where(o => missingCorps.Any(c => c.LeaderId == o.Id) &&
+                !knownOfficers.Contains(o.Id)).ToArray();
+            if (extraLeaders.Length > 0)
+            {
+                officers = officers.Concat(extraLeaders).OrderBy(o => o.Id).ToArray();
+                knownOfficers.UnionWith(extraLeaders.Select(o => o.Id));
+            }
+            var projected = missingCorps.Select(c => c with
+            {
+                LeaderId = c.LeaderId is int leader && knownOfficers.Contains(leader) ? leader : null,
+                Treasury = new CorpsTreasury(0, 0),
+                Delegation = new GeneralDelegation()
+            }).ToArray();
+            corps = corps.Concat(projected).OrderBy(c => c.Id).ToArray();
+        }
         var treasures = Merge(opening.Treasures, current.Treasures, t => t.Id, (world, t) => t.HolderId is int holder && People(world).Contains(holder), previous?.Treasures);
         var relations = Merge(opening.Relations, current.Relations, r => (r.FirstId, r.SecondId),
             (_, r) => r.FirstId == owner || r.SecondId == owner, previous?.Relations);

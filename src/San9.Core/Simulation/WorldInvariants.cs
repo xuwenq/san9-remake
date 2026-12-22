@@ -261,6 +261,8 @@ internal static class WorldInvariants
             state.Simulation.ConsumedEventKeys.Any(k => string.IsNullOrWhiteSpace(k.Value)) ||
             state.Simulation.ConsumedEventKeys.Select(k => k.Value).Distinct(StringComparer.Ordinal).Count() != state.Simulation.ConsumedEventKeys.Length)
             throw new ArgumentException("Invalid consumed event keys.");
+        if (state.Simulation.NextCorpsId < 0)
+            throw new ArgumentException("Invalid next corps identity.");
         if (state.Simulation.SearchEventExecutions.IsDefault ||
             state.Simulation.SearchEventExecutions.Any(e => e is null || string.IsNullOrWhiteSpace(e.EventId) ||
                 string.IsNullOrWhiteSpace(e.SiteKey) || e.ForceId < 0 || e.OfficerId < 0 || e.PlaceId < 0 ||

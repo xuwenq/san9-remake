@@ -18,6 +18,23 @@ public sealed class CreateCorpsTests
     }
 
     [Fact]
+    public void DissolvedCorpsIdentityIsNotReused()
+    {
+        var engine = Engine();
+        var created = engine.Execute(new("player"), new CreateCorpsCommand(Guid.NewGuid(), 1, engine.Snapshot.Simulation.NextSequence, [2], 100, 200, new GeneralDelegation())
+            { GovernorId = 2 });
+        Assert.True(created.Submission.Accepted);
+        int first = engine.Snapshot.Corps.Single(c => !c.IsRoot).Id;
+        var dissolved = engine.Execute(new("player"), new DissolveCorpsCommand(Guid.NewGuid(), 1, engine.Snapshot.Simulation.NextSequence, first));
+        Assert.True(dissolved.Submission.Accepted);
+        var again = engine.Execute(new("player"), new CreateCorpsCommand(Guid.NewGuid(), 1, engine.Snapshot.Simulation.NextSequence, [2], 100, 200, new GeneralDelegation())
+            { GovernorId = 2 });
+        Assert.True(again.Submission.Accepted);
+        int second = engine.Snapshot.Corps.Single(c => !c.IsRoot).Id;
+        Assert.Equal(first + 1, second);
+    }
+
+    [Fact]
     public void OmittedCorpsReferenceMeansRootForCreationAsForPublicControlAndAccounts()
     {
         var snapshot = Engine().Snapshot;

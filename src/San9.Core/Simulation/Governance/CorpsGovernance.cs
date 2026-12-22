@@ -87,6 +87,7 @@ internal static class CorpsGovernance
         var roots = world.Corps.Values.Where(c => c.OwnerId == command.IssuerId && c.IsRoot).ToArray();
         if (roots.Length != 1 || command.CityIds.IsDefaultOrEmpty || command.CityIds.Distinct().Count() != command.CityIds.Length ||
             world.Corps.Values.Count(c => c.OwnerId == command.IssuerId) >= GovernanceRulebook.MaximumCorpsPerForce ||
+            world.Simulation.NextCorpsId > int.MaxValue ||
             world.AllCorps.Count != 0 && world.AllCorps.Keys.Max() == int.MaxValue) return CommandRejection.InvalidCorps;
         var root = roots[0];
         var force = world.Forces[command.IssuerId];
@@ -108,7 +109,7 @@ internal static class CorpsGovernance
             rules.SelectGovernor(candidates, world.AbilitiesFor(world.Officers.Values));
         if (leader is null) return CommandRejection.PersonUnavailable;
         if (command.Money > root.Treasury.Money || command.Food > root.Treasury.Food) return CommandRejection.InsufficientFunds;
-        int id = world.AllCorps.Keys.Max() + 1;
+        int id = world.AllocateCorpsId();
         if (force.AdviserId == leader.Id) world.Replace(force = force with { AdviserId = null });
         world.Replace(leader with { Status = OfficerStatus.Governor });
         world.AddCorps(new(id, force.Id, leader.Id, new(command.Money, command.Food)) { Delegation = command.Delegation });

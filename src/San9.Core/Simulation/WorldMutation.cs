@@ -566,6 +566,16 @@ internal sealed partial class WorldMutation : IWorldQuery
         EnsureOpen();
         GovernanceConsistent = false;
         AllCorps = AllCorps.Add(corps.Id, corps); _activeCorps = null;
+        if (Simulation.NextCorpsId <= corps.Id) SetSimulation(Simulation with { NextCorpsId = (long)corps.Id + 1 });
+    }
+    /// <summary>Allocates a corps identity that is never reused after a corps is dissolved or eliminated.</summary>
+    internal int AllocateCorpsId()
+    {
+        EnsureOpen();
+        long next = Math.Max(Simulation.NextCorpsId, AllCorps.Count == 0 ? 0 : (long)AllCorps.Keys.Max() + 1);
+        if (next > int.MaxValue) throw new InvalidOperationException("Corps identity exhausted.");
+        SetSimulation(Simulation with { NextCorpsId = next + 1 });
+        return (int)next;
     }
     internal void Replace(TreasureState value) => StoreTreasure(AllTreasures[value.Id], value);
     internal void RemoveTreasure(int id) => StoreTreasure(AllTreasures[id], null);

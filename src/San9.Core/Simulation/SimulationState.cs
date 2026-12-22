@@ -132,6 +132,8 @@ public sealed record SimulationState(GameClock Started, ulong InitialSeed)
     public long NextSequence { get; init; }
     [JsonRequired] public long NextTaskIdentity { get; init; }
     [JsonRequired] public long NextUnitId { get; init; }
+    /// <summary>Monotonic corps identity counter; dissolved corps ids are never reused. Absent from older saves.</summary>
+    public long NextCorpsId { get; init; }
     public ImmutableArray<PersistentTask> Tasks { get; init; } = [];
     /// <summary>Promotion (talent development) records. Absent from saves written before the feature, so optional with a default.</summary>
     public ImmutableArray<San9.Core.Domain.TraineeRecord> Trainees { get; init; } = [];
