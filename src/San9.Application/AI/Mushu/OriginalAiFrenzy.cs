@@ -11,15 +11,15 @@ namespace San9.Application.AI.Mushu;
 /// </summary>
 internal static class OriginalAiFrenzy
 {
-    internal static bool Active(WorldSnapshot world) => true;
+    internal static bool Active(WorldSnapshot world) => MushuTuning.FrenzyLevel > 0;
 
     /// <summary>R1.44：伴侣开关可强制启用或关闭混战档；Auto 保持原来的自动判定。</summary>
-    internal static bool Active(CompanionSettings settings, WorldSnapshot world) => true;
+    internal static bool Active(CompanionSettings settings, WorldSnapshot world) => MushuTuning.FrenzyLevel > 0;
 
     /// <summary>R1.45：返回混战强度 0（无）到 3（疯狂）。Auto 命中旧判定时按 II 档运行。</summary>
     internal static int Level(CompanionSettings settings, WorldSnapshot world) => MushuTuning.FrenzyLevel;
 
-    internal static bool Active(SimulationState simulation) => true;
+    internal static bool Active(SimulationState simulation) => MushuTuning.FrenzyLevel > 0;
 
-    internal static bool Active(ImmutableArray<ControlSeat> controls) => true;
+    internal static bool Active(ImmutableArray<ControlSeat> controls) => MushuTuning.FrenzyLevel > 0;
 }

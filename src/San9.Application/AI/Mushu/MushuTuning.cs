@@ -1,7 +1,7 @@
 namespace San9.Application.AI.Mushu;
 
 /// <summary>
-/// 木梳AI（最高智力梯队）的固定推荐设置；当前不做界面，改这里即可调整。
+/// 木梳AI（中档，相当于一般水平玩家）的固定推荐设置；当前不做界面，改这里即可调整。
 /// </summary>
 internal static class MushuTuning
 {
@@ -11,6 +11,6 @@ internal static class MushuTuning
     internal static readonly int SoldiersPerOfficerCap = 10000;
     /// <summary>恢复 R1.56 电脑寻宝：搜索埋宝地域，并允许木梳席位在搜索中挖出埋藏宝物。</summary>
     internal static readonly bool TreasureSearchEnabled = true;
-    /// <summary>混战档强度：1=稳健、2=强攻、3=疯狂（最高梯队默认 III 档）。</summary>
-    internal static readonly int FrenzyLevel = 3;
+    /// <summary>混战档强度：0=关闭、1=稳健、2=强攻、3=疯狂（木梳中档默认 I 档稳健）。</summary>
+    internal static readonly int FrenzyLevel = 1;
 }
