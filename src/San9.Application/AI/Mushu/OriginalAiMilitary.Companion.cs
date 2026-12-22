@@ -33,8 +33,9 @@ internal sealed partial class OriginalAiMilitary
     internal static long CompanionPersonnelStrength(long available, int officers)
     {
         if (available < 5000 || officers <= 0) return 0;
-        long required = (available + 5000) / 10000;
-        if (officers < required) return officers * 10000L;
+        long cap = MushuTuning.SoldiersPerOfficerAttackCap;
+        long required = Math.Max(1L, (available + cap / 2) / cap);
+        if (officers < required) return officers * cap;
         return available + available * Math.Min(3 * required, officers - required) / (10 * required);
     }
 

@@ -29,7 +29,7 @@ internal sealed partial class OriginalAiMilitary(SimulationEngine engine, Scenar
     /// R1.47h：3 个方向。5 个方向时同一势力的兵力被切成 5 份，每份都打不动，
     /// 只能一旬一旬往同一个城下添油（“葫芦娃救爷爷”）。
     /// R1.48：II/III 档放开到 8 个方向，I 档不设上限（沿用原 II 档行为）。
-    private int FrenzyTargetBudget => FrenzyLevel >= 3 ? 10 : FrenzyLevel >= 2 ? 8 : int.MaxValue;
+    private int FrenzyTargetBudget => FrenzyLevel >= 3 ? 10 : FrenzyLevel >= 2 ? 10 : int.MaxValue;
     private OriginalAiMilitaryDefinition Policy => content.OriginalAi.Military;
     private GovernanceRulebook Governance => scenarioRules.Governance;
     private TreasureRulebook Treasures => scenarioRules.Treasures;

@@ -7,6 +7,16 @@ namespace San9.Application.Tests;
 public sealed class MushuPlanningViewTests
 {
     [Fact]
+    public void MushuPersonnelStrengthHandlesSmallAvailableWithoutDivideByZero()
+    {
+        Assert.Equal(0, San9.Application.AI.Mushu.OriginalAiMilitary.CompanionPersonnelStrength(4999, 1));
+        Assert.True(San9.Application.AI.Mushu.OriginalAiMilitary.CompanionPersonnelStrength(5000, 1) > 0);
+        Assert.True(San9.Application.AI.Mushu.OriginalAiMilitary.CompanionPersonnelStrength(5999, 1) > 0);
+        Assert.True(San9.Application.AI.Mushu.OriginalAiMilitary.CompanionPersonnelStrength(120000, 2) > 0);
+        Assert.True(San9.Application.AI.Mushu.OriginalAiMilitary.CompanionPersonnelStrength(120000, 20) > 0);
+    }
+
+    [Fact]
     public void LostSettlementReferencingEnemyNewCorpsKeepsProjectedSnapshotValid()
     {
         var opening = WorldState.Create(new(190, 1, 1), 1,

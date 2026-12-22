@@ -40,14 +40,14 @@ internal sealed partial class OriginalAiMilitary
     {
         // R1.52：分时门槛。中盘 III 档 135%→110%，把“攒够再打”的等待换成战场数量；
         // 末盘兵力滚起来以后回到 135%，避免后期用小兵力硬啃坚城。
-        int percent = FrenzyLevel switch { 3 => CampaignRushPhase ? 110 : 135, 2 => 120, _ => 100 };
+        int percent = FrenzyLevel switch { 3 => CampaignRushPhase ? 110 : 135, 2 => 115, _ => 100 };
         long need = defense * percent / 100;
         long floor = target.Kind == SettlementKind.City ? 12_000 : 6_000;
         return Math.Max(need, floor);
     }
 
     /// <summary>没有存量部队时，开打所需的最低兵力优势（百分比）。</summary>
-    private int CampaignOpeningRatio => FrenzyLevel switch { 3 => CampaignRushPhase ? 90 : 100, 2 => 115, _ => 0 };
+    private int CampaignOpeningRatio => FrenzyLevel switch { 3 => CampaignRushPhase ? 90 : 100, 2 => 110, _ => 0 };
 
     /// <summary>目标是已经被打残、只差一脚的软目标——允许低于决战门槛补刀。</summary>
     private bool CampaignSoftTarget(SettlementState target, long defense) =>
