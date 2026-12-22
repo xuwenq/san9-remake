@@ -11,6 +11,6 @@ internal static class MushuTuning
     internal static readonly int SoldiersPerOfficerCap = 10000;
     /// <summary>恢复 R1.56 电脑寻宝：搜索埋宝地域，并允许木梳席位在搜索中挖出埋藏宝物。</summary>
     internal static readonly bool TreasureSearchEnabled = true;
-    /// <summary>混战档强度：0=关闭、1=稳健、2=强攻、3=疯狂（木梳中档默认 I 档稳健）。</summary>
-    internal static readonly int FrenzyLevel = 1;
+    /// <summary>混战档强度：0=关闭、1=稳健、2=强攻、3=疯狂（木梳默认 II 档强攻；R1.56 Auto 全 AI 时即 II 档）。</summary>
+    internal static readonly int FrenzyLevel = 2;
 }
