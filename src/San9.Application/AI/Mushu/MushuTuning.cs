@@ -1,7 +1,7 @@
 namespace San9.Application.AI.Mushu;
 
 /// <summary>
-/// 木梳AI（中档，相当于一般水平玩家）的固定推荐设置；当前不做界面，改这里即可调整。
+/// 木梳AI（最高档/最强）的固定推荐设置；当前不做界面，改这里即可调整。
 /// </summary>
 internal static class MushuTuning
 {
@@ -13,6 +13,6 @@ internal static class MushuTuning
     internal static readonly bool TreasureSearchEnabled = true;
     /// <summary>攻击时每名武将可带动的兵力上限（原 R1.56 为 10000；中档放宽到 12000，减少“兵多将少”被截断）。</summary>
     internal static readonly int SoldiersPerOfficerAttackCap = 12000;
-    /// <summary>混战档强度：0=关闭、1=稳健、2=强攻、3=疯狂（木梳默认 II 档强攻；R1.56 Auto 全 AI 时即 II 档）。</summary>
+    /// <summary>混战档强度：0=关闭、1=稳健、2=强攻、3=疯狂（木梳最强档默认 II 档强攻；R1.56 Auto 全 AI 时即 II 档）。</summary>
     internal static readonly int FrenzyLevel = 2;
 }

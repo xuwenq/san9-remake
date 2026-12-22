@@ -228,10 +228,10 @@ public partial class KinshipPkSettingsView : SettingsView
             int forceId = force.ForceId;
             Option("原版", 0, row, () => SetAiKind(forceId, AiKind.Original),
                 () => _aiDraft.GetValueOrDefault(forceId, AiKind.Original) == AiKind.Original);
-            Option("木梳AI", 1, row, () => SetAiKind(forceId, AiKind.Mushu),
-                () => _aiDraft.GetValueOrDefault(forceId, AiKind.Original) == AiKind.Mushu);
-            Option("小兵AI", 2, row, () => SetAiKind(forceId, AiKind.Enhanced),
+            Option("小兵AI", 1, row, () => SetAiKind(forceId, AiKind.Enhanced),
                 () => _aiDraft.GetValueOrDefault(forceId, AiKind.Original) == AiKind.Enhanced);
+            Option("木梳AI", 2, row, () => SetAiKind(forceId, AiKind.Mushu),
+                () => _aiDraft.GetValueOrDefault(forceId, AiKind.Original) == AiKind.Mushu);
             row++;
         }
         Option("上一页", 0, AiPageSize, _aiPage > 0 ? () => TurnAiPage(-1) : null, () => false);
@@ -239,10 +239,10 @@ public partial class KinshipPkSettingsView : SettingsView
         bool any = _aiDraft.Count > 0;
         Option("全部原版", 0, AiPageSize + 1, any ? () => SetAllAiKinds(AiKind.Original) : null,
             () => any && _aiDraft.Values.All(kind => kind == AiKind.Original));
-        Option("全部木梳", 1, AiPageSize + 1, any ? () => SetAllAiKinds(AiKind.Mushu) : null,
-            () => any && _aiDraft.Values.All(kind => kind == AiKind.Mushu));
-        Option("全部小兵", 2, AiPageSize + 1, any ? () => SetAllAiKinds(AiKind.Enhanced) : null,
+        Option("全部小兵", 1, AiPageSize + 1, any ? () => SetAllAiKinds(AiKind.Enhanced) : null,
             () => any && _aiDraft.Values.All(kind => kind == AiKind.Enhanced));
+        Option("全部木梳", 2, AiPageSize + 1, any ? () => SetAllAiKinds(AiKind.Mushu) : null,
+            () => any && _aiDraft.Values.All(kind => kind == AiKind.Mushu));
     }
 
     private void SetAiKind(int forceId, AiKind kind) => _aiDraft[forceId] = kind;
