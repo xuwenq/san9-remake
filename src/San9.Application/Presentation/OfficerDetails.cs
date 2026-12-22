@@ -66,7 +66,13 @@ public sealed record OfficerTacticGroup(string Name, int Proficiency, OfficerTac
     /// <summary>Cap tier for this system from the effective cap: 1001..1499 green, 1500..1999 orange, ≥2000 red.</summary>
     public OfficerTacticCapTier CapTier { get; init; }
 }
-public sealed record OfficerTactic(string Name, bool Available);
+public sealed record OfficerTactic(string Name, bool Available)
+{
+    /// <summary>True when this officer's trait/manual personalization shortens this tactic's interval.</summary>
+    public bool IntervalReduced { get; init; }
+    public int? EffectiveInterval { get; init; }
+    public int? BaseInterval { get; init; }
+}
 
 public static class OfficerDetails
 {
@@ -92,6 +98,7 @@ public static class OfficerDetails
         var person = view.World.Officers.Single(o => o.Id == id);
         var values = new Dictionary<string, InformationField>();
         var tactics = new List<OfficerTacticGroup>();
+        var tacticRules = view.MilitaryRules?.Tactics;
         var pages = OfficerCatalog.Pages(view, texts);
         for (int page = 0; page < pages.Count; page++)
         {
@@ -105,7 +112,23 @@ public static class OfficerDetails
                 tactics.Add(new(definition.Title,
                     (int)cells.Single(c => c.Column.Id.StartsWith("proficiency.", StringComparison.Ordinal)).Cell.Number!.Value,
                     cells.Where(c => c.Column.Id.StartsWith("tactic.", StringComparison.Ordinal))
-                        .Select(c => new OfficerTactic(c.Column.Title, c.Cell.Number > 0)).ToArray())
+                        .Select(c =>
+                        {
+                            int tacticId = int.Parse(c.Column.Id.AsSpan("tactic.".Length));
+                            int? baseInterval = null;
+                            int? effectiveInterval = null;
+                            if (tacticRules is not null && tacticRules.TryGetValue(tacticId, out var rule))
+                            {
+                                baseInterval = rule.MinimumInterval;
+                                effectiveInterval = OfficerPersonalizationRules.TacticInterval(view.Companion, id, tacticId, rule.Category, rule.MinimumInterval);
+                            }
+                            return new OfficerTactic(c.Column.Title, c.Cell.Number > 0)
+                            {
+                                IntervalReduced = baseInterval is int baseValue && effectiveInterval is int effectiveValue && effectiveValue < baseValue,
+                                BaseInterval = baseInterval,
+                                EffectiveInterval = effectiveInterval
+                            };
+                        }).ToArray())
                     { CapTier = TierFor(view, id, page - 4) });
             }
         }

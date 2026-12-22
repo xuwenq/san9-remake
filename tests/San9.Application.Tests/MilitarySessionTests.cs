@@ -702,4 +702,41 @@ public sealed partial class MilitarySessionTests
         StateAssert.Equal(before, waiting.Capture());
         Assert.Empty(waiting.AdvanceXun().Events.OfType<UnitDeployedEvent>());
     }
+
+    [Fact]
+    public void OfficerDetailsMarksTacticsWhoseIntervalIsShortenedByTrait()
+    {
+        var basis = Fixture();
+        var tacticRule = new TacticRule(23, 7, TacticEffect.Confusion, 10, 6, 0, true, false, [7])
+        {
+            EffectRadius = 0, CanRescuePrisoners = false, SnipingProficiencyCategory = null,
+            ContactRange = null, TargetTerrain = TacticTargetTerrain.Any, FacilityAttack = null
+        };
+        var definition = basis with
+        {
+            Information = basis.Information with { Tactics = [new TacticCatalogDefinition(23, "混乱")] },
+            Military = basis.Military! with { Tactics = [tacticRule] }
+        };
+        var trait = new OfficerTraitDefinition("shensuan", "神算")
+        {
+            TacticIntervalDeltas = ImmutableDictionary<int, int>.Empty.Add(23, -1)
+        };
+        var companion = CompanionSettings.Default with
+        {
+            OfficerTraits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty.Add("shensuan", trait),
+            OfficerPersonalities = ImmutableDictionary<int, OfficerPersonalization>.Empty.Add(1,
+                OfficerPersonalization.Default with { TraitIds = ["shensuan"] })
+        };
+        var session = GameSession.Start(definition, 42, companionSettings: companion);
+        var texts = new San9.Content.Text.TextCatalog(San9.Content.Text.TextCatalog.CurrentSchemaVersion,
+            definition.Officers.Select(o => o.NameKey)
+                .Concat(definition.Forces.Select(f => f.NameKey))
+                .Concat(definition.Settlements.Select(s => s.NameKey))
+                .ToDictionary(key => key, key => key));
+        var detail = OfficerDetails.Read(session.View, texts, 1);
+        var tactic = detail.Tactics.Single(group => group.Name == "谋略").Tactics.Single(item => item.Name == "混乱");
+        Assert.True(tactic.IntervalReduced);
+        Assert.Equal(5, tactic.EffectiveInterval);
+        Assert.Equal(6, tactic.BaseInterval);
+    }
 }

@@ -176,7 +176,24 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                 }
                 Label(group.Proficiency.ToString(),new(462,y,48,24),16,HorizontalAlignment.Center);
                 for(int j=0;j<group.Tactics.Length;j++)
-                    Label(group.Tactics[j].Name,new(518+72*j,y,68,24),16,HorizontalAlignment.Center,color:new Color(group.Tactics[j].Available?"f0f0f0":"a4a4a4"));
+                {
+                    var tactic=group.Tactics[j];
+                    var tacticLabel=Label(tactic.Name,new(518+72*j,y,68,24),16,HorizontalAlignment.Center,
+                        color:tactic.IntervalReduced?new Color("ffd966"):new Color(tactic.Available?"f0f0f0":"a4a4a4"));
+                    if(tactic.IntervalReduced)
+                    {
+                        // 高亮：特性/个性化缩短了该兵法的发动间隔。
+                        if(tacticLabel.LabelSettings is { } tacticSettings)
+                        {
+                            var bold=(LabelSettings)tacticSettings.Duplicate();
+                            bold.Font=new FontVariation{BaseFont=tacticSettings.Font,VariationEmbolden=0.5f};
+                            tacticLabel.LabelSettings=bold;
+                        }
+                        if(tactic.BaseInterval is int baseInterval && tactic.EffectiveInterval is int effectiveInterval)
+                            tacticLabel.TooltipText=$"{tactic.Name}：发动间隔 {effectiveInterval} 天（原 {baseInterval} 天）";
+                        tacticLabel.MouseFilter=MouseFilterEnum.Pass;
+                    }
+                }
             }
             // 特性：在立绘下方框内逐行显示（标题 + 每个特性一行，过长自动换行）。
             if(_data.TraitLines.Length>0)

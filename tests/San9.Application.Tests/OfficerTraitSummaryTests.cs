@@ -23,4 +23,21 @@ public sealed class OfficerTraitSummaryTests
         Assert.Equal("飞将：骑兵、弓骑熟练度上限【1600】，兵法发动间隔【8】天",
             OfficerTraitSummary.Describe(trait, tactics));
     }
+
+    [Fact]
+    public void TraitSummaryShowsPerTacticIntervalReductions()
+    {
+        var tactics = new List<CompanionTacticChoice>
+        {
+            new(23, "混乱", 7, 6),
+            new(26, "幻术", 7, 15),
+            new(28, "鼓舞", 8, 6)
+        };
+        var trait = new OfficerTraitDefinition("shensuan", "神算")
+        {
+            TacticIntervalDeltas = ImmutableDictionary<int, int>.Empty.Add(23, -1).Add(26, -2)
+        };
+        Assert.Equal("神算：混乱发动间隔【5】天，幻术发动间隔【13】天",
+            OfficerTraitSummary.Describe(trait, tactics));
+    }
 }
