@@ -139,10 +139,10 @@ internal sealed record EnhancedCampaignPlan(int? TargetId, int? RallyId, long Ra
                 .Sum(u => (long)u.Soldiers);
             long defenders = target.Soldiers + returns;
             // Rivals may turn back. Never subtract their projected damage from the force required to win.
-            long sufficient = defenders * 115 / 100;
+            long sufficient = defenders * 105 / 100;
             bool contested = others > 0 && diverted == 0 && committed == 0;
             bool overextended = own < sufficient && (returns > 0 || origins.Sum(h => (long)h.Soldiers) >= sufficient);
-            bool wait = overextended || contested && own < defenders * 2 && others >= defenders / 2;
+            bool wait = overextended || contested && own < defenders * 2 && others >= defenders / 3;
             if (wait) waiting.Add(target.Id);
 
             bool isCity = target.Kind == SettlementKind.City;
@@ -173,12 +173,12 @@ internal sealed record EnhancedCampaignPlan(int? TargetId, int? RallyId, long Ra
                 FortResistance(target);
             double score = prize * (own + 10000.0) / (own + resistance + 15000.0) /
                 (1 + Distance(origin, target) / 100.0);
-            if (wait) score *= 0.35;
+            if (wait) score *= 0.5;
             if (score <= best) continue;
             best = score;
             choice = target;
             rally = origin;
-            long demand = Math.Max(20000L, defenders * 3 / 2 + relief - committed);
+            long demand = Math.Max(20000L, defenders * 130 / 100 + relief - committed);
             goal = Math.Min(origin.SoldierCapacity, Guard(origin, target) + demand);
         }
         var assault = homes.ToDictionary(h => h.Id, h => choice is not null && Near(h, choice)
