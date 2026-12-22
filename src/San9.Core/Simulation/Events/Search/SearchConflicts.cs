@@ -149,6 +149,8 @@ internal static class SearchConflicts
                 }
                 var historyForce = world.Forces[task.ForceId];
                 world.Replace(historyForce with { EventHistory = historyForce.EventHistory.Add(site.HistoryKey) });
+                world.RecordSearchEvent(d.Id, site.HistoryKey.Value, task.ForceId, task.OfficerId, site.PlaceId,
+                    won ? EventResult.Succeeded : EventResult.Defeated, learned);
                 break;
             case LandSpiritSearchEventDefinition spirit:
                 if (won) money = spirit.MoneyReward;

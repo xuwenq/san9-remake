@@ -20,6 +20,7 @@ internal static class PhysicianVisit
             !world.Treasures.TryGetValue(site.TreasureId, out var treasure) || treasure.HolderId != physician.Id)
             return false;
         PersonnelTreasures.Transfer(world, treasure, task.OfficerId, force.Id, "physician-visit", events);
+        world.RecordSearchEvent(d.Id, $"{d.Id}.{site.PlaceId}", force.Id, task.OfficerId, site.PlaceId, EventResult.Succeeded);
         events.Add(new PhysicianVisitResolvedEvent(world.Clock, d.Id, force.Id, task.OfficerId, physician.Id, site.PlaceId, treasure.Id));
         return true;
     }

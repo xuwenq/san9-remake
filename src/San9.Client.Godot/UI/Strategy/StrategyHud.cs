@@ -233,6 +233,7 @@ public partial class StrategyHud : Control
             OfficerTraitsPath = DataPaths?.OfficerTraits ?? "",
             CreateSummary = SaveSummary,
             ExitMessages = CommandPresentation.ExitMenu,
+            Presentation = CommandPresentation,
             ActivateSession = ActivateSession,
             ReturnToOpening = ReturnToOpening, LoadGame = LoadGame,
             ControlDelegated = ControlDelegated,

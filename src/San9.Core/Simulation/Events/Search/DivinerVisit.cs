@@ -18,6 +18,7 @@ internal static class DivinerVisit
         if (world.NextRandom("event-search-eligibility") % 100 >= (ulong)chance || force.Trust <= d.MinimumTrustExclusive ||
             !world.Officers.TryGetValue(d.DivinerOfficerId, out var diviner) || diviner.Status != OfficerStatus.Special) return false;
         world.Replace(force with { EventHistory = force.EventHistory.Append(d.HistoryKey).OrderBy(k => k.Value, StringComparer.Ordinal).ToImmutableArray() });
+        world.RecordSearchEvent(d.Id, d.HistoryKey.Value, force.Id, task.OfficerId, d.PlaceId, EventResult.Succeeded);
         events.Add(new DivinerVisitResolvedEvent(world.Clock, d.Id, force.Id, task.OfficerId, diviner.Id, d.PlaceId));
         return true;
     }

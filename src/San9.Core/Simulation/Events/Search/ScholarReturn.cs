@@ -55,6 +55,8 @@ internal static class ScholarReturn
         }
         world.ConsumeEvent(d.Candidate(d.ConsumptionKey), new(d.Id, EventOutcomeKind.Completed, false,
             accept ? EventResult.Succeeded : EventResult.Declined));
+        world.RecordSearchEvent(d.Id, d.ConsumptionKey.Value, task.ForceId, task.OfficerId, d.PlaceId,
+            accept ? EventResult.Succeeded : EventResult.Declined, learned);
         events.Add(new ScholarReturnResolvedEvent(world.Clock, d.Id, task.ForceId, task.OfficerId, d.ScholarOfficerId, d.PlaceId, accept, learned));
     }
 }

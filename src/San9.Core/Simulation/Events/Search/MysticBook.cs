@@ -55,6 +55,8 @@ internal static class MysticBook
         if (accept) PersonnelTreasures.Transfer(world, world.Treasures[d.TreasureId], task.OfficerId, task.ForceId, "mystic-book-offer", events);
         ResourceAccounts.Change(world, SearchEventResources.Account(world, task), ResourceKind.Money,
             -(long)(accept ? d.AcceptCost : d.DeclineCost), "mystic-book-offer", task.OfficerId, events, requireFull: true);
+        world.RecordSearchEvent(d.Id, $"{d.Id}.{d.PlaceId}", task.ForceId, task.OfficerId, d.PlaceId,
+            accept ? EventResult.Succeeded : EventResult.Declined);
         events.Add(new MysticBookOfferResolvedEvent(world.Clock, d.Id, task.ForceId, task.OfficerId, d.MysticOfficerId, d.TreasureId, accept));
     }
 
@@ -73,6 +75,8 @@ internal static class MysticBook
             learned = FirstUnknown(world.Officers[task.OfficerId], d)!.Value;
             OfficerTacticGrowth.Grant(world, task.OfficerId, learned.Value, events);
         }
+        world.RecordSearchEvent(d.Id, $"{d.Id}.{d.PlaceId}", task.ForceId, task.OfficerId, d.PlaceId,
+            accept ? EventResult.Succeeded : EventResult.Declined, learned);
         events.Add(new MysticBookReturnResolvedEvent(world.Clock, d.Id, task.ForceId, task.OfficerId, d.MysticOfficerId, d.TreasureId, accept, learned));
     }
 }

@@ -45,6 +45,7 @@ internal static class ForceActivationSearch
         ControlRotation.Replace(world, controls);
         world.Replace(searching with { BaseTrust = (int)Math.Min(1000L, (long)searching.BaseTrust + d.BaseTrustReward) });
         world.ConsumeEvent(d.Candidate(d.ConsumptionKey), new(d.Id, EventOutcomeKind.Completed, false, EventResult.Succeeded));
+        world.RecordSearchEvent(d.Id, d.ConsumptionKey.Value, task.ForceId, task.OfficerId, d.PlaceId, EventResult.Succeeded);
         events.Add(new ForceActivatedBySearchEvent(world.Clock, d.Id, task.ForceId, task.OfficerId, force.Id, city.Id,
             d.AttachedSettlementIds.Prepend(city.Id).Order().ToImmutableArray(), d.OfficerIds.Order().ToImmutableArray()));
         return true;

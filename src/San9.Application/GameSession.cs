@@ -12,6 +12,7 @@ public sealed partial class GameSession
     private readonly ScenarioSessionDefinition _definition;
     internal string ContentSetId => _definition.Content.ContentSetId;
     public San9.Content.Scenarios.SessionDefinitions Definitions => _definition.Definitions;
+    internal San9.Content.Scenarios.ScenarioInitialState ScenarioContent => _definition.Content;
     private StrategySnapshotSource _snapshotSource;
     private StrategySnapshot _view;
     private readonly StrategySnapshot _initialView;

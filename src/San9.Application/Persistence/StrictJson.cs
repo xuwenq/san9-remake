@@ -22,7 +22,7 @@ public static class StrictJson
                 bool omitsNull = property.AttributeProvider?.GetCustomAttributes(typeof(JsonIgnoreAttribute), true)
                     .OfType<JsonIgnoreAttribute>().Any(a => a.Condition == JsonIgnoreCondition.WhenWritingNull) == true;
                 // Only the new timing fields can be absent in pre-period saves and command logs.
-                bool legacyPeriod = type.Type == typeof(SimulationState) && property.Name is "customPeriods" or "maxConcurrentPregnancies" or "childrenPerSpouse" ||
+                bool legacyPeriod = type.Type == typeof(SimulationState) && property.Name is "customPeriods" or "maxConcurrentPregnancies" or "childrenPerSpouse" or "searchEventExecutions" ||
                     type.Type == typeof(PkSettingsOperation) && property.Name is "periods" or "maxConcurrentPregnancies" or "childrenPerSpouse" ||
                     type.Type == typeof(PregnancyRecord) && property.Name == "duration" ||
                     type.Type == typeof(VirtualChildRecord) && property.Name == "periods" ||

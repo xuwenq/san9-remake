@@ -24,6 +24,7 @@ internal static class SageVisit
         foreach (var person in recipients)
             RecruitmentRules.SetLoyalty(world, person.Id, force.Id,
                 (int)Math.Min(255L, (long)person.LoyaltyTo(force.Id) + d.LoyaltyReward), "sage-visit", events);
+        world.RecordSearchEvent(d.Id, $"{d.Id}.{d.PlaceId}", force.Id, task.OfficerId, d.PlaceId, EventResult.Succeeded);
         events.Add(new SageVisitResolvedEvent(world.Clock, d.Id, force.Id, task.OfficerId, sage.Id, d.PlaceId,
             recipients.Select(p => p.Id).ToImmutableArray()));
         return true;

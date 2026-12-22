@@ -113,6 +113,8 @@ public sealed record SimulationState(GameClock Started, ulong InitialSeed)
     [JsonRequired] public ImmutableArray<San9.Core.Domain.AttackRequestState> AttackRequests { get; init; } = [];
     /// <summary>Consumed authored-event keys. This is authoritative world state, not a UI/session cache.</summary>
     [JsonRequired] public ImmutableArray<PersistentEventKey> ConsumedEventKeys { get; init; } = [];
+    /// <summary>Special search-event resolutions (executor, place, time, result); absent from older saves.</summary>
+    public ImmutableArray<SearchEventExecution> SearchEventExecutions { get; init; } = [];
     [JsonRequired] public int ComputerDamageBonusPercent { get; init; }
     [JsonRequired] public ulong RunSeed { get; init; } = InitialSeed;
     public SimulationBoundary Boundary { get; init; }

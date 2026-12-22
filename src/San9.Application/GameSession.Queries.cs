@@ -10,6 +10,10 @@ public sealed partial class GameSession
 {
     public WorldMessageContext Messages(San9.Content.Text.TextCatalog texts) => new(_definition.Content, _snapshotSource, Snapshot, texts);
     public WorldMessageContext Messages(San9.Content.Text.TextCatalog texts, WorldSnapshot snapshot) => new(_definition.Content, _snapshotSource, snapshot, texts);
+    /// <summary>Special search/commemoration event journal for the in-game functions menu.</summary>
+    public ImmutableArray<Presentation.SearchEventRow> SearchEventJournal(San9.Content.Text.TextCatalog texts,
+        San9.Content.Interface.CommandPresentation presentation) =>
+        Presentation.SearchEventsCatalog.Read(this, texts, presentation);
     public CountryTitlePrompt? GetCountryTitlePrompt() => _simulation.GetCountryTitlePrompt();
     public EmperorTransferPrompt? GetEmperorTransferPrompt() => _simulation.GetEmperorTransferPrompt();
     public OfficeRequestPrompt? GetOfficeRequestPrompt() => _simulation.GetOfficeRequestPrompt();

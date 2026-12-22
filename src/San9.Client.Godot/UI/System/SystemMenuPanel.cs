@@ -20,6 +20,7 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
     public string OfficerTraitsPath { get; init; } = "";
     public MapWorld World { get; init; } = null!;
     public San9.Content.Interface.InterfaceSkin Skin { get; init; } = null!;
+    public San9.Content.Interface.CommandPresentation Presentation { get; init; } = San9.Content.Interface.CommandPresentation.Empty;
     public IReadOnlyDictionary<string, string> ExitMessages { get; init; } = null!;
     public Func<string, SaveSlotSummary> CreateSummary { get; init; } = null!;
     public Action<GameSession> ActivateSession { get; init; } = null!;
@@ -60,9 +61,21 @@ public partial class SystemMenuPanel : ModalView, IModalInputRouter
         ReplacePage(new FunctionsMenuView { AnchorControl = MenuAnchor, Textures = _textures, Texts = Texts, Open = Open,
             OpenEnvironment = OpenEnvironment, OpenPkSettings = OpenPkSettings, OpenExit = OpenExit, Closed = Close,
             OpenCompanionSettings = OpenCompanionSettings, OpenPlayerForces = OpenPlayerForces,
+            OpenSearchEvents = OpenSearchEvents,
             CanConfigureCompanion = () => Session.CanEditWorld,
             ReturnToOpening = RequestReturnToOpening,
             OpenEditor = OpenEditor, CanEdit = kind => Session.CanEditWorld && WorldEditing.Candidates(Session.Snapshot, kind).Count > 0 });
+    }
+
+    private void OpenSearchEvents()
+    {
+        if (_busy) return;
+        if (Session.View.PlayerForceId is null) StopAutomaticRun();
+        _textures!.RequestPrefixes("save-load-", "message-");
+        ReplacePage(new SearchEventsView
+        {
+            Session = Session, Texts = Texts, Presentation = Presentation, Closed = Close
+        });
     }
 
     private void OpenPlayerForces()

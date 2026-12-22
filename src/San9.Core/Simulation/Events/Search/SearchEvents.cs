@@ -161,6 +161,8 @@ internal static class SearchEvents
                 LifespanTier = definition.ReduceLifespanOnDefeat ? Math.Max(0, person.LifespanTier - 1) : person.LifespanTier }, events);
         }
         world.ConsumeEvent(definition.Candidate(site.ConsumptionKey), new(definition.Id, EventOutcomeKind.Completed, false, result));
+        world.RecordSearchEvent(definition.Id, site.ConsumptionKey?.Value ?? $"{definition.Id}.{site.PlaceId}", task.ForceId,
+            task.OfficerId, site.PlaceId, result, learned);
         var after = world.Officers[task.OfficerId];
         events.Add(new BeastSearchResolvedEvent(world.Clock, definition.Id, task.OfficerId, site.PlaceId, result, chance, roll,
             learned, after.Injury, after.LifespanTier));

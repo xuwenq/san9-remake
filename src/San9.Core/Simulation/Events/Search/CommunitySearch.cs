@@ -155,6 +155,7 @@ internal static class CommunitySearch
                 };
                 OfficerAbilityGrowth.Increase(world, task.OfficerId, ability, memorial.AbilityReward, events);
                 world.ConsumeEvent(d.Candidate(site.ConsumptionKey), new(d.Id, EventOutcomeKind.Completed, false, EventResult.Succeeded));
+                world.RecordSearchEvent(d.Id, site.ConsumptionKey.Value, task.ForceId, task.OfficerId, site.PlaceId, EventResult.Succeeded, learned);
                 break;
             case TrainingSiteSearchEventDefinition training when choice == CommunitySearchChoice.Accept:
                 OfficerTacticGrowth.IncreaseRaw(world, task.OfficerId, Site(task, training)!.Category, a.Leadership / training.LeadershipRewardDivisor, events);

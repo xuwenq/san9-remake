@@ -290,6 +290,18 @@ internal sealed partial class WorldMutation : IWorldQuery
         SetSimulation(Simulation with { ConsumedEventKeys = keys });
     }
 
+    /// <summary>Appends one special search-event resolution, keeping the journal ordered for deterministic saves.</summary>
+    internal void RecordSearchEvent(string eventId, string siteKey, int forceId, int officerId, int placeId,
+        EventResult result, int? learnedTacticId = null)
+    {
+        EnsureOpen();
+        var execution = new SearchEventExecution(eventId, siteKey, forceId, officerId, placeId, Clock, result, learnedTacticId);
+        var executions = Simulation.SearchEventExecutions;
+        int index = executions.Length;
+        while (index > 0 && SearchEventExecution.Compare(executions[index - 1], execution) > 0) index--;
+        SetSimulation(Simulation with { SearchEventExecutions = executions.Insert(index, execution) });
+    }
+
     internal ulong NextRandom(string name)
     {
         EnsureOpen();

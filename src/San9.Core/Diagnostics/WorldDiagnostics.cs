@@ -69,6 +69,7 @@ public static class WorldDiagnostics
     private static SimulationState NormalizeSimulation(SimulationState simulation) => simulation with
     {
         Tasks = OrderedTasks(simulation),
+        SearchEventExecutions = simulation.SearchEventExecutions.OrderBy(e => e, SearchEventExecution.Order).ToImmutableArray(),
         RandomStreams = simulation.RandomStreams.OrderBy(s => s.Name, StringComparer.Ordinal).ToImmutableArray()
     };
 

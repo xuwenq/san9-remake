@@ -128,6 +128,7 @@ public sealed class WorldState
             RandomStreams = runSeed is null
                 ? world.Simulation.RandomStreams.OrderBy(s => s.Name, StringComparer.Ordinal).ToImmutableArray() : [],
             ConsumedEventKeys = world.Simulation.ConsumedEventKeys.OrderBy(k => k.Value, StringComparer.Ordinal).ToImmutableArray(),
+            SearchEventExecutions = world.Simulation.SearchEventExecutions.OrderBy(e => e, SearchEventExecution.Order).ToImmutableArray(),
             AttackRequests = world.Simulation.AttackRequests.OrderBy(r => r.RequestedForceId).ToImmutableArray()
         };
         return world;

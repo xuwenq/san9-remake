@@ -27,6 +27,7 @@ internal static class WomenVisit
         int? learned = site.RewardTacticIds.Where(id => !person.LearnedTactics.Contains(id)).Select(id => (int?)id).FirstOrDefault();
         if (learned is not int tactic) return false;
         OfficerTacticGrowth.Grant(world, person.Id, tactic, events);
+        world.RecordSearchEvent(d.Id, $"{d.Id}.{site.PlaceId}", force.Id, person.Id, site.PlaceId, EventResult.Succeeded, tactic);
         events.Add(new WomenVisitResolvedEvent(world.Clock, d.Id, force.Id, person.Id, visitor.Id, site.PlaceId, tactic));
         return true;
     }

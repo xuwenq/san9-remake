@@ -39,6 +39,7 @@ internal static class TreasureMonument
         }
         world.ConsumeEvent(d.Candidate(d.ConsumptionKey), new(d.Id, EventOutcomeKind.Completed, false,
             accept ? EventResult.Succeeded : EventResult.Declined));
+        if (accept) world.RecordSearchEvent(d.Id, d.ConsumptionKey.Value, task.ForceId, task.OfficerId, d.PlaceId, EventResult.Succeeded);
         events.Add(new TreasureMonumentResolvedEvent(world.Clock, d.Id, task.ForceId, task.OfficerId, d.PlaceId, accept));
     }
 }

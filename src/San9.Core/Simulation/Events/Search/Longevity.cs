@@ -42,6 +42,8 @@ internal static class Longevity
             ResourceAccounts.Change(world, SearchEventResources.Account(world, task), ResourceKind.Money,
                 -(long)d.Cost, "longevity", actor.Id, events, requireFull: true);
         }
+        world.RecordSearchEvent(d.Id, d.Id, task.ForceId, actor.Id, d.PlaceId,
+            accept ? EventResult.Succeeded : EventResult.Declined);
         events.Add(new LongevityResolvedEvent(world.Clock, d.Id, task.ForceId, actor.Id, d.PlaceId,
             accept, actor.LifespanTier, lifespan));
     }
