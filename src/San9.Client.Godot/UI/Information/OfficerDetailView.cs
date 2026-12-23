@@ -195,12 +195,12 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                     }
                 }
             }
-            // 特性：在立绘下方框内逐行显示特性名（T0 红 / T1 橙 / T2 绿），只显示名字。
+            // 特性：在立绘下方框内逐行显示（特性名加粗按档位着色 + 效果说明）。
             if(_data.TraitEntries.Length>0)
             {
                 Label("武将特性",new(166,532,104,24),16,HorizontalAlignment.Center);
                 var traitsBox=new VBoxContainer{Position=new(94,562),Size=new(248,166),MouseFilter=MouseFilterEnum.Ignore};
-                traitsBox.AddThemeConstantOverride("separation",2);
+                traitsBox.AddThemeConstantOverride("separation",4);
                 _body.AddChild(traitsBox);
                 foreach(var trait in _data.TraitEntries)
                 {
@@ -210,16 +210,17 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                         1=>new Color("ff9f2e"),
                         _=>new Color("56e05a")
                     };
-                    var traitLabel=new Label{Text=trait.Name,AutowrapMode=TextServer.AutowrapMode.WordSmart,ClipText=false,
-                        SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Pass};
-                    _text.Apply(traitLabel,GameTextStyles.CatalogRow with{FontSize=16,Foreground=color});
-                    if(traitLabel.LabelSettings is { } traitSettings)
+                    string effects=trait.Effects.Length>0?"："+trait.Effects:"";
+                    string markup=$"[color=#{color.ToHtml(false)}][b]{trait.Name}[/b][/color]{effects}";
+                    var traitLabel=new GameRichTextLabel
                     {
-                        var multiline=(LabelSettings)traitSettings.Duplicate();
-                        multiline.LineSpacing=0;
-                        traitLabel.LabelSettings=multiline;
-                    }
+                        Textures=Textures, FitContent=true, ScrollActive=false,
+                        AutowrapMode=TextServer.AutowrapMode.WordSmart,
+                        SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,
+                        MouseFilter=MouseFilterEnum.Pass,
+                    };
                     traitsBox.AddChild(traitLabel);
+                    traitLabel.Present(markup,GameTextStyles.CatalogRow with{FontSize=14,Foreground=new Color("f0f0f0")});
                 }
             }
         }

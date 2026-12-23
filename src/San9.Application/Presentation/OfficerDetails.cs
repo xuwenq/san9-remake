@@ -67,7 +67,7 @@ public sealed record OfficerTacticGroup(string Name, int Proficiency, OfficerTac
     /// <summary>Cap tier for this system from the effective cap: 1001..1499 green, 1500..1999 orange, ≥2000 red.</summary>
     public OfficerTacticCapTier CapTier { get; init; }
 }
-public sealed record OfficerTraitView(string Name, int Tier);
+public sealed record OfficerTraitView(string Name, int Tier, string Effects);
 public sealed record OfficerTactic(string Name, bool Available)
 {
     /// <summary>True when this officer's trait/manual personalization shortens this tactic's interval.</summary>
@@ -174,7 +174,7 @@ public static class OfficerDetails
             IsDeceased = person.Status == OfficerStatus.Dead,
             TraitLines = OfficerTraitSummary.Lines(view, id),
             TraitEntries = OfficerPersonalizationRules.Traits(view.Companion, id)
-                .Select(trait => new OfficerTraitView(trait.Name, trait.Tier)).ToArray()
+                .Select(trait => new OfficerTraitView(trait.Name, trait.Tier, OfficerTraitSummary.Effects(trait, CompanionTacticCatalog.For(view)))).ToArray()
         };
     }
 }

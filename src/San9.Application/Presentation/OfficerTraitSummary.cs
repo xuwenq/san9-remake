@@ -20,6 +20,13 @@ public static class OfficerTraitSummary
 
     public static string Describe(OfficerTraitDefinition trait, IReadOnlyList<CompanionTacticChoice> tactics)
     {
+        string effects = Effects(trait, tactics);
+        return effects.Length == 0 ? trait.Name : $"{trait.Name}：{effects}";
+    }
+
+    /// <summary>Effect description without the trait name (used by the detail page name+description display).</summary>
+    public static string Effects(OfficerTraitDefinition trait, IReadOnlyList<CompanionTacticChoice> tactics)
+    {
         var parts = new List<string>();
         foreach (var group in trait.ProficiencyCaps.GroupBy(pair => pair.Value).OrderByDescending(group => group.Key))
         {
@@ -34,7 +41,7 @@ public static class OfficerTraitSummary
         }
         if (trait.PowerMultiplier != 1) parts.Add($"兵法威力×{trait.PowerMultiplier:0.##}");
         if (parts.Count == 0 && trait.Description.Length > 0) parts.Add(trait.Description);
-        return parts.Count == 0 ? trait.Name : $"{trait.Name}：{string.Join("，", parts)}";
+        return string.Join("，", parts);
     }
 
     private static IEnumerable<string> IntervalParts(IReadOnlyList<CompanionTacticChoice> tactics, OfficerTraitDefinition trait)
