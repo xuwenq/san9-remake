@@ -10,7 +10,8 @@ public static class ContentVerification
         root = Path.GetFullPath(root);
         var catalog = await ContentCatalogFiles.LoadAsync(root, token, player);
         _ = await MovieCatalogFiles.LoadAsync(root, token);
-        var textures = await TexturePackageFiles.LoadAsync(PackageFiles.Resolve(root, catalog.Textures), token);
+        string? treasureRoot = player is null ? null : Path.Combine(Path.GetDirectoryName(player.Officers)!, "treasure-illustrations");
+        var textures = await TexturePackageFiles.LoadAsync(PackageFiles.Resolve(root, catalog.Textures), token, null, treasureRoot);
         var flags = await ContentCatalogFiles.LoadOfficerFlagsAsync(root, catalog, token);
         flags.ValidateReferences(textures.Map.Clips.Select(c => c.Id).ToHashSet());
         var opening = await ContentCatalogFiles.LoadOpeningAsync(root, catalog, token, player);
@@ -39,7 +40,8 @@ public static class ContentVerification
         foreach (string path in textures.Assets.Select(a => a.File.Path).Distinct())
         {
             token.ThrowIfCancellationRequested();
-            if (!File.Exists(PackageFiles.Resolve(textureRoot, path)))
+            string? source = textures.ImageSources.TryGetValue(path, out string? mapped) ? mapped : null;
+            if (!File.Exists(source ?? PackageFiles.Resolve(textureRoot, path)))
                 throw new FileNotFoundException("Missing texture file.", path);
         }
     }
