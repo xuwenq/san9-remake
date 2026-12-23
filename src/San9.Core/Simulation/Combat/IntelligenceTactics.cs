@@ -127,16 +127,17 @@ internal static class IntelligenceTactics
         int intelligence = world.Abilities(actor).Intelligence;
         uint soldiers = target.UnitId is int enemy ? world.Units[enemy].Soldiers : world.Settlements[target.SettlementId!.Value].Soldiers;
         int morale = target.UnitId is int unit ? world.Units[unit].Morale : world.Settlements[target.SettlementId!.Value].Morale;
+        double powerMultiplier = OfficerPersonalizationRules.PowerMultiplier(world.Companion, actor.Id);
         switch (tactic.Effect)
         {
             case TacticEffect.Confusion:
-                MilitaryConditions.Confuse(world, target, TacticMath.ConfusionDays(proficiency, intelligence, effect,
-                    world.Companion.ConfusionPowerAffectsDuration ? tactic.Power : null), events);
+                MilitaryConditions.Confuse(world, target, Scale(TacticMath.ConfusionDays(proficiency, intelligence, effect,
+                    world.Companion.ConfusionPowerAffectsDuration ? tactic.Power : null), powerMultiplier), events);
                 BattleLearning.Passive(world, Defenders(world, target), TacticEffect.CounterConfusion, military, events);
                 break;
             case TacticEffect.Taunt:
                 var moraleOccurrence = TacticOccurrence.Capture(world, source, target, tactic, military, rules.Treasures);
-                int current = morale - TacticMath.TauntMoraleLoss(proficiency, intelligence, tactic.Power, effect, morale);
+                int current = morale - Math.Min(morale, Scale(TacticMath.TauntMoraleLoss(proficiency, intelligence, tactic.Power, effect, morale), powerMultiplier));
                 if (target.UnitId is int taunted) world.Replace(world.Units[taunted] with { Morale = current });
                 else world.Replace(world.Settlements[target.SettlementId!.Value] with { Morale = current });
                 events.Add(new TacticMoraleChangedEvent(world.Clock, target.UnitId ?? target.SettlementId!.Value,
@@ -144,7 +145,7 @@ internal static class IntelligenceTactics
                 break;
             case TacticEffect.Defection:
                 var occurrence = TacticOccurrence.Capture(world, source, target, tactic, military, rules.Treasures);
-                uint loss = TacticMath.Defection(proficiency, intelligence, tactic.Power, effect, soldiers, target.UnitId is null);
+                uint loss = Scale(TacticMath.Defection(proficiency, intelligence, tactic.Power, effect, soldiers, target.UnitId is null), powerMultiplier, soldiers);
                 uint accepted = Math.Min(loss, UnitSoldierCapacity.Remaining(source.Soldiers(world), source.Capacity(world, rules)));
                 int? cityId = target.UnitId is int targetUnit
                     ? military.RegionAt(world.Units[targetUnit].Position) is int region
@@ -169,8 +170,8 @@ internal static class IntelligenceTactics
             case TacticEffect.Illusion:
             case TacticEffect.Sorcery:
             case TacticEffect.Trap:
-                uint damage = tactic.Effect == TacticEffect.Trap ? TacticMath.TrapDamage(proficiency, intelligence, tactic.Power, effect, soldiers) :
-                    TacticMath.IllusionDamage(proficiency, intelligence, tactic.Power, effect, soldiers, tactic.Effect == TacticEffect.Sorcery);
+                uint damage = Scale(tactic.Effect == TacticEffect.Trap ? TacticMath.TrapDamage(proficiency, intelligence, tactic.Power, effect, soldiers) :
+                    TacticMath.IllusionDamage(proficiency, intelligence, tactic.Power, effect, soldiers, tactic.Effect == TacticEffect.Sorcery), powerMultiplier, soldiers);
                 if (target.UnitId is int damaged)
                     MilitaryCombat.DamageUnit(world, world.Units[damaged], damage, military.CombatFormation(world.Units[damaged])!, source.Id, events, source.IsSettlement, tactic.Id, calculatedSoldierLoss: damage);
                 else MilitaryCombat.DamageSettlement(world, world.Settlements[target.SettlementId!.Value], damage,
@@ -187,6 +188,12 @@ internal static class IntelligenceTactics
             MilitaryCombat.Defeated(place))
             defeatedSettlements.Add(place.Id);
     }
+
+    private static int Scale(int value, double multiplier) => multiplier == 1 ? value :
+        Math.Max(1, (int)Math.Round(value * multiplier, MidpointRounding.AwayFromZero));
+
+    private static uint Scale(uint value, double multiplier, uint maximum) => multiplier == 1 ? value :
+        Math.Min(maximum, (uint)Math.Round(value * multiplier, MidpointRounding.AwayFromZero));
 
     private static void ApplySecondary(WorldMutation world, BattleSource source, OfficerState actor, TacticRule tactic,
         MilitaryOrder target, int effect, SimulationRules rules, List<DomainEvent> events)

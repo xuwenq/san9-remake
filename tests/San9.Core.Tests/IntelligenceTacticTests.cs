@@ -310,4 +310,23 @@ public sealed partial class IntelligenceTacticTests
         Assert.Contains(result.Events.OfType<TacticMoraleChangedEvent>(), e => e.Previous == 78 && e.Current == 100);
         Assert.Equal(100 - result.Events.OfType<PeriodicMoraleLostEvent>().Where(e => e.UnitId == 0 && e.Clock.DayNumber > result.Events.OfType<TacticMoraleChangedEvent>().Single().Clock.DayNumber).Sum(e => e.PreviousMorale - e.Morale), engine.Snapshot.Units.Single(u => u.Id == 0).Morale);
     }
+    [Fact]
+    public void TraitPowerMultiplierScalesIntelligenceTacticDamage()
+    {
+        var baseline = Engine(TacticEffect.Illusion, settlement: true);
+        var boosted = Engine(TacticEffect.Illusion, settlement: true);
+        boosted.ConfigureCompanion(CompanionSettings.Default with
+        {
+            OfficerTraits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty.Add("boost",
+                new OfficerTraitDefinition("boost", "测试") { PowerMultiplier = 1.5 }),
+            OfficerPersonalities = ImmutableDictionary<int, OfficerPersonalization>.Empty.Add(11,
+                OfficerPersonalization.Default with { TraitIds = ["boost"] })
+        });
+        baseline.AdvanceXun();
+        boosted.AdvanceXun();
+        uint baselineSoldiers = baseline.Snapshot.Settlements.Single(s => s.Id == 2).Soldiers;
+        uint boostedSoldiers = boosted.Snapshot.Settlements.Single(s => s.Id == 2).Soldiers;
+        Assert.True(boostedSoldiers < baselineSoldiers, $"boosted={boostedSoldiers} baseline={baselineSoldiers}");
+    }
+
 }

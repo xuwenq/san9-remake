@@ -195,22 +195,26 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
                     }
                 }
             }
-            // 特性：在立绘下方框内逐行显示（标题 + 每个特性一行，过长自动换行）。
-            if(_data.TraitLines.Length>0)
+            // 特性：在立绘下方框内逐行显示特性名（T0 红 / T1 橙 / T2 绿），只显示名字。
+            if(_data.TraitEntries.Length>0)
             {
                 Label("武将特性",new(166,532,104,24),16,HorizontalAlignment.Center);
-                // 用 VBoxContainer 自动按实际换行结果排版，避免手动估算多行高度导致文字重叠。
                 var traitsBox=new VBoxContainer{Position=new(94,562),Size=new(248,166),MouseFilter=MouseFilterEnum.Ignore};
                 traitsBox.AddThemeConstantOverride("separation",2);
                 _body.AddChild(traitsBox);
-                foreach(string line in _data.TraitLines)
+                foreach(var trait in _data.TraitEntries)
                 {
-                    var traitLabel=new Label{Text=line,AutowrapMode=TextServer.AutowrapMode.WordSmart,ClipText=false,
-                        SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Ignore};
-                    _text.Apply(traitLabel,GameTextStyles.CatalogRow with{FontSize=16,Foreground=new Color("f0d890")});
+                    Color color=trait.Tier switch
+                    {
+                        0=>new Color("ff5252"),
+                        1=>new Color("ff9f2e"),
+                        _=>new Color("56e05a")
+                    };
+                    var traitLabel=new Label{Text=trait.Name,AutowrapMode=TextServer.AutowrapMode.WordSmart,ClipText=false,
+                        SizeFlagsHorizontal=Control.SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Pass};
+                    _text.Apply(traitLabel,GameTextStyles.CatalogRow with{FontSize=16,Foreground=color});
                     if(traitLabel.LabelSettings is { } traitSettings)
                     {
-                        // 多行文本需正常行距；默认样式为贴合单行字格的负行距，会让换行文字互相重叠。
                         var multiline=(LabelSettings)traitSettings.Duplicate();
                         multiline.LineSpacing=0;
                         traitLabel.LabelSettings=multiline;
@@ -320,7 +324,7 @@ public partial class OfficerDetailView : FixedPage, IInformationPage, IModalInpu
         else
         {
             Panel(new(380,356,488,384));DrawTextureRect(Textures.Get("detail-tactics-field", this),new(392,392,452,336),false);Strip("label",new(400,364,52,24));
-            if(_data.TraitLines.Length>0){Panel(new(78,520,280,220));Strip("label",new(166,532,104,24));}
+            if(_data.TraitEntries.Length>0){Panel(new(78,520,280,220));Strip("label",new(166,532,104,24));}
             for(int i=0;i<9;i++)
             {int y=396+32*i;Strip("tactic-category",new(402,y,52,24));Strip("field",new(462,y,48,24));
                 for(int j=0;j<_data.Tactics[i].Tactics.Length;j++)DrawTexture(Textures.Get($"detail-tactic-{i}"+(_data.Tactics[i].Tactics[j].Available?"":"-1"), this),new(518+72*j,y));}

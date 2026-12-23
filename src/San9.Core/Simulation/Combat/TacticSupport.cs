@@ -64,12 +64,15 @@ internal static class TacticSupport
             MilitaryCombat.CommitOrdinary(world, source, enemy, damage, military, events);
         int proficiency = actor.TacticProficiencies[tactic.Category!.Value];
         int intelligence = world.Abilities(actor).Intelligence;
+        double powerMultiplier = OfficerPersonalizationRules.PowerMultiplier(world.Companion, actor.Id);
         foreach (int targetId in targets)
         {
             if (tactic.Effect == TacticEffect.Inspire)
             {
                 int previous = source.Morale(world);
-                int morale = Math.Min(100, previous + TacticMath.InspireMorale(proficiency, intelligence, tactic.Power));
+                int gain = powerMultiplier == 1 ? TacticMath.InspireMorale(proficiency, intelligence, tactic.Power) :
+                    Math.Max(1, (int)Math.Round(TacticMath.InspireMorale(proficiency, intelligence, tactic.Power) * powerMultiplier, MidpointRounding.AwayFromZero));
+                int morale = Math.Min(100, previous + gain);
                 source.Reward(world, 0, morale - previous);
                 events.Add(new TacticMoraleChangedEvent(world.Clock, source.Id, source.IsSettlement, previous, morale, tactic.Id, activation));
             }
@@ -78,8 +81,10 @@ internal static class TacticSupport
                 var target = world.Units[targetId];
                 var occurrence = TacticOccurrence.Capture(world, source,
                     new(MilitaryOrderKind.AttackUnit, null, null) { UnitId = targetId }, tactic, military);
-                uint recovered = TacticMath.HealSoldiers(proficiency, intelligence, tactic.Power, target.Wounded,
-                    UnitSoldierCapacity.Remaining(target.Soldiers, UnitSoldierCapacity.Read(world, target, rules.Governance, military)));
+                uint capacity = UnitSoldierCapacity.Remaining(target.Soldiers, UnitSoldierCapacity.Read(world, target, rules.Governance, military));
+                uint baseRecovered = TacticMath.HealSoldiers(proficiency, intelligence, tactic.Power, target.Wounded, capacity);
+                uint recovered = powerMultiplier == 1 ? baseRecovered :
+                    Math.Min(Math.Min(target.Wounded, capacity), (uint)Math.Round(baseRecovered * powerMultiplier, MidpointRounding.AwayFromZero));
                 bool highSpirits = target.Condition == UnitCondition.HighSpirits;
                 bool clear = !highSpirits && (target.Condition != UnitCondition.Normal || target.ConditionDaysRemaining > 0);
                 world.Replace(target with

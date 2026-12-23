@@ -35,6 +35,8 @@ public static class OfficerTraitFlags
 public sealed record OfficerTraitDefinition(string Id, string Name)
 {
     public string Description { get; init; } = "";
+    /// <summary>特性档位：0=顶级(T0 红)、1=专科(T1 橙)、2=通用(T2 绿)。</summary>
+    public int Tier { get; init; } = 2;
     /// <summary>兵科索引(0..8) → 熟练度上限（绝对上限）。</summary>
     public ImmutableDictionary<int, int> ProficiencyCaps { get; init; } = ImmutableDictionary<int, int>.Empty;
     /// <summary>兵科索引(0..8) → 该兵科兵法发动间隔的增减（天，可为负）。</summary>
@@ -65,5 +67,7 @@ public sealed record OfficerTraitDefinition(string Id, string Name)
                 throw new ArgumentException($"Unknown trait flag '{flag}'.", nameof(Flags));
         if (double.IsNaN(PowerMultiplier) || PowerMultiplier is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(PowerMultiplier), "The tactic power multiplier must be between 1 and 10.");
+        if (Tier is < 0 or > 2)
+            throw new ArgumentOutOfRangeException(nameof(Tier), "Trait tier must be 0, 1 or 2.");
     }
 }

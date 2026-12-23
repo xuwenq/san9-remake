@@ -59,13 +59,15 @@ public sealed class OfficerDetailState
 public sealed record OfficerDetailData(string Name, string Biography, string PortraitRole, OfficerAbilities RadarAbilities,
     string[] AbilityValues, InformationField[][] Fields, OfficerTacticGroup[] Tactics, int[] Treasures,
     OfficerRelationView[] Relations)
-{ public bool IsDeceased { get; init; } public string[] TraitLines { get; init; } = []; }
+{ public bool IsDeceased { get; init; } public string[] TraitLines { get; init; } = [];
+  public OfficerTraitView[] TraitEntries { get; init; } = []; }
 public enum OfficerTacticCapTier { Normal, Green, Orange, Red }
 public sealed record OfficerTacticGroup(string Name, int Proficiency, OfficerTactic[] Tactics)
 {
     /// <summary>Cap tier for this system from the effective cap: 1001..1499 green, 1500..1999 orange, ≥2000 red.</summary>
     public OfficerTacticCapTier CapTier { get; init; }
 }
+public sealed record OfficerTraitView(string Name, int Tier);
 public sealed record OfficerTactic(string Name, bool Available)
 {
     /// <summary>True when this officer's trait/manual personalization shortens this tactic's interval.</summary>
@@ -168,6 +170,11 @@ public static class OfficerDetails
         return new(name, biography, $"information-person-{id}",
             officer.Abilities, abilityValues, FieldIds.Select(column => column.Select(key => values[key]).ToArray()).ToArray(),
             tactics.ToArray(), view.World.Treasures.Where(t => t.HolderId == id).Select(t => t.Id).ToArray(), relations.ToArray())
-        { IsDeceased = person.Status == OfficerStatus.Dead, TraitLines = OfficerTraitSummary.Lines(view, id) };
+        {
+            IsDeceased = person.Status == OfficerStatus.Dead,
+            TraitLines = OfficerTraitSummary.Lines(view, id),
+            TraitEntries = OfficerPersonalizationRules.Traits(view.Companion, id)
+                .Select(trait => new OfficerTraitView(trait.Name, trait.Tier)).ToArray()
+        };
     }
 }

@@ -43,6 +43,14 @@ internal static class OfficerTraitEditor
             Text = definition.Description, PlaceholderText = "可选", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
         descriptionRow.AddChild(descriptionEdit);
+        var tierRow = new HBoxContainer(); tierRow.AddThemeConstantOverride("separation", 8); body.AddChild(tierRow);
+        tierRow.AddChild(new Label { Text = "档位", CustomMinimumSize = new(64, 0) });
+        var tierOption = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        tierOption.AddItem("T0 顶级（红）", 0);
+        tierOption.AddItem("T1 专科（橙）", 1);
+        tierOption.AddItem("T2 通用（绿）", 2);
+        tierOption.Selected = Math.Clamp(definition.Tier, 0, 2);
+        tierRow.AddChild(tierOption);
         var powerRow = new HBoxContainer(); powerRow.AddThemeConstantOverride("separation", 8); body.AddChild(powerRow);
         powerRow.AddChild(new Label { Text = "兵法威力倍率（1.0=不生效）", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         var powerSpin = new SpinBox
@@ -135,6 +143,7 @@ internal static class OfficerTraitEditor
             var result = new OfficerTraitDefinition(id, name)
             {
                 Description = descriptionEdit.Text.Trim(),
+                Tier = tierOption.Selected,
                 ProficiencyCaps = caps.ToImmutable(),
                 CategoryIntervalDeltas = categoryDeltas.ToImmutable(),
                 TacticIntervalDeltas = tacticMap,
