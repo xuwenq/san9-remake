@@ -25,6 +25,19 @@ public sealed class OfficerTraitSummaryTests
     }
 
     [Fact]
+    public void TraitSummaryShowsAbilityGrowthMultiplier()
+    {
+        var trait = new OfficerTraitDefinition("xueba", "学霸")
+        {
+            ProficiencyCaps = Enumerable.Range(0, 9).ToImmutableDictionary(category => category, _ => 2000),
+            AbilityGrowthMultiplier = 4
+        };
+        string description = OfficerTraitSummary.Describe(trait, []);
+        Assert.Contains("熟练度上限【2000】", description);
+        Assert.EndsWith("，能力成长×4", description);
+    }
+
+    [Fact]
     public void TraitSummaryShowsPerTacticIntervalReductions()
     {
         var tactics = new List<CompanionTacticChoice>

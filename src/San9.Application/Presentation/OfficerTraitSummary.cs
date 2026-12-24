@@ -40,6 +40,7 @@ public static class OfficerTraitSummary
             if (label.Length > 0) parts.Add(label);
         }
         if (trait.PowerMultiplier != 1) parts.Add($"兵法威力×{trait.PowerMultiplier:0.##}");
+        if (trait.AbilityGrowthMultiplier != 1) parts.Add($"能力成长×{trait.AbilityGrowthMultiplier}");
         if (parts.Count == 0 && trait.Description.Length > 0) parts.Add(trait.Description);
         return string.Join("，", parts);
     }

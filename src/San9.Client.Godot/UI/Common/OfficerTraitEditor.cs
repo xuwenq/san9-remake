@@ -58,6 +58,18 @@ internal static class OfficerTraitEditor
             MinValue = 1, MaxValue = 10, Step = 0.1, Value = definition.PowerMultiplier, CustomMinimumSize = new(100, 0),
         };
         powerRow.AddChild(powerSpin);
+        var growthRow = new HBoxContainer(); growthRow.AddThemeConstantOverride("separation", 8); body.AddChild(growthRow);
+        growthRow.AddChild(new Label { Text = "能力成长倍率（普通能力成长概率）", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        var growthOption = new OptionButton { CustomMinimumSize = new(140, 0) };
+        int growthIndex = 0;
+        for (int index = 0; index < OfficerTraitDefinition.AllowedAbilityGrowthMultipliers.Length; index++)
+        {
+            int multiplier = OfficerTraitDefinition.AllowedAbilityGrowthMultipliers[index];
+            growthOption.AddItem(multiplier == 1 ? "不生效（1x）" : $"{multiplier}x", multiplier);
+            if (multiplier == definition.AbilityGrowthMultiplier) growthIndex = index;
+        }
+        growthOption.Selected = growthIndex;
+        growthRow.AddChild(growthOption);
 
         body.AddChild(new Label { Text = "熟练度上限（0=不设置）" });
         var capGrid = new GridContainer { Columns = 4 };
@@ -149,6 +161,7 @@ internal static class OfficerTraitEditor
                 TacticIntervalDeltas = tacticMap,
                 Flags = flags,
                 PowerMultiplier = Math.Round(powerSpin.Value, 1),
+                AbilityGrowthMultiplier = growthOption.GetSelectedId(),
             };
             result.Validate();
             confirmed(result);

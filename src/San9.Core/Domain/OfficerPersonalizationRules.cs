@@ -62,6 +62,18 @@ public static class OfficerPersonalizationRules
         return result;
     }
 
+    /// <summary>Legacy manual boost-list entry wins when set; otherwise the largest trait growth multiplier; otherwise 1.</summary>
+    public static int AbilityGrowthMultiplier(CompanionSettings settings, int officerId)
+    {
+        if (!settings.GrowthBoostOfficerIds.IsDefaultOrEmpty &&
+            settings.GrowthBoostOfficerIds.IndexOf(officerId) >= 0 && settings.GrowthBoostMultiplier > 1)
+            return settings.GrowthBoostMultiplier;
+        int result = 1;
+        foreach (var trait in Traits(settings, officerId))
+            if (trait.AbilityGrowthMultiplier > result) result = trait.AbilityGrowthMultiplier;
+        return result;
+    }
+
     /// <summary>Manual per-officer cap wins when set; otherwise the largest trait cap; otherwise the global cap.</summary>
     public static int ProficiencyCap(CompanionSettings settings, int officerId, int category, int globalCap)
     {

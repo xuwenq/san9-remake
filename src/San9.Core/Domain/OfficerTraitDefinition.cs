@@ -46,6 +46,10 @@ public sealed record OfficerTraitDefinition(string Id, string Name)
     /// <summary>来自 <see cref="OfficerTraitFlags"/> 的开关名。</summary>
     public ImmutableArray<string> Flags { get; init; } = [];
     public double PowerMultiplier { get; init; } = 1;
+    /// <summary>普通能力成长概率倍率；1=不生效，可选 2/4/10。</summary>
+    public int AbilityGrowthMultiplier { get; init; } = 1;
+    /// <summary>能力成长倍率可选项（含 1=不生效）。</summary>
+    public static readonly ImmutableArray<int> AllowedAbilityGrowthMultipliers = [1, 2, 4, 10];
 
     public bool HasFlag(string flag) => Flags.IndexOf(flag) >= 0;
 
@@ -67,6 +71,8 @@ public sealed record OfficerTraitDefinition(string Id, string Name)
                 throw new ArgumentException($"Unknown trait flag '{flag}'.", nameof(Flags));
         if (double.IsNaN(PowerMultiplier) || PowerMultiplier is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(PowerMultiplier), "The tactic power multiplier must be between 1 and 10.");
+        if (AllowedAbilityGrowthMultipliers.IndexOf(AbilityGrowthMultiplier) < 0)
+            throw new ArgumentOutOfRangeException(nameof(AbilityGrowthMultiplier), "The ability growth multiplier must be 1, 2, 4 or 10.");
         if (Tier is < 0 or > 2)
             throw new ArgumentOutOfRangeException(nameof(Tier), "Trait tier must be 0, 1 or 2.");
     }

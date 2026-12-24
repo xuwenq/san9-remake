@@ -76,7 +76,8 @@ public sealed class OfficerTraitStoreTests : IDisposable
             CategoryIntervalDeltas = ImmutableDictionary<int, int>.Empty.Add(2, -1),
             TacticIntervalDeltas = ImmutableDictionary<int, int>.Empty.Add(3, 2),
             Flags = [OfficerTraitFlags.AlwaysLink, OfficerTraitFlags.ForceDouble],
-            PowerMultiplier = 1.5
+            PowerMultiplier = 1.5,
+            AbilityGrowthMultiplier = 4
         });
         store.Save(traits);
         var loaded = new OfficerTraitStore(FilePath).Load()["x"];
@@ -87,6 +88,7 @@ public sealed class OfficerTraitStoreTests : IDisposable
         Assert.Equal(2, loaded.TacticIntervalDeltas[3]);
         Assert.Equal(new[] { OfficerTraitFlags.AlwaysLink, OfficerTraitFlags.ForceDouble }, loaded.Flags.ToArray());
         Assert.Equal(1.5, loaded.PowerMultiplier);
+        Assert.Equal(4, loaded.AbilityGrowthMultiplier);
     }
 
     public void Dispose()

@@ -79,10 +79,31 @@ public sealed class OfficerPersonalizationTests
     }
 
     [Fact]
+    public void AbilityGrowthMultiplierUsesLargestTraitAndLegacyBoostListWins()
+    {
+        var four = new OfficerTraitDefinition("a", "甲") { AbilityGrowthMultiplier = 4 };
+        var ten = new OfficerTraitDefinition("b", "乙") { AbilityGrowthMultiplier = 10 };
+        var settings = CompanionSettings.Default with
+        {
+            OfficerTraits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty.Add("a", four).Add("b", ten),
+            OfficerPersonalities = ImmutableDictionary<int, OfficerPersonalization>.Empty
+                .Add(1, OfficerPersonalization.Default with { TraitIds = ["a"] })
+                .Add(2, OfficerPersonalization.Default with { TraitIds = ["a", "b"] })
+        };
+        Assert.Equal(1, OfficerPersonalizationRules.AbilityGrowthMultiplier(settings, 3));
+        Assert.Equal(4, OfficerPersonalizationRules.AbilityGrowthMultiplier(settings, 1));
+        Assert.Equal(10, OfficerPersonalizationRules.AbilityGrowthMultiplier(settings, 2));
+
+        var manual = settings with { GrowthBoostOfficerIds = [1], GrowthBoostMultiplier = 2 };
+        Assert.Equal(2, OfficerPersonalizationRules.AbilityGrowthMultiplier(manual, 1));
+    }
+
+    [Fact]
     public void InvalidTraitDefinitionsAndPersonalizationsAreRejected()
     {
         Assert.Throws<ArgumentException>(() => new OfficerTraitDefinition("bad", "坏") { Flags = ["unknown"] }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() => new OfficerTraitDefinition("bad", "坏") { PowerMultiplier = 11 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new OfficerTraitDefinition("bad", "坏") { AbilityGrowthMultiplier = 3 }.Validate());
         var mismatched = CompanionSettings.Default with
         {
             OfficerTraits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty

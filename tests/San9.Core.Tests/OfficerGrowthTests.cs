@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using San9.Core.Domain;
 using San9.Core.Simulation;
 using San9.Tests;
@@ -86,6 +87,27 @@ public sealed class OfficerGrowthTests
             Assert.Equal(ability == OfficerAbility.Politics ? expected : before, actual.Politics);
             Assert.Equal(ability == OfficerAbility.Leadership ? expected : before, actual.Leadership);
         }
+    }
+
+    [Theory]
+    [InlineData(1, 11, 99)]
+    [InlineData(4, 11, 100)]
+    [InlineData(10, 29, 100)]
+    public void TraitGrowthMultiplierScalesOrdinaryGrowthChance(int multiplier, int roll, int expected)
+    {
+        var settings = new CompanionSettings
+        {
+            OfficerTraits = ImmutableDictionary<string, OfficerTraitDefinition>.Empty.Add("xueba",
+                new OfficerTraitDefinition("xueba", "学霸") { AbilityGrowthMultiplier = multiplier }),
+            OfficerPersonalities = ImmutableDictionary<int, OfficerPersonalization>.Empty.Add(1,
+                OfficerPersonalization.Default with { TraitIds = ["xueba"] })
+        };
+        var world = World(99, TestSeeds.StateForRoll(roll), settings);
+        List<DomainEvent> events = [];
+        OfficerAbilityGrowth.TryIncrease(world, 1, OfficerAbility.War, "growth", events);
+        Assert.Equal(expected, world.Officers[1].BaseAbilities.War);
+        if (expected == 99) Assert.Empty(events);
+        else Assert.IsType<OfficerAbilityGrownEvent>(Assert.Single(events));
     }
 
     [Fact]
