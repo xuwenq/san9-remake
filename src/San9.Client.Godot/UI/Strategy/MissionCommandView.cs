@@ -172,7 +172,7 @@ public partial class MissionCommandView : CommandPreparationView
         Body.AddChild(message);
         if (Draft.Kind is "disorder" or "false-report")
             Body.AddChild(CommandWindow.CreateActionButton(Textures, "批量计略", "edit",
-                new Rect2(432, 615, 160, 42), OpenBatch, 18));
+                new Rect2(402, 615, 128, 42), OpenBatch, 18));
     }
     private string DiplomacyAcceptHint() => CommandText.Resolve(Texts, Draft.ActorId is null ? "failure.no-actor" :
         Draft.Kind == "return" && Draft.SecondaryId is null ? "hint.choose-prisoner" :
