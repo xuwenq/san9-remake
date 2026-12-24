@@ -152,6 +152,8 @@ public partial class CompanionSettingsView
                 {
                     Text = summaryText, ButtonPressed = !current.TraitIds.IsDefaultOrEmpty && current.TraitIds.IndexOf(id) >= 0,
                     TooltipText = summaryText,
+                    AutowrapMode = TextServer.AutowrapMode.WordSmart,
+                    SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 };
                 check.Toggled += on => UpdatePersonalization(p => p with
                 {
