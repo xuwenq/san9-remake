@@ -10,7 +10,11 @@ public static class OpeningOfficerCatalog
 {
     public static IReadOnlyList<CatalogPage> Pages(ScenarioInitialState source, TextCatalog texts) => new[]
     {
-        new CatalogPage("君主", OfficerCatalog.CorePages[0].Columns.Take(6).ToArray())
+        new CatalogPage("君主", [
+            .. OfficerCatalog.CorePages[0].Columns.Take(6),
+            new CatalogColumn("gender", "性别", 1, CatalogAlignment.Center),
+            new CatalogColumn("affinity", "相性", 4, CatalogAlignment.Center)
+        ])
     }.Concat(OfficerCatalog.Pages(source.Information.Tactics, source.Military?.Tactics ?? [], texts).Skip(4)).ToArray();
 
     public static CatalogCell Cell(OfficerDefaults person, string field, int proficiencyCap = 1000)
@@ -31,7 +35,10 @@ public static class OpeningOfficerCatalog
         {
             "name" => person.Name, "leadership" => person.Leadership, "war" => person.War,
             "intelligence" => person.Intelligence, "politics" => person.Politics,
-            "learned" => person.LearnedTactics.Count, _ => throw new ArgumentOutOfRangeException(nameof(field))
+            "learned" => person.LearnedTactics.Count,
+            "gender" => new CatalogCell(person.IsFemale ? "女" : "男", person.IsFemale ? 1 : 0),
+            "affinity" => person.Affinity,
+            _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
     }
 }

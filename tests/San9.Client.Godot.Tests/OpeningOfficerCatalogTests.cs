@@ -21,5 +21,11 @@ public sealed class OpeningOfficerCatalogTests
         Assert.Equal("", OpeningOfficerCatalog.Cell(person, "tactic.24").Text);
         Assert.Equal("", OpeningOfficerCatalog.Cell(person, "mastery.8").Text);
         Assert.Equal("○", OpeningOfficerCatalog.Cell(person, "tactic.27").Text);
+        Assert.Equal("男", OpeningOfficerCatalog.Cell(person, "gender").Text);
+        Assert.Equal(0, OpeningOfficerCatalog.Cell(person, "gender").Number);
+        var female = person with { IsFemale = true, Affinity = 88 };
+        Assert.Equal("女", OpeningOfficerCatalog.Cell(female, "gender").Text);
+        Assert.Equal(1, OpeningOfficerCatalog.Cell(female, "gender").Number);
+        Assert.Equal(88, OpeningOfficerCatalog.Cell(female, "affinity").Number);
     }
 }
