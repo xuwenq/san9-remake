@@ -27,7 +27,7 @@ public sealed class OfficerTraitSummaryTests
     [Fact]
     public void TraitSummaryShowsAbilityGrowthMultiplier()
     {
-        var trait = new OfficerTraitDefinition("xueba", "学霸")
+        var trait = new OfficerTraitDefinition("xueshen", "学神")
         {
             ProficiencyCaps = Enumerable.Range(0, 9).ToImmutableDictionary(category => category, _ => 2000),
             AbilityGrowthMultiplier = 4
