@@ -34,11 +34,13 @@ public partial class KinshipSwornView : KinshipPortraitPage
                 continue;
             }
             var person = Overview.Sworn[i];
-            Layout.AddChild(new AsyncPortrait { Service = Service, Role = person.PortraitKey,
-                View = San9.Content.Images.PortraitView.Face, Position = new(x + 15, y + 24), Size = new(96, 120), MouseFilter = MouseFilterEnum.Ignore });
+            // 先画边框再画头像，与武将情报/发起人槽一致：头像盖住边框内侧，只露出 4px 细边，
+            // 否则 17px 的九宫格边框会盖在头像上，只露出中间一部分面容。
             Layout.AddChild(new NinePatchRect { Position = new(x + 11, y + 20), Size = new(104, 128), DrawCenter = false,
                 Texture = Textures.Get("detail-portrait-frame", this), PatchMarginLeft = 17, PatchMarginRight = 17,
                 PatchMarginTop = 17, PatchMarginBottom = 17, MouseFilter = MouseFilterEnum.Ignore });
+            Layout.AddChild(new AsyncPortrait { Service = Service, Role = person.PortraitKey,
+                View = San9.Content.Images.PortraitView.Face, Position = new(x + 15, y + 24), Size = new(96, 120), MouseFilter = MouseFilterEnum.Ignore });
             Center(Layout, PersonName(person.Name, person.NameKey), new(x + 118, y + 23, 145, 36), 21);
             Center(Layout, $"忠诚　{person.Loyalty}", new(x + 118, y + 63, 145, 28), 16, new Color("e3c88c"));
             Layout.AddChild(KinshipChrome.Action(Textures, new(x + 137, y + 102, 108, 36), "破誓", 16, () => ManageOath(person), cancel: true));
