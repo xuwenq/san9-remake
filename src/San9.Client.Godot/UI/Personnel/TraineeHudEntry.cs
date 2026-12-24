@@ -443,12 +443,16 @@ public partial class TraineeHudEntry : Node
     {
         var person = Session.Definitions.Officers.FirstOrDefault(p => p.Id == overview.OfficerId);
         if (person is null || _page is null) return;
-        var dialog = new ConfirmationDialog { Title = "提拔 · 姓名、立绘与培养期", OkButtonText = "确定", CancelButtonText = "取消",
+        var dialog = new ConfirmationDialog { Title = "提拔 · 姓名、立绘与培养期", OkButtonText = "保存", CancelButtonText = "取消",
             DialogHideOnOk = false, Exclusive = true, Theme = GameDialogTheme.Create(this) };
-        var body = new VBoxContainer(); dialog.AddChild(body);
+        var scroll = new ScrollContainer { CustomMinimumSize = new(580, 430), SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        dialog.AddChild(scroll);
+        var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        body.AddThemeConstantOverride("separation", 8); scroll.AddChild(body);
         string selectedPortrait = person.PortraitKey ?? $"portrait/{TraineeGeneration.FirstCandidatePortrait}";
         string PortraitText(string key) => TraineePortrait.IdOf(key) is var id and >= 0
-            ? $"编号 {id}（{(id - TraineeGeneration.FirstCandidatePortrait >= 35 ? "女" : "男")}）" : "未设置";
+            ? $"编号 {id}（{(id - TraineeGeneration.FirstCandidatePortrait >= 35 ? "女" : "男")}立绘）" : "未设置";
         var portraitRow = new HBoxContainer(); portraitRow.AddThemeConstantOverride("separation", 14);
         body.AddChild(portraitRow);
         Control preview = OfficerPortraitPicker.Preview(Service, selectedPortrait, new(126, 170),
@@ -468,7 +472,7 @@ public partial class TraineeHudEntry : Node
         }, portraitFilter: portrait => portrait.Id >= TraineeGeneration.FirstCandidatePortrait &&
             portrait.Id < TraineeGeneration.FirstCandidatePortrait + TraineeGeneration.CandidatePortraitCount);
         portraitColumn.AddChild(portraitLabel); portraitColumn.AddChild(pickPortrait);
-        portraitColumn.AddChild(new Label { Text = "50 个小兵立绘均可选（男 786～820 / 女 821～835）\n选择后会同步候选性别", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        portraitColumn.AddChild(new Label { Text = "50 个小兵立绘均可选（男 786～820 / 女 821～835）\n选择后仅更换立绘，不改变候选性别", AutowrapMode = TextServer.AutowrapMode.WordSmart });
         body.AddChild(new Label { Text = "姓、名分别为一至两个汉字" });
         var surname = new LineEdit { Text = person.Surname, PlaceholderText = "姓", MaxLength = 2 };
         var given = new LineEdit { Text = person.GivenName, PlaceholderText = "名", MaxLength = 2 };
@@ -491,7 +495,7 @@ public partial class TraineeHudEntry : Node
             _page?.QueueFree(); _page = null;
         };
         dialog.Canceled += dialog.QueueFree;
-        _page.AddChild(dialog); dialog.PopupCentered(new(580, 500));
+        _page.AddChild(dialog); dialog.PopupCentered(new(640, 600));
     }
 
     internal void Open()

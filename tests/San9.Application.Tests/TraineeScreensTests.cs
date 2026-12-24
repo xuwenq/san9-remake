@@ -59,8 +59,8 @@ public sealed class TraineeScreensTests
     {
         var screen = TraineeScreens.MentorScreen(Overview(), currentYear: 190,
             [
-                new(MentorId, "officer.mentor", 60, 2, new(90, 90, 90, 90), false),
-                new(1000, "officer.ruler", 50, 0, new(70, 60, 40, 80), true)
+                new(MentorId, "officer.mentor", 60, 2, new(90, 90, 90, 90), false, 5),
+                new(1000, "officer.ruler", 50, 0, new(70, 60, 40, 80), true, 0)
             ],
             [new(0, "tactic.0.name"), new(3, "tactic.3.name")]);
 

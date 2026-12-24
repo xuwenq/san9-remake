@@ -82,7 +82,7 @@ public sealed class TraineePanelTests
     }
 
     [Fact]
-    public void EveryMentorCarriesAffinityPersonalityAbilitiesAndTheRulerFlag()
+    public void EveryMentorCarriesAffinityPersonalityAbilitiesLearnedTacticsAndTheRulerFlag()
     {
         var session = Started(countdown: 6);
 
@@ -93,10 +93,12 @@ public sealed class TraineePanelTests
         Assert.Equal(50, ruler.Affinity);
         Assert.Equal(new OfficerAbilities(70, 60, 40, 80), ruler.Abilities);
         Assert.Equal("officer.ruler", ruler.NameKey);
+        Assert.Equal(0, ruler.LearnedTactics);
 
         var mentor = Assert.Single(mentors, m => m.OfficerId == MentorId);
         Assert.False(mentor.IsRuler);
         Assert.Equal(2, mentor.Personality);
+        Assert.Equal(31, mentor.LearnedTactics);
     }
 
     // ---------- 16-03 决策：选导师 ----------

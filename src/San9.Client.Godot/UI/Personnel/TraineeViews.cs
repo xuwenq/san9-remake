@@ -116,7 +116,8 @@ public partial class TraineeMentorView : TraineeWindow
             new CatalogColumn("leadership", "统率", 7, CatalogAlignment.Right),
             new CatalogColumn("war", "武力", 7, CatalogAlignment.Right),
             new CatalogColumn("intelligence", "智力", 7, CatalogAlignment.Right),
-            new CatalogColumn("politics", "政治", 7, CatalogAlignment.Right)
+            new CatalogColumn("politics", "政治", 7, CatalogAlignment.Right),
+            new CatalogColumn("learned", "学得", 7, CatalogAlignment.Right)
         };
         var rows = Screen.Mentors.Select(m => new CatalogRow(m.OfficerId,
         [
@@ -128,7 +129,8 @@ public partial class TraineeMentorView : TraineeWindow
             new CatalogCell(m.Abilities.Leadership.ToString(), m.Abilities.Leadership),
             new CatalogCell(m.Abilities.War.ToString(), m.Abilities.War),
             new CatalogCell(m.Abilities.Intelligence.ToString(), m.Abilities.Intelligence),
-            new CatalogCell(m.Abilities.Politics.ToString(), m.Abilities.Politics)
+            new CatalogCell(m.Abilities.Politics.ToString(), m.Abilities.Politics),
+            new CatalogCell(m.LearnedTactics.ToString(), m.LearnedTactics)
         ])).ToArray();
         _picker = new CatalogView
         {

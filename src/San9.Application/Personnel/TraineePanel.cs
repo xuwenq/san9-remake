@@ -33,7 +33,7 @@ public sealed record TraineeOverview(int ForceId, int OfficerId, string? NameKey
 
 /// <summary>One selectable mentor. The ruler is offered in the initial and repair choice, so the flag is display data.</summary>
 public sealed record TraineeMentorOption(int OfficerId, string NameKey, int Affinity, int Personality,
-    OfficerAbilities Abilities, bool IsRuler);
+    OfficerAbilities Abilities, bool IsRuler, int LearnedTactics);
 
 /// <summary>
 /// Read-only queries behind the promotion page (U-16). The rules stay in Core, and the mentor list is handed in from
@@ -71,7 +71,7 @@ internal static class TraineePanel
         {
             if (snapshot.Officers.FirstOrDefault(p => p.Id == id) is not { } officer) continue;
             builder.Add(new(id, NameKeyOf(view, id) ?? "", officer.Affinity, officer.Personality,
-                officer.BaseAbilities, id == ruler));
+                officer.BaseAbilities, id == ruler, officer.LearnedTactics.Count));
         }
         int affinity = snapshot.Officers.FirstOrDefault(officer => officer.Id == ruler)?.Affinity ?? 0;
         return builder.OrderByDescending(mentor => MentorScore(mentor.Abilities, mentor.Affinity, affinity))

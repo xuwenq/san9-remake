@@ -238,7 +238,7 @@ public sealed class TraineeGraduationSessionTests
     }
 
     [Fact]
-    public void PromotionProfileCanChangeNameAndAnyCandidatePortraitAndSyncsGender()
+    public void PromotionProfileCanChangeNameAndAnyCandidatePortraitWithoutChangingGender()
     {
         var source = Scenario(day: 21);
         var game = Started(source, 7);
@@ -248,11 +248,11 @@ public sealed class TraineeGraduationSessionTests
         Assert.Equal(SessionDisposition.Rejected,
             game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 836))).Disposition);
 
-        // 男性候选选择女性立绘（821）后，候选性别同步为女性。
+        // 男性候选选择女性立绘（821）后，只更换立绘，不改变候选性别。
         var femalePick = game.Apply(game.Request(new TraineeProfileOperation(OfficerId, "赵", "四", 9, 821)));
         Assert.Equal(SessionDisposition.Accepted, femalePick.Disposition);
-        Assert.True(game.Trainees.Single().IsFemale);
-        Assert.True(game.Definitions.Officers.Single(p => p.Id == OfficerId).IsFemale);
+        Assert.False(game.Trainees.Single().IsFemale);
+        Assert.False(game.Definitions.Officers.Single(p => p.Id == OfficerId).IsFemale);
         Assert.Equal("portrait/821", game.Definitions.Officers.Single(p => p.Id == OfficerId).PortraitKey);
 
         // 再改回男性立绘（800）并改名与培养期，读档后保持一致。
