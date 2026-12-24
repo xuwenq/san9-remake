@@ -103,6 +103,25 @@ public sealed class DeploymentPresetTests
         StateAssert.Equal(before, target.View.World);
     }
 
+    [Fact]
+    public void SavedCommanderStillIdentifiesThePresetPortraitWhenNobodyIsAvailable()
+    {
+        var original = new DeploymentDraft(DeploymentDraftTests.View(), 1);
+        original.SetMembers([1, 2, 3]);
+        var preset = original.CreatePreset(Guid.NewGuid(), "全员出征", DeploymentSoldierMode.Fixed);
+        var away = DeploymentDraftTests.View(world => world with
+        {
+            Officers = [.. world.Officers.Select(o => o.Id is 1 or 2 or 3 ? o with { Acted = true } : o),
+                new OfficerState(9, 1, 1, new(10, 10, 10, 10), false)]
+        }, configure: definition => definition with
+        {
+            Officers = [.. definition.Officers, new("officer.9", new(9, 1, 1, new(10, 10, 10, 10), false))]
+        });
+        var draft = new DeploymentDraft(away, 1);
+        Assert.Null(draft.PresetCommanderId(preset));
+        Assert.Equal(preset.Members[0].OfficerId, draft.PresetDisplayCommanderId(preset));
+    }
+
     [Theory]
     [InlineData("technology", DeploymentPresetFailure.FormationUnavailable)]
     [InlineData("missing-technology", DeploymentPresetFailure.FormationUnavailable)]

@@ -88,6 +88,10 @@ public sealed partial class DeploymentDraft
     public int? PresetCommanderId(DeploymentPreset preset) => Candidates
         .Where(id => preset.Members.Any(m => m.OfficerId == id)).Select(id => (int?)id).FirstOrDefault();
 
+    /// <summary>Saved commander for list portraits: current effective commander when available, otherwise the preset's first member.</summary>
+    public int? PresetDisplayCommanderId(DeploymentPreset preset) =>
+        PresetCommanderId(preset) ?? (preset.Members.Length > 0 ? preset.Members[0].OfficerId : null);
+
     /// <summary>Omit unavailable crew, cap troops, and validate the complete preparation before publishing it.</summary>
     public DeploymentPresetCheck ApplyPreset(DeploymentPreset preset)
     {

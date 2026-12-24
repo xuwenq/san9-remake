@@ -57,13 +57,14 @@ public partial class DeploymentPresetBar : Control
 
     private void AddPreset(Control rows, DeploymentPreset preset, DeploymentPresetCheck check)
     {
-        int? commander = Draft.PresetCommanderId(preset);
+        int? availableCommander = Draft.PresetCommanderId(preset);
+        int? commander = Draft.PresetDisplayCommanderId(preset);
         bool source = preset.Id == Draft.SourcePresetId;
         bool modified = source && Draft.HasPresetChanges;
         var group = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         group.AddThemeConstantOverride("separation", 2); rows.AddChild(group);
         var slot = Slot(group, 90, source && !modified, check.HasMissingMembers || modified);
-        slot.Disabled = commander is null;
+        slot.Disabled = availableCommander is null;
         string name = commander is int id ? Person(id) : "无可用主将";
         string soldiers = preset.SoldierMode == DeploymentSoldierMode.Maximum ? "当前最大兵力" : $"{preset.Soldiers}人";
         string formation = Draft.View.Information.Formations.FirstOrDefault(f => f.Id == preset.FormationId) is { } info

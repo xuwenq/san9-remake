@@ -116,7 +116,7 @@ public partial class DeploymentPresetView : FixedPage
         _count.Text = presets.Length.ToString();
         foreach (var (preset, check) in presets)
         {
-            int? commander = Draft.PresetCommanderId(preset);
+            int? commander = Draft.PresetDisplayCommanderId(preset);
             string commanderName = commander is int person ? Person(person) : "无可用主将";
             var row = new Button
             {
