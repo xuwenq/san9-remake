@@ -60,6 +60,12 @@ public sealed record PngImage(int Width, int Height, int Channels, byte[] Pixels
                 if (length != 0) throw new InvalidDataException("Invalid PNG end chunk.");
                 ended = true; pos += length + 12; break;
             }
+            else if (type == "PLTE" || IsAncillary(type))
+            {
+                // PLTE is optional for truecolor/grayscale images (palette color type 3 is rejected in IHDR).
+                // Ancillary chunks (pHYs, gAMA, sRGB, iCCP, tEXt, iTXt, tIME, ...) do not affect the decoded
+                // pixels; the PNG specification requires decoders to ignore unrecognized ancillary chunks.
+            }
             else throw new InvalidDataException($"Unsupported PNG chunk: {type}");
             pos += length + 12;
         }
@@ -94,6 +100,8 @@ public sealed record PngImage(int Width, int Height, int Channels, byte[] Pixels
         if (z.ReadByte() != -1) throw new InvalidDataException("Excess PNG pixels.");
         return new(w, h, channels, pixels);
     }
+
+    private static bool IsAncillary(string type) => type.Length == 4 && (type[0] & 0x20) != 0;
 
     private static int Paeth(int left, int above, int upperLeft)
     {

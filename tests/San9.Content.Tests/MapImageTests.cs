@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Text;
 using San9.Content.Packages;
 using San9.Content.Images;
 using San9.Content.Maps;
@@ -78,6 +80,33 @@ public sealed class MapImageTests
         var bytes = new PngImage(2, 1, 3, [1, 2, 3, 4, 5, 6]).Encode(); bytes[45] ^= 1;
         Assert.Throws<InvalidDataException>(() => PngImage.Decode(bytes));
         Assert.Throws<InvalidDataException>(() => PngImage.Decode(bytes[..^5]));
+    }
+    [Fact]
+    public void AncillaryChunksAreIgnoredButUnknownCriticalChunksAreRejected()
+    {
+        var source = new PngImage(2, 1, 3, [1, 2, 3, 4, 5, 6]);
+        byte[] encoded = source.Encode();
+        byte[] withAncillary = InsertAfterHeader(encoded, "pHYs", [0, 0, 11, 0x2B, 0, 0, 11, 0x2B, 1]);
+        withAncillary = InsertAfterHeader(withAncillary, "iTXt", []);
+        var decoded = PngImage.Decode(withAncillary);
+        Assert.Equal(2, decoded.Width); Assert.Equal(1, decoded.Height);
+        Assert.Equal(3, decoded.Channels); Assert.Equal(source.Pixels, decoded.Pixels);
+        Assert.Throws<InvalidDataException>(() => PngImage.Decode(InsertAfterHeader(encoded, "ABCD", [1, 2, 3])));
+    }
+    private static byte[] InsertAfterHeader(byte[] png, string type, byte[] payload)
+    {
+        byte[] chunk = new byte[payload.Length + 12];
+        BinaryPrimitives.WriteInt32BigEndian(chunk, payload.Length);
+        Encoding.ASCII.GetBytes(type, chunk.AsSpan(4));
+        payload.CopyTo(chunk.AsSpan(8));
+        uint crc = uint.MaxValue;
+        foreach (byte value in chunk.AsSpan(4, payload.Length + 4))
+        {
+            crc ^= value;
+            for (int bit = 0; bit < 8; bit++) crc = (crc >> 1) ^ ((crc & 1) == 0 ? 0 : 0xedb88320u);
+        }
+        BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + payload.Length), ~crc);
+        return [.. png.AsSpan(0, 33), .. chunk, .. png.AsSpan(33)];
     }
     [Theory]
     [InlineData(16385, 1)]
