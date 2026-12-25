@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "traits": [
+    {
+      "id": "shengnyu",
+      "name": "圣女",
+      "tier": 1,
+      "description": "慈航静斋圣女，剑心通明；智略、谋略、策略上限提升，临阵不乱，教谕与攻心间隔缩短。",
+      "proficiencyCaps": {
+        "6": 1600,
+        "7": 1600,
+        "8": 1600
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {
+        "22": -1,
+        "25": -1
+      },
+      "flags": [
+        "prevent-disorder"
+      ],
+      "powerMultiplier": 1.05,
+      "abilityGrowthMultiplier": 1
+    },
+    {
+      "id": "yaonv",
+      "name": "妖女",
+      "tier": 1,
+      "description": "魔门妖女，聪慧狡黠；智略、谋略、策略上限提升，善于伪报，混乱、攻心、幻术间隔缩短。",
+      "proficiencyCaps": {
+        "6": 1400,
+        "7": 1400,
+        "8": 1400
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {
+        "23": -1,
+        "25": -1,
+        "26": -2
+      },
+      "flags": [
+        "prevent-false-report"
+      ],
+      "powerMultiplier": 1.05,
+      "abilityGrowthMultiplier": 1
+    },
+    {
+      "id": "qingguo",
+      "name": "倾国",
+      "tier": 1,
+      "description": "倾国倾城，魅惑人心；辱骂与鼓舞间隔缩短，步骑弓骑弩与三略上限小幅提升。",
+      "proficiencyCaps": {
+        "0": 1200,
+        "1": 1200,
+        "2": 1200,
+        "3": 1200,
+        "6": 1400,
+        "7": 1400,
+        "8": 1400
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {
+        "27": -2,
+        "28": -1
+      },
+      "flags": [],
+      "powerMultiplier": 1.0,
+      "abilityGrowthMultiplier": 1
+    },
+    {
+      "id": "xianv",
+      "name": "侠女",
+      "tier": 1,
+      "description": "江湖侠女，行侠仗义；步骑弓骑弩上限提升，兵法威力略增，辱骂间隔缩短。",
+      "proficiencyCaps": {
+        "0": 1400,
+        "1": 1400,
+        "2": 1400,
+        "3": 1400
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {
+        "27": -1
+      },
+      "flags": [],
+      "powerMultiplier": 1.05,
+      "abilityGrowthMultiplier": 1
+    }
+  ]
+}
