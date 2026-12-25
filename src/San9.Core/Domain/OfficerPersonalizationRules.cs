@@ -15,11 +15,16 @@ public static class OfficerPersonalizationRules
             if (settings.OfficerTraits.TryGetValue(id, out var trait)) yield return trait;
     }
 
+    // Hot-path helpers avoid iterator allocation when rules are evaluated per tactic/growth event.
+    private static bool HasTraits(CompanionSettings settings, int officerId, out OfficerPersonalization personalization) =>
+        settings.OfficerPersonalities.TryGetValue(officerId, out personalization!) && !personalization.TraitIds.IsDefaultOrEmpty;
+
     public static bool HasFlag(CompanionSettings settings, int officerId, string flag)
     {
         if (settings.OfficerPersonalities.TryGetValue(officerId, out var manual) && ManualFlag(manual, flag)) return true;
-        foreach (var trait in Traits(settings, officerId))
-            if (trait.HasFlag(flag)) return true;
+        if (!HasTraits(settings, officerId, out var personalization)) return false;
+        foreach (string id in personalization.TraitIds)
+            if (settings.OfficerTraits.TryGetValue(id, out var trait) && trait.HasFlag(flag)) return true;
         return false;
     }
 
@@ -57,8 +62,10 @@ public static class OfficerPersonalizationRules
         if (settings.OfficerPersonalities.TryGetValue(officerId, out var manual) && manual.PowerMultiplier != 1)
             return manual.PowerMultiplier;
         double result = 1;
-        foreach (var trait in Traits(settings, officerId))
-            if (trait.PowerMultiplier > result) result = trait.PowerMultiplier;
+        if (HasTraits(settings, officerId, out var personalization))
+            foreach (string id in personalization.TraitIds)
+                if (settings.OfficerTraits.TryGetValue(id, out var trait) && trait.PowerMultiplier > result)
+                    result = trait.PowerMultiplier;
         return result;
     }
 
@@ -69,8 +76,10 @@ public static class OfficerPersonalizationRules
             settings.GrowthBoostOfficerIds.IndexOf(officerId) >= 0 && settings.GrowthBoostMultiplier > 1)
             return settings.GrowthBoostMultiplier;
         int result = 1;
-        foreach (var trait in Traits(settings, officerId))
-            if (trait.AbilityGrowthMultiplier > result) result = trait.AbilityGrowthMultiplier;
+        if (HasTraits(settings, officerId, out var personalization))
+            foreach (string id in personalization.TraitIds)
+                if (settings.OfficerTraits.TryGetValue(id, out var trait) && trait.AbilityGrowthMultiplier > result)
+                    result = trait.AbilityGrowthMultiplier;
         return result;
     }
 
@@ -81,9 +90,11 @@ public static class OfficerPersonalizationRules
             category >= 0 && category < caps.Length && caps[category] > 0)
             return caps[category];
         int? traitCap = null;
-        foreach (var trait in Traits(settings, officerId))
-            if (trait.ProficiencyCaps.TryGetValue(category, out int cap) && (traitCap is null || cap > traitCap))
-                traitCap = cap;
+        if (HasTraits(settings, officerId, out var personalization))
+            foreach (string id in personalization.TraitIds)
+                if (settings.OfficerTraits.TryGetValue(id, out var trait) &&
+                    trait.ProficiencyCaps.TryGetValue(category, out int cap) && (traitCap is null || cap > traitCap))
+                    traitCap = cap;
         return traitCap ?? globalCap;
     }
 
@@ -94,11 +105,13 @@ public static class OfficerPersonalizationRules
             !manual.TacticIntervals.IsEmpty && manual.TacticIntervals.TryGetValue(tacticId, out int manualInterval))
             return manualInterval;
         int delta = 0;
-        foreach (var trait in Traits(settings, officerId))
-        {
-            if (trait.TacticIntervalDeltas.TryGetValue(tacticId, out int tacticDelta)) delta += tacticDelta;
-            if (category is int value && trait.CategoryIntervalDeltas.TryGetValue(value, out int categoryDelta)) delta += categoryDelta;
-        }
+        if (HasTraits(settings, officerId, out var personalization))
+            foreach (string id in personalization.TraitIds)
+            {
+                if (!settings.OfficerTraits.TryGetValue(id, out var trait)) continue;
+                if (trait.TacticIntervalDeltas.TryGetValue(tacticId, out int tacticDelta)) delta += tacticDelta;
+                if (category is int value && trait.CategoryIntervalDeltas.TryGetValue(value, out int categoryDelta)) delta += categoryDelta;
+            }
         return Math.Max(0, baseInterval + delta);
     }
 }

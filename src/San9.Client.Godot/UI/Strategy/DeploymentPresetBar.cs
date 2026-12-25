@@ -102,7 +102,7 @@ public partial class DeploymentPresetBar : Control
         StyleButton(slot, warning: missing, selected: applied);
         rows.AddChild(slot); return slot;
     }
-    private string Person(int id) => Texts.Resolve(Draft.View.Officers.Single(o => o.Id == id).NameKey);
+    private string Person(int id) => Draft.View.Officers.FirstOrDefault(o => o.Id == id) is { } person ? Texts.Resolve(person.NameKey) : "未知武将";
     private void Text(Control parent, string value, Rect2 bounds, int size, Color color)
     {
         var label = new Label
