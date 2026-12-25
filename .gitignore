@@ -86,3 +86,6 @@ Desktop.ini
 /docs/曲海金史-人物*
 /_handoff/
 /nul
+
+# User-built portrait resources (not tracked in git)
+/docs/female/*立绘*/
