@@ -41,6 +41,7 @@ public sealed class CompanionSettingsStoreTests : IDisposable
             BattleDeathProtectionThreshold = 125,
             AllowCommanderBattleDeaths = true,
             DuelDeathCoefficient = 5,
+            DuelDeathMaxChance = 50,
             ComputerStrategyPermissions = new() { Alienate = false, Burn = false },
             PlayerDelegatedStrategyPermissions = new() { Seize = false, Gossip = false },
             ComputerDiplomacyPermissions = new() { Gift = false, Surrender = false },
@@ -57,6 +58,7 @@ public sealed class CompanionSettingsStoreTests : IDisposable
             settings with { CityBattleDamagePercent = -1 }, settings with { NoRetreatCaptureBonus = -1 },
             settings with { NoRetreatCaptureBonus = 101 }, settings with { BattleDeathProtectionThreshold = -1 },
             settings with { DuelDeathCoefficient = -1 }, settings with { DuelDeathCoefficient = 11 },
+            settings with { DuelDeathMaxChance = -1 }, settings with { DuelDeathMaxChance = 101 },
             settings with { TraineeFemalePercent = -1 }, settings with { TraineeFemalePercent = 101 } })
             Assert.Throws<ArgumentOutOfRangeException>(() => store.Save(new(invalid, false)));
         foreach (var invalid in new[] {
@@ -82,6 +84,17 @@ public sealed class CompanionSettingsStoreTests : IDisposable
         document["settings"]!["computerStrategyPermissions"]!.AsObject().Remove("burn");
         File.WriteAllText(FilePath, document.ToJsonString(), Encoding.UTF8);
         Assert.Throws<JsonException>(() => store.Load());
+    }
+
+    [Fact]
+    public void OlderFilesWithoutDuelDeathMaxChanceUseThirty()
+    {
+        var store = new CompanionSettingsStore(FilePath);
+        store.Save(CompanionConfiguration.Default);
+        var document = JsonNode.Parse(File.ReadAllText(FilePath, Encoding.UTF8))!;
+        document["settings"]!.AsObject().Remove("duelDeathMaxChance");
+        File.WriteAllText(FilePath, document.ToJsonString(), Encoding.UTF8);
+        Assert.Equal(30, store.Load().Rules.DuelDeathMaxChance);
     }
 
     [Fact]

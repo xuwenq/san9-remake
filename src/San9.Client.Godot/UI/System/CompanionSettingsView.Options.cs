@@ -164,9 +164,19 @@ public partial class CompanionSettingsView
                 new ToggleOption("女性不阵亡", "女性武将免于战斗阵亡（近战、单挑、阻击），不受能力门槛与阵亡渐变影响；寿终、处斩及剧情死亡照常。",
                     settings => settings.DisableFemaleBattleDeaths,
                     (settings, value) => settings with { DisableFemaleBattleDeaths = value }),
-                new NumericOption("单挑阵亡系数", "范围0～10，默认0。单挑阵亡概率为min(30, 80+4×系数−有效武力)%；仍受阵亡资格限制。",
+                new NumericOption("单挑阵亡系数", "范围0～10，默认0。单挑阵亡概率为min(上限, 80+4×系数−有效武力)%；仍受阵亡资格限制。修改系数时，若上限仍为默认或联动值，会按6×系数自动同步。",
                     0, 10, settings => settings.DuelDeathCoefficient,
-                    (settings, value) => settings with { DuelDeathCoefficient = value }),
+                    (settings, value) =>
+                    {
+                        int oldLinked = Math.Min(100, 6 * settings.DuelDeathCoefficient);
+                        int newLinked = Math.Min(100, 6 * value);
+                        bool linked = settings.DuelDeathMaxChance == oldLinked || settings.DuelDeathMaxChance == 30;
+                        return settings with { DuelDeathCoefficient = value,
+                            DuelDeathMaxChance = linked ? newLinked : settings.DuelDeathMaxChance };
+                    }),
+                new NumericOption("单挑阵亡率上限", "范围0～100，默认30。单挑阵亡概率为min(上限, 80+4×系数−有效武力)%，计算结果≤0按0%处理；仍受阵亡资格限制。",
+                    0, 100, settings => settings.DuelDeathMaxChance,
+                    (settings, value) => settings with { DuelDeathMaxChance = value }),
                 new ToggleOption("阵亡能力渐变", "开启后，近战阵亡改为按最高一项能力平滑渐变：能力越高越不易阵亡，达到「免阵亡能力门槛」则免死；关闭则沿用「免阵亡能力门槛」的二元判定。单挑/阻击阵亡不受影响。",
                     settings => settings.DeathGradientEnabled,
                     (settings, value) => settings with { DeathGradientEnabled = value }),

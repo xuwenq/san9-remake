@@ -10,7 +10,7 @@ public sealed record DuelCompletedEvent(GameClock Clock, int WinningUnitId, int 
 internal static class DuelAftermath
 {
     internal static int Interval(int morale) => (int)Math.Min(10, (100 - DuelStrike.Score(morale)) / 10 + 5);
-    internal static long DeathChance(int martial, int coefficient) => Math.Min(30, 80L + 4L * coefficient - martial);
+    internal static long DeathChance(int martial, int coefficient, int maxChance = 30) => Math.Min(maxChance, 80L + 4L * coefficient - martial);
     internal static long CaptureChance(int martial) => Math.Min(60, 120 - DuelStrike.Score(martial));
 
     internal static ImmutableArray<int> Successors(WorldMutation world, int rulerId) => RulerSuccession.Candidates(world, rulerId);
@@ -58,7 +58,7 @@ internal static class DuelAftermath
             var person = world.Officers[id];
             if (!Candidate(id) || BattleDeathRules.IsProtected(world, person,
                     world.Units[loserUnit].CommanderId == id, OfficerDeathCause.Duel) ||
-                !Roll("duel-death", DeathChance(world.Abilities(person).War, world.Companion.DuelDeathCoefficient))) continue;
+                !Roll("duel-death", DeathChance(world.Abilities(person).War, world.Companion.DuelDeathCoefficient, world.Companion.DuelDeathMaxChance))) continue;
             if (person.OwnerId is int owner && world.Forces[owner].LeaderId == id &&
                 world.Simulation.Controls.Any(c => c.ForceId == owner) && !Successors(world, id).IsEmpty)
             {

@@ -81,6 +81,8 @@ public sealed record CompanionSettings
     /// <summary>女性武将免于战斗阵亡（近战、单挑、狙击）；旧配置缺少该键时默认关闭。</summary>
     public bool DisableFemaleBattleDeaths { get; init; }
     [JsonRequired] public int DuelDeathCoefficient { get; init; }
+    /// <summary>单挑阵亡率上限（百分比，默认 30）；旧配置缺少该键时默认 30。</summary>
+    public int DuelDeathMaxChance { get; init; } = 30;
     /// <summary>阵亡能力渐变：把「免阵亡门槛」的二元判定改为按 MAX(四维) 平滑渐变（默认关闭）。</summary>
     public bool DeathGradientEnabled { get; init; }
     /// <summary>渐变时能力极低者的阵亡率上限（百分比，默认 40）。</summary>
@@ -123,6 +125,8 @@ public sealed record CompanionSettings
             throw new ArgumentOutOfRangeException(nameof(DeathGradientThreshold), "The death gradient threshold must be between 80 and 120.");
         if (DuelDeathCoefficient is < 0 or > 10)
             throw new ArgumentOutOfRangeException(nameof(DuelDeathCoefficient), "The duel death coefficient must be between 0 and 10.");
+        if (DuelDeathMaxChance is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(DuelDeathMaxChance), "The duel death maximum chance must be between 0 and 100.");
         if (NoRetreatCaptureBonus is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(NoRetreatCaptureBonus), "The capture bonus must be between 0 and 100 percentage points.");
         ArgumentNullException.ThrowIfNull(ComputerStrategyPermissions);

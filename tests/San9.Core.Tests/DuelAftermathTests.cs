@@ -27,6 +27,16 @@ public sealed class DuelAftermathTests
     public void CooldownUsesUnitMorale(int morale, int expected) => Assert.Equal(expected, DuelAftermath.Interval(morale));
 
     [Theory]
+    [InlineData(50, 0, 30, 30)]
+    [InlineData(50, 0, 10, 10)]
+    [InlineData(79, 0, 30, 1)]
+    [InlineData(50, 10, 10, 10)]
+    [InlineData(100, 0, 30, -20)]
+    [InlineData(50, 0, 0, 0)]
+    public void DeathChanceUsesConfiguredMaximum(int martial, int coefficient, int maxChance, long expected)
+        => Assert.Equal(expected, DuelAftermath.DeathChance(martial, coefficient, maxChance));
+
+    [Theory]
     [InlineData(50, 0, 30, 60)]
     [InlineData(79, 0, 1, 60)]
     [InlineData(80, 0, 0, 60)]
@@ -160,6 +170,16 @@ public sealed class DuelAftermathTests
         world.SetSimulation(world.Simulation with { RandomStreams = [new("duel-death", TestSeeds.StateForRoll(1))] });
         DuelAftermath.Advance(world, DuelAftermath.Begin(world, SingleLoser()), new() { Military = Policy(true, false) }, []);
         Assert.Equal(dies, world.Officers[22].Status == OfficerStatus.Dead);
+    }
+
+    [Fact]
+    public void DuelDeathMaxChanceZeroPreventsDeathAndSkipsRoll()
+    {
+        var world = Mutation(companion: new() { DuelDeathCoefficient = 10, DuelDeathMaxChance = 0 });
+        world.Replace(world.Officers[22] with { BaseAbilities = new(50, 50, 50, 50), Injury = 7 });
+        DuelAftermath.Advance(world, DuelAftermath.Begin(world, SingleLoser()), new() { Military = Policy(true, false) }, []);
+        Assert.NotEqual(OfficerStatus.Dead, world.Officers[22].Status);
+        Assert.DoesNotContain(world.Simulation.RandomStreams, s => s.Name == "duel-death");
     }
 
     [Fact]

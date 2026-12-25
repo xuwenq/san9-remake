@@ -241,9 +241,20 @@ public partial class CompanionSettingsView : ModalView
             Value = option.Read(_settings), CustomMinimumSize = new(width, 32), Suffix = option.Suffix,
             TooltipText = option.Note };
         number.GetLineEdit().TooltipText = option.Note;
-        number.ValueChanged += value => Edit(option.Write(_settings, (int)value));
+        number.ValueChanged += value => { Edit(option.Write(_settings, (int)value)); SyncNumericEditors(); };
         _numericEditors.Add((option, number));
         return number;
+    }
+
+    private void SyncNumericEditors()
+    {
+        foreach (var (option, control) in _numericEditors)
+        {
+            int value = option.Read(_settings);
+            if ((int)control.Value == value) continue;
+            control.SetValueNoSignal(value);
+            control.GetLineEdit().Text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
 
     private static HBoxContainer OptionRow(VBoxContainer list, string title, string description)
