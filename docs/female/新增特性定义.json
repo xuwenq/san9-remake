@@ -48,18 +48,15 @@
       "id": "qingguo",
       "name": "倾国",
       "tier": 1,
-      "description": "倾国倾城，魅惑人心；辱骂与鼓舞间隔缩短，步骑弓骑弩与三略上限小幅提升。",
+      "description": "倾国倾城，魅惑人心；智略、谋略、策略上限提升，混乱、辱骂、鼓舞间隔缩短；不提供战斗系加成。",
       "proficiencyCaps": {
-        "0": 1200,
-        "1": 1200,
-        "2": 1200,
-        "3": 1200,
         "6": 1400,
         "7": 1400,
         "8": 1400
       },
       "categoryIntervalDeltas": {},
       "tacticIntervalDeltas": {
+        "23": -1,
         "27": -2,
         "28": -1
       },
@@ -84,6 +81,85 @@
       },
       "flags": [],
       "powerMultiplier": 1.05,
+      "abilityGrowthMultiplier": 1
+    },
+    {
+      "id": "nvshen",
+      "name": "女神",
+      "tier": 0,
+      "description": "女神降世，悲悯苍生；智略、谋略、策略上限提升，临阵不乱，教谕、攻心、治疗间隔缩短。",
+      "proficiencyCaps": {
+        "6": 1600,
+        "7": 1600,
+        "8": 1600
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {
+        "22": -1,
+        "25": -1,
+        "29": -2
+      },
+      "flags": [
+        "prevent-disorder"
+      ],
+      "powerMultiplier": 1.05,
+      "abilityGrowthMultiplier": 1
+    },
+    {
+      "id": "nvwushen",
+      "name": "女武神",
+      "tier": 0,
+      "description": "女武神临阵，勇冠天下；步骑弓骑弩上限提升，兵法威力大增，临阵不乱。",
+      "proficiencyCaps": {
+        "0": 1600,
+        "1": 1600,
+        "2": 1600,
+        "3": 1600
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {},
+      "flags": [
+        "prevent-disorder"
+      ],
+      "powerMultiplier": 1.1,
+      "abilityGrowthMultiplier": 1
+    },
+    {
+      "id": "jianmo",
+      "name": "剑魔",
+      "tier": 0,
+      "description": "剑道入魔，天下第一剑手；步骑弓骑弩上限提升，兵法威力大增，临阵不乱。",
+      "proficiencyCaps": {
+        "0": 1600,
+        "1": 1600,
+        "2": 1600,
+        "3": 1600
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {},
+      "flags": [
+        "prevent-disorder"
+      ],
+      "powerMultiplier": 1.1,
+      "abilityGrowthMultiplier": 1
+    },
+    {
+      "id": "jianxian",
+      "name": "剑仙",
+      "tier": 0,
+      "description": "越女剑仙，剑术通神；步骑弓骑弩上限提升，兵法威力大增，辱骂间隔缩短。",
+      "proficiencyCaps": {
+        "0": 1600,
+        "1": 1600,
+        "2": 1600,
+        "3": 1600
+      },
+      "categoryIntervalDeltas": {},
+      "tacticIntervalDeltas": {
+        "27": -1
+      },
+      "flags": [],
+      "powerMultiplier": 1.1,
       "abilityGrowthMultiplier": 1
     }
   ]
