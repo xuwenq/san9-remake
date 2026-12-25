@@ -74,6 +74,7 @@ internal static class PersonnelTransitions
         if (captor is null || captor == person.OwnerId) throw new ArgumentException("Invalid captor.");
         CancelMissions(world, personId, "person-captured", events, places, world.CurrentDateCountdownConsumed);
         var force = world.Forces[person.OwnerId.Value];
+        bool ruler = force.LeaderId == personId;
         if (force.AdviserId == personId) world.Replace(force with { AdviserId = null });
         world.Replace(world.Officers[personId] with
         {
@@ -81,6 +82,7 @@ internal static class PersonnelTransitions
             OfficeId = null, IsCommander = false, Acted = true, StatusStartYear = world.Clock.Year
         });
         events.Add(new OfficerCapturedEvent(world.Clock, personId, captor.Value, settlementId, unitId));
+        if (ruler) RulerShock.Apply(world, person.OwnerId.Value, killed: false, previouslyCaptured: false, events);
     }
 
     internal static void DiscoverDetached(WorldMutation world, int personId, int placeId, List<DomainEvent> events)

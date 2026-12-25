@@ -46,6 +46,8 @@ internal static class OfficerDeath
         // Preserve the service place before task, unit and force cleanup removes its references.
         treasureDropRegionId = PersonnelLocations.ServicePlace(world, previous) ?? previous.RegionId;
         if (previous.Status == OfficerStatus.Dead) return false;
+        bool ruler = previous.OwnerId is int rulerOwner && world.Forces.TryGetValue(rulerOwner, out var rulerForce) &&
+            rulerForce.LeaderId == officerId;
         events.Add(new OfficerDiedEvent(world.Clock, officerId, cause, previous.Status, previous.OwnerId,
             previous.SettlementId, previous.RegionId, previous.UnitId));
         PersonnelTransitions.CancelMissions(world, officerId, "person-died", events, places, afterDailyCommands);
@@ -71,6 +73,9 @@ internal static class OfficerDeath
         });
         if (previous.OwnerId is int owner && world.Forces[owner].LeaderId == officerId)
             AllianceDiplomacy.RulerDied(world, owner, events);
+        if (ruler && previous.OwnerId is int shockForce && cause is not (OfficerDeathCause.ForceEliminated or OfficerDeathCause.Natural) &&
+            world.Forces.TryGetValue(shockForce, out var shocked) && !shocked.IsEliminated)
+            RulerShock.Apply(world, shockForce, killed: true, previouslyCaptured: previous.Status == OfficerStatus.Captive, events);
         return true;
     }
 
