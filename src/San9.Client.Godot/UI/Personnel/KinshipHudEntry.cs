@@ -296,6 +296,8 @@ public partial class KinshipHudEntry : Node
                 () => Session.ChooseChildMentor(overview.ForceId, view.Id, mentorId, policy), PageKind.Child),
             ChooseTactic = (view, tacticId) => Act(
                 () => Session.ChooseChildTactic(overview.ForceId, view.Id, tacticId), PageKind.Child),
+            ChoosePortrait = (view, portraitId) => Act(
+                () => Session.ChooseChildPortrait(overview.ForceId, view.Id, portraitId), PageKind.Child),
             OpenNameWindow = _ => Navigate(PageKind.Name),
             OpenTeaching = () => Navigate(PageKind.Teaching),
             Back = () => Navigate(PageKind.Children), Closed = ClearPage

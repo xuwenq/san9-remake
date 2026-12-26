@@ -38,6 +38,7 @@ public sealed record RulesVersionWarning(string SavedVersion, string CurrentVers
 [JsonDerivedType(typeof(ChildTacticOperation), "kinship-child-tactic")]
 [JsonDerivedType(typeof(ChildTeachingOperation), "kinship-child-teaching")]
 [JsonDerivedType(typeof(ChildMentorOperation), "kinship-child-mentor")]
+[JsonDerivedType(typeof(ChildPortraitOperation), "kinship-child-portrait")]
 [JsonDerivedType(typeof(SetKinshipSettingsOperation), "kinship-settings")]
 [JsonDerivedType(typeof(EndingOperation), "ending")]
 [JsonDerivedType(typeof(PkSettingsOperation), "pk-settings")]
@@ -83,6 +84,7 @@ public sealed record NameChildOperation(int ForceId, int ChildId, string GivenNa
 public sealed record ChildTeachingOperation(int ForceId, int ChildId, int Step, int Project) : SessionOperation;
 public sealed record ChildTacticOperation(int ForceId, int ChildId, int TacticId) : SessionOperation;
 public sealed record ChildMentorOperation(int ForceId, int ChildId, int MentorId, int Policy) : SessionOperation;
+public sealed record ChildPortraitOperation(int ForceId, int ChildId, int PortraitId) : SessionOperation;
 public sealed record SetKinshipSettingsOperation(bool Trainee, bool Sworn, bool Marriage, bool Children,
     KinshipAdultPreset AdultPreset) : SessionOperation;
 public sealed record CommandOperation(GameCommand Command) : SessionOperation;

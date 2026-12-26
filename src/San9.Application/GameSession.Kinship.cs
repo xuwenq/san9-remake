@@ -89,6 +89,9 @@ public sealed partial class GameSession
     public KinshipActionResult ChooseChildMentor(int forceId, int childId, int mentorId, int policy) =>
         ApplyKinship(new ChildMentorOperation(forceId, childId, mentorId, policy));
 
+    public KinshipActionResult ChooseChildPortrait(int forceId, int childId, int portraitId) =>
+        ApplyKinship(new ChildPortraitOperation(forceId, childId, portraitId));
+
     /// <summary>验证入口专用：追加一条已取名、已配导师的子嗣记录，并把显示身份写进会话定义。</summary>
     public VirtualChildRecord DiagnosticAddChild(int forceId, SimulationEngine.KinshipDiagnosticSeed seed)
     {
@@ -176,6 +179,7 @@ public sealed partial class GameSession
         var ids = events.Select(fact => fact switch
         {
             ChildNamedEvent named => named.ChildId,
+            ChildPortraitChangedEvent portrait => portrait.ChildId,
             ChildGrewEvent { Step: 1 } grew => grew.ChildId,
             ChildAdultEvent adult => adult.ChildId,
             _ => (int?)null

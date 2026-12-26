@@ -197,6 +197,26 @@ public sealed partial class SimulationEngine
         });
     }
 
+    public KinshipActionResult ChooseChildPortrait(int forceId, int childId, int portraitId)
+    {
+        if (!_world.Simulation.VirtualChildrenEnabled) return KinshipActionResult.Reject(CommandRejection.KinshipDisabled);
+        return MutateKinship((world, events) =>
+        {
+            var child = world.Simulation.VirtualChildren.FirstOrDefault(c => c.Id == childId);
+            if (child is null || child.ForceId != forceId || !child.Named) return CommandRejection.NoPendingChild;
+            if (!KinshipBirth.IsSelectablePortrait(portraitId)) return CommandRejection.InvalidKinshipTarget;
+            string key = $"portrait/{portraitId}";
+            var next = child with { PortraitKey = key };
+            world.SetSimulation(world.Simulation with
+            {
+                VirtualChildren = world.Simulation.VirtualChildren
+                    .Select(c => c.Id == childId ? next : c).ToImmutableArray()
+            });
+            events.Add(new ChildPortraitChangedEvent(world.Clock, forceId, childId, key));
+            return CommandRejection.None;
+        });
+    }
+
     public KinshipActionResult ChooseChildMentor(int forceId, int childId, int mentorId, int policy)
     {
         return MutateKinship((world, events) =>

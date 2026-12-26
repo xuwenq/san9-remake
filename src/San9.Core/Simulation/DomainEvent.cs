@@ -196,6 +196,7 @@ public sealed record OfficerCapturedEvent(GameClock Clock, int OfficerId, int Ca
 [System.Text.Json.Serialization.JsonDerivedType(typeof(PrenatalCareChosenEvent), "kinship-prenatal-care")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(ChildBornEvent), "kinship-child-born")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(ChildNamedEvent), "kinship-child-named")]
+[System.Text.Json.Serialization.JsonDerivedType(typeof(ChildPortraitChangedEvent), "kinship-child-portrait")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(ChildRevealedEvent), "kinship-child-revealed")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(ChildGrewEvent), "kinship-child-grew")]
 [System.Text.Json.Serialization.JsonDerivedType(typeof(ChildTrainingEvent), "kinship-child-training")]

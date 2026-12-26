@@ -110,6 +110,35 @@ public sealed class KinshipSeatSessionTests
     }
 
     [Fact]
+    public void ChildPortraitChangePublishesToDefinitionsAndSurvivesSave()
+    {
+        var fixture = G01ScenarioTests.Fixture();
+        var scenario = fixture with
+        {
+            Officers = [.. fixture.Officers.Select(person => person.State.Id == 1
+                ? person with { State = person.State with { Surname = "曹", Relations = [new(OfficerRelationKind.Spouse, 41)] } }
+                : person), Woman(41, spouse: 1)]
+        };
+        var session = GameSession.Start(scenario, 123);
+        var child = session.DiagnosticAddChild(1, new SimulationEngine.KinshipDiagnosticSeed(
+            "安", KinshipTalentType.Strategist, KinshipPortraitCategory.CivilMale, 0, false,
+            new(30, 45, 45, 30), 0, 1, (int)(session.Snapshot.Clock.DayNumber / 10)));
+        string Original() => session.Kinship(1).Children.Single(c => c.Id == child.Id).PortraitKey;
+
+        Assert.False(session.ChooseChildPortrait(1, child.Id, 1004).Accepted);
+        Assert.False(session.ChooseChildPortrait(1, child.Id, 891).Accepted);
+        Assert.Equal(child.PortraitKey, Original());
+
+        Assert.True(session.ChooseChildPortrait(1, child.Id, 950).Accepted);
+        Assert.Equal("portrait/950", Original());
+        Assert.Equal("portrait/950", session.Definitions.Officers.Single(p => p.Id == child.Id).PortraitKey);
+
+        var restored = Persistence.SaveService.Load(Persistence.SaveService.Encode(session), scenario);
+        Assert.Equal("portrait/950", restored.Kinship(1).Children.Single(c => c.Id == child.Id).PortraitKey);
+        Assert.Equal("portrait/950", restored.Definitions.Officers.Single(p => p.Id == child.Id).PortraitKey);
+    }
+
+    [Fact]
     public void MissingNamedChildIdentityIsRebuiltBeforeAdmission()
     {
         var fixture = G01ScenarioTests.Fixture();

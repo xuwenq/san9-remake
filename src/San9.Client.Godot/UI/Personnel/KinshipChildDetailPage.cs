@@ -12,6 +12,7 @@ public partial class KinshipChildDetailPage : TraineeWindow
     public KinshipChildView Child { get; init; } = null!;
     public Action<KinshipChildView, int, int> ChooseMentor { get; init; } = (_, _, _) => { };
     public Action<KinshipChildView, int> ChooseTactic { get; init; } = (_, _) => { };
+    public Action<KinshipChildView, int> ChoosePortrait { get; init; } = (_, _) => { };
     public Action<KinshipChildView> OpenNameWindow { get; init; } = _ => { };
     public Action OpenTeaching { get; init; } = () => { };
     public Action Back { get; init; } = () => { };
@@ -70,6 +71,7 @@ public partial class KinshipChildDetailPage : TraineeWindow
         if (Child.PendingTeaching is not null && Overview.ChildrenEnabled)
             ActionButton("选择培养", 815, 1031, OpenTeaching);
         ActionButton(Child.MentorId is null ? "选择导师" : "更换导师", 1015, 1031, OpenMentorPicker);
+        ActionButton("更换立绘", 615, 1031, OpenPortraitPicker);
         _confirm = Primary("确定", SaveSettings);
         _confirm.Disabled = !Child.MentorAvailable;
         for (int index = 0; index < Child.PendingTacticChoices.Length; index++)
@@ -115,6 +117,12 @@ public partial class KinshipChildDetailPage : TraineeWindow
     }
 
     internal void OpenMentorPickerPreview() => OpenMentorPicker();
+
+    /// <summary>手动更换子女立绘：12 血统池 892..987 与通用池 988..1003 任选，婴儿图 1004/1005 不参与。</summary>
+    private void OpenPortraitPicker() =>
+        OfficerPortraitPicker.Show(this, Service, KinshipPortraits.Resolve(Child.PortraitKey),
+            key => ChoosePortrait(Child, KinshipPortraits.IdOf(key)),
+            portraitFilter: portrait => San9.Core.Simulation.KinshipBirth.IsSelectablePortrait(portrait.Id));
 
     private void OpenMentorPicker()
     {

@@ -268,7 +268,6 @@ public partial class KinshipChildrenListView : FixedPage
 
     private static string StateOf(KinshipChildView child) =>
         child.IsAdult ? "已成年" : !child.Named ? "待命名" :
-            child.PortraitKey.StartsWith("kinship/baby/", StringComparison.Ordinal) &&
             child.AgeXun < 4 * KinshipTraining.Multiplier(child.Preset) ? "婴儿" :
             child.PendingTeaching is not null ? "待选培养" : child.MentorId is null ? "待指导" :
             !child.MentorAvailable ? "待换导师" : "培养中";

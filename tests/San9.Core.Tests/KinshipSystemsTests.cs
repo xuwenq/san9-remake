@@ -469,6 +469,46 @@ public sealed class KinshipSystemsTests
     }
 
     [Fact]
+    public void ChildPortraitCanBeChangedWithinTheChildPoolsOnly()
+    {
+        var engine = EngineWith(m =>
+        {
+            int xun = KinshipRules.CurrentXun(m.Clock);
+            m.SetSimulation(m.Simulation with
+            {
+                VirtualChildren = [Child(xun - 5, 2) with { PortraitKey = "kinship/baby/male" }]
+            });
+        });
+        const int childId = 90;
+        Assert.Equal(CommandRejection.InvalidKinshipTarget, engine.ChooseChildPortrait(1, childId, 891).Rejection);
+        Assert.Equal(CommandRejection.InvalidKinshipTarget, engine.ChooseChildPortrait(1, childId, 1004).Rejection);
+        Assert.Equal(CommandRejection.InvalidKinshipTarget, engine.ChooseChildPortrait(1, childId, 786).Rejection);
+        Assert.Equal(CommandRejection.NoPendingChild, engine.ChooseChildPortrait(2, childId, 950).Rejection);
+
+        var result = engine.ChooseChildPortrait(1, childId, 950);
+        Assert.True(result.Accepted);
+        Assert.Contains(result.Events, e => e is ChildPortraitChangedEvent changed &&
+            changed.ChildId == childId && changed.PortraitKey == "portrait/950");
+        Assert.Equal("portrait/950", engine.Snapshot.Simulation.VirtualChildren.Single(c => c.Id == childId).PortraitKey);
+
+        // 手动立绘在下一旬开始培养时不被血统池覆盖。
+        SimulationEngineTests.Advance(engine);
+        Assert.Equal("portrait/950", engine.Snapshot.Simulation.VirtualChildren.Single(c => c.Id == childId).PortraitKey);
+        Assert.True(engine.ChooseChildPortrait(1, childId, 1003).Accepted);
+        Assert.Equal("portrait/1003", engine.Snapshot.Simulation.VirtualChildren.Single(c => c.Id == childId).PortraitKey);
+
+        var unnamed = EngineWith(m =>
+        {
+            int xun = KinshipRules.CurrentXun(m.Clock);
+            m.SetSimulation(m.Simulation with
+            {
+                VirtualChildren = [Child(xun - 5, 2) with { Named = false, PortraitKey = "kinship/baby/male" }]
+            });
+        });
+        Assert.Equal(CommandRejection.NoPendingChild, unnamed.ChooseChildPortrait(1, childId, 950).Rejection);
+    }
+
+    [Fact]
     public void ConcurrentPregnanciesUseDistinctSpouses()
     {
         var engine = EngineWith(m =>

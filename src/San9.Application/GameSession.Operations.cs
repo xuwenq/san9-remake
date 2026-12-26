@@ -287,6 +287,17 @@ public sealed partial class GameSession
                         return Rejected(SessionRejection.CommandRejected, mentorResult.Rejection);
                     events.AddRange(mentorResult.Events);
                     break;
+                case ChildPortraitOperation childPortrait:
+                    if (request.ControllerId != "player" || !IsPlayerForce(candidate, childPortrait.ForceId))
+                        return Rejected(SessionRejection.InvalidRequest);
+                    if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)
+                        return Rejected(SessionRejection.NotStable);
+                    var childPortraitResult = candidate.ChooseChildPortrait(childPortrait.ForceId, childPortrait.ChildId,
+                        childPortrait.PortraitId);
+                    if (!childPortraitResult.Accepted)
+                        return Rejected(SessionRejection.CommandRejected, childPortraitResult.Rejection);
+                    events.AddRange(childPortraitResult.Events);
+                    break;
                 case SetKinshipSettingsOperation kinshipSettings:
                     if (request.ControllerId != "player") return Rejected(SessionRejection.InvalidRequest);
                     if (candidate.Snapshot.Simulation.Boundary != SimulationBoundary.Stable)

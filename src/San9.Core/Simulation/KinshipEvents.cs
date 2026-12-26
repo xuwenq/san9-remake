@@ -19,6 +19,8 @@ public sealed record ChildBornEvent(GameClock Clock, int ForceId, int ChildId, i
 public sealed record ChildNamedEvent(GameClock Clock, int ForceId, int ChildId, string Surname, string GivenName,
     KinshipTalentType Talent, bool IsFemale, string PortraitKey) : DomainEvent;
 
+public sealed record ChildPortraitChangedEvent(GameClock Clock, int ForceId, int ChildId, string PortraitKey) : DomainEvent;
+
 public sealed record ChildRevealedEvent(GameClock Clock, int ForceId, int ChildId, KinshipTalentType Talent, int RevealerId) : DomainEvent;
 
 public sealed record ChildGrewEvent(GameClock Clock, int ForceId, int ChildId, int Step, OfficerAbilities Abilities) : DomainEvent;

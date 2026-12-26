@@ -175,6 +175,13 @@ public static class KinshipBirth
     /// <summary>每类头像 4 格（slot 0..3），4 类共 16 格/势力；12 血统池只有 8 张，slot 2/3 取血统池 892..987 的下一族。</summary>
     public const int PortraitSlotsPerCategory = 4;
 
+    /// <summary>手动更换子女立绘时可选的编号段：12 血统池 892..987 + 通用池 988..1003；婴儿 1004/1005 不可选。</summary>
+    public const int FirstSelectablePortraitId = 892;
+    public const int LastSelectablePortraitId = 1003;
+
+    public static bool IsSelectablePortrait(int portraitId) =>
+        portraitId >= FirstSelectablePortraitId && portraitId <= LastSelectablePortraitId;
+
     /// <summary>
     /// 出生时决定性别、类型与头像格。目标格满则换性别；同系四格都满则换系重抽类型；十六格全满返回 null。
     /// 返回的 type 是最终类型，初始四维必须按它分配。
