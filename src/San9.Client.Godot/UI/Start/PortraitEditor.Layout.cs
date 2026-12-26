@@ -26,8 +26,12 @@ public partial class PortraitEditor
         var sidebar = ContentEditorControls.Sidebar(split); sidebar.CustomMinimumSize = new(280, 0);
         _categoryFilter = new OptionButton { Name = "PortraitCategoryFilter", TooltipText = "按用途分类筛选头像；提拔武将不分男女（前一半偏武将、后一半偏军师）" };
         foreach (string label in PortraitCategories.Labels) _categoryFilter.AddItem(label);
-        _categoryFilter.ItemSelected += _ => RefreshList();
+        _categoryFilter.ItemSelected += index => { if (index != 2) _kinshipFilter.Select(0); RefreshList(); };
         sidebar.AddChild(_categoryFilter);
+        _kinshipFilter = new OptionButton { Name = "PortraitKinshipFilter", TooltipText = "子女立绘：按 12 血统 / 通用 / 婴儿 区分（选择后自动切到“子女”分类）" };
+        foreach (string label in PortraitCategories.KinshipLabels) _kinshipFilter.AddItem(label);
+        _kinshipFilter.ItemSelected += index => { if (index > 0) _categoryFilter.Select(2); RefreshList(); };
+        sidebar.AddChild(_kinshipFilter);
         _genderFilter = new OptionButton { Name = "PortraitGenderFilter", TooltipText = "按使用者性别筛选头像；没有武将使用的头像只在“全部头像”中显示（“提拔武将”分类不分男女）" };
         foreach (string label in new[] { "全部头像", "男性头像", "女性头像" }) _genderFilter.AddItem(label);
         _genderFilter.ItemSelected += _ => RefreshList();

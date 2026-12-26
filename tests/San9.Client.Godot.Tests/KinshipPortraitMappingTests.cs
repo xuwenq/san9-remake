@@ -28,6 +28,26 @@ public sealed class KinshipPortraitMappingTests
     }
 
     [Fact]
+    public void EditorKinshipPoolsCoverEveryChildPortraitAndDescribeEachPool()
+    {
+        var ids = new List<int>();
+        foreach (var pool in KinshipPortraits.Pools)
+            for (int id = pool.First; id <= pool.Last; id++) ids.Add(id);
+        Assert.Equal(Enumerable.Range(892, 114), ids);
+        Assert.Equal(KinshipPortraits.Pools.Length + 1, PortraitCategories.KinshipLabels.Length);
+        Assert.Equal("全部子女", PortraitCategories.KinshipLabels[0]);
+        Assert.Equal("子女·曹操", PortraitCategories.Describe(892));
+        Assert.Equal("子女·司马懿", PortraitCategories.Describe(987));
+        Assert.Equal("子女·通用", PortraitCategories.Describe(988));
+        Assert.Equal("子女·婴儿", PortraitCategories.Describe(1004));
+        Assert.True(PortraitCategories.MatchesKinship(1, 892));
+        Assert.False(PortraitCategories.MatchesKinship(1, 900));
+        Assert.True(PortraitCategories.MatchesKinship(13, 1003));
+        Assert.False(PortraitCategories.MatchesKinship(13, 1004));
+        Assert.True(PortraitCategories.MatchesKinship(14, 1004));
+    }
+
+    [Fact]
     public void MissingPersonalPortraitDoesNotPublishAnUnresolvableRole()
     {
         const string key = "portrait/user/741a61ea";

@@ -18,6 +18,15 @@ public static class KinshipPortraits
     public const int FirstPortraitId = 892;
     public const int LastPortraitId = 1005;
 
+    /// <summary>子女头像池（12 血统各 8 格、通用 16 格、婴儿 2 格），供头像编辑器「子女立绘」下拉区分。</summary>
+    public static readonly ImmutableArray<(string Name, int First, int Last)> Pools =
+    [
+        ("曹操", 892, 899), ("刘备", 900, 907), ("孙坚", 908, 915), ("董卓", 916, 923),
+        ("吕布", 924, 931), ("袁绍", 932, 939), ("公孙瓒", 940, 947), ("马腾", 948, 955),
+        ("刘焉", 956, 963), ("张角", 964, 971), ("刘表", 972, 979), ("司马懿", 980, 987),
+        ("通用", 988, 1003), ("婴儿", 1004, 1005)
+    ];
+
     private static readonly ImmutableDictionary<int, int> FamilyBase = new Dictionary<int, int>
     {
         [326] = 892,  // 曹

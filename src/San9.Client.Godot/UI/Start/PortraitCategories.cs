@@ -9,6 +9,11 @@ internal static class PortraitCategories
 {
     internal static readonly string[] Labels = ["全部分类", "提拔武将", "子女", "新武将", "其他"];
 
+    internal static readonly string[] KinshipLabels = ["全部子女", .. KinshipPortraits.Pools.Select(pool => pool.Name)];
+
+    internal static bool MatchesKinship(int pool, int id) =>
+        pool <= 0 || id >= KinshipPortraits.Pools[pool - 1].First && id <= KinshipPortraits.Pools[pool - 1].Last;
+
     internal static bool Matches(PortraitCategory category, int id) => category switch
     {
         PortraitCategory.All => true,
@@ -24,7 +29,8 @@ internal static class PortraitCategories
         >= 0 and < 786 => "名将",
         _ when TraineeGeneration.IsMartialPortrait(id) => "提拔·偏武将",
         _ when TraineeGeneration.IsStrategistPortrait(id) => "提拔·偏军师",
-        >= KinshipPortraits.FirstPortraitId and <= KinshipPortraits.LastPortraitId => "子女",
+        >= KinshipPortraits.FirstPortraitId and <= KinshipPortraits.LastPortraitId =>
+            "子女·" + KinshipPortraits.Pools.First(pool => id >= pool.First && id <= pool.Last).Name,
         >= 1350 and <= 1832 => "新武将",
         _ => "其他"
     };
