@@ -743,7 +743,7 @@
       "category": 1,
       "loyaltyBonus": 20,
       "tacticId": 22,
-      "description": "古龙《圆月弯刀》丁鹏所悟刀法心法，心如井中月。",
+      "description": "黄易《大唐双龙传》寇仲的兵器，上古神兵，刀名井中月。",
       "imageKey": "user/treasure-illustrations/252",
       "abilityBonuses": {
         "war": 4,
@@ -757,7 +757,7 @@
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "region",
-        "regionId": 24
+        "regionId": 23
       }
     },
     {
