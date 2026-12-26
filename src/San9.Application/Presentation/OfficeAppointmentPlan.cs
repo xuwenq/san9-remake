@@ -72,6 +72,11 @@ public sealed class OfficeAppointmentPlan
     {
         foreach (int id in assignments.Keys) assignments[id] = null;
     }
+    /// <summary>文职型官职：智力+政治加成高于武力+统率加成（丞相/司空/秘书令/侍中等）；其余按武官处理。</summary>
+    private static bool IsCivil(OfficeDefinition office) =>
+        office.AbilityBonuses.Intelligence + office.AbilityBonuses.Politics >
+        office.AbilityBonuses.War + office.AbilityBonuses.Leadership;
+
     public void FillVacancies()
     {
         var vacancies = Vacancies.Select(id => definitions[id]).ToArray();
@@ -79,24 +84,26 @@ public sealed class OfficeAppointmentPlan
         var pool = assignments.Where(p => p.Value is null).Select(p => p.Key).ToHashSet();
         var military = pool.OrderByDescending(id => balanced ? Total(id) : 0).ThenByDescending(id => Abilities(id).Leadership)
             .ThenByDescending(id => (long)Abilities(id).Intelligence + Abilities(id).Politics).ThenBy(id => id).ToArray();
+        int[] Civil() => pool.OrderByDescending(id => (long)Abilities(id).Intelligence + Abilities(id).Politics).ThenBy(id => id).ToArray();
         void Fill(IEnumerable<OfficeDefinition> offices, IEnumerable<int> candidates)
         {
             foreach (var pair in offices.Zip(candidates.Where(pool.Contains).ToArray()))
             { assignments[pair.Second] = pair.First.Id; pool.Remove(pair.Second); }
         }
-        Fill(vacancies.Where(o => o.FillBeforeOrdinaryOffices), military);
-        Fill(vacancies.Where(o => !o.FillBeforeOrdinaryOffices && o.AppointmentGroup == OfficeAppointmentGroup.Military), military);
-        Fill(vacancies.Where(o => !o.FillBeforeOrdinaryOffices && o.AppointmentGroup == OfficeAppointmentGroup.Civil),
-            pool.OrderByDescending(id => (long)Abilities(id).Intelligence + Abilities(id).Politics).ThenBy(id => id));
+        // 优先官职先填；之后先武官、再文官：高统率武将不会再因为官职优先级顺序被塞进秘书令/侍中这类文职空缺。
+        Fill(vacancies.Where(o => o.FillBeforeOrdinaryOffices && !IsCivil(o)), military);
+        Fill(vacancies.Where(o => o.FillBeforeOrdinaryOffices && IsCivil(o)), Civil());
+        Fill(vacancies.Where(o => !o.FillBeforeOrdinaryOffices && !IsCivil(o)), military);
+        Fill(vacancies.Where(o => !o.FillBeforeOrdinaryOffices && IsCivil(o)), Civil());
     }
     private Dictionary<int, int> PromotionAssignments()
     {
         Dictionary<int, int> changes = [];
-        foreach (var group in Enum.GetValues<OfficeAppointmentGroup>())
+        foreach (bool civil in new[] { false, true })
         {
-            var holders = assignments.Where(p => p.Value is int id && definitions[id].AppointmentGroup == group)
+            var holders = assignments.Where(p => p.Value is int id && IsCivil(definitions[id]) == civil)
                 .OrderByDescending(p => Priority(p.Value)).ThenBy(p => p.Key).ToArray();
-            var offices = available.Where(id => definitions[id].AppointmentGroup == group).ToArray();
+            var offices = available.Where(id => IsCivil(definitions[id]) == civil).ToArray();
             foreach (var pair in holders.Zip(offices))
                 if (Priority(pair.Second) > Priority(pair.First.Value)) changes.Add(pair.First.Key, pair.Second);
         }
