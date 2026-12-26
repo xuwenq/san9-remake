@@ -3,12 +3,58 @@
   "items": [
     {
       "id": 220,
-      "name": "妇好钺",
-      "category": 1,
-      "loyaltyBonus": 25,
-      "tacticId": 2,
-      "description": "商代青铜钺，妇好墓出土，象征王后军权。",
+      "name": "战神图录",
+      "category": 2,
+      "loyaltyBonus": 30,
+      "tacticId": 5,
+      "description": "黄易《大唐双龙传》四大奇书之首，藏于惊雁宫，兵法与武学之极致。",
       "imageKey": "user/treasure-illustrations/220",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 10
+      },
+      "escapeMount": false,
+      "retentionGroup": 4,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 20
+      }
+    },
+    {
+      "id": 221,
+      "name": "长生诀",
+      "category": 5,
+      "loyaltyBonus": 30,
+      "tacticId": 29,
+      "description": "黄易《大唐双龙传》四大奇书之一，道家奇书，寇仲、徐子陵由此练成绝世内功。",
+      "imageKey": "user/treasure-illustrations/221",
+      "abilityBonuses": {
+        "war": 8,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 85
+      }
+    },
+    {
+      "id": 222,
+      "name": "天魔策",
+      "category": 5,
+      "loyaltyBonus": 30,
+      "tacticId": 30,
+      "description": "黄易《大唐双龙传》四大奇书之一，魔门十卷奇书，阴癸派祝玉妍镇派之宝。",
+      "imageKey": "user/treasure-illustrations/222",
       "abilityBonuses": {
         "war": 8,
         "intelligence": 0,
@@ -21,19 +67,157 @@
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1441
+        "officerId": 1497
       }
     },
     {
-      "id": 221,
-      "name": "越女青竹剑",
+      "id": 223,
+      "name": "慈航剑典",
+      "category": 5,
+      "loyaltyBonus": 30,
+      "tacticId": 22,
+      "description": "黄易四大奇书之一，慈航静斋镇派剑典，秦梦瑶修至剑心通明。",
+      "imageKey": "user/treasure-illustrations/223",
+      "abilityBonuses": {
+        "war": 6,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1505
+      }
+    },
+    {
+      "id": 224,
+      "name": "九阴真经",
+      "category": 5,
+      "loyaltyBonus": 30,
+      "tacticId": 26,
+      "description": "金庸《射雕英雄传》武学总纲，黄裳所著，王重阳刻于古墓，内载移魂大法等绝学。",
+      "imageKey": "user/treasure-illustrations/224",
+      "abilityBonuses": {
+        "war": 8,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 16
+      }
+    },
+    {
+      "id": 225,
+      "name": "九阳真经",
+      "category": 5,
+      "loyaltyBonus": 30,
+      "tacticId": 29,
+      "description": "金庸《倚天屠龙记》，藏于少林藏经阁《楞伽经》夹缝，张无忌据此练成九阳神功。",
+      "imageKey": "user/treasure-illustrations/225",
+      "abilityBonuses": {
+        "war": 8,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 15
+      }
+    },
+    {
+      "id": 226,
+      "name": "圣火令",
+      "category": 11,
+      "loyaltyBonus": 30,
+      "tacticId": 23,
+      "description": "金庸《倚天屠龙记》明教圣物，由波斯明教传入，圣火令神功诡异难测。",
+      "imageKey": "user/treasure-illustrations/226",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 8
+      },
+      "escapeMount": false,
+      "retentionGroup": 4,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 19
+      }
+    },
+    {
+      "id": 227,
+      "name": "屠龙刀",
       "category": 1,
       "loyaltyBonus": 30,
-      "tacticId": 0,
-      "description": "越女阿青以青竹为剑，一剑破甲三千。",
-      "imageKey": "user/treasure-illustrations/221",
+      "tacticId": 5,
+      "description": "金庸《倚天屠龙记》，郭靖黄蓉以玄铁重剑铸成，刀中藏《武穆遗书》，号令天下。",
+      "imageKey": "user/treasure-illustrations/227",
       "abilityBonuses": {
         "war": 10,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 29
+      }
+    },
+    {
+      "id": 228,
+      "name": "火凤燎原枪",
+      "category": 1,
+      "loyaltyBonus": 30,
+      "tacticId": 5,
+      "description": "罗森《风姿物语》于凤舞成名神兵，枪出如凤舞燎原。",
+      "imageKey": "user/treasure-illustrations/228",
+      "abilityBonuses": {
+        "war": 10,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1512
+      }
+    },
+    {
+      "id": 229,
+      "name": "越女剑",
+      "category": 1,
+      "loyaltyBonus": 30,
+      "tacticId": 4,
+      "description": "金庸《越女剑》，越女阿青以竹为剑，独闯越王宫，越国剑士得其剑法，遂成越女剑。",
+      "imageKey": "user/treasure-illustrations/229",
+      "abilityBonuses": {
+        "war": 8,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
@@ -48,15 +232,84 @@
       }
     },
     {
-      "id": 222,
+      "id": 230,
+      "name": "不死印",
+      "category": 5,
+      "loyaltyBonus": 20,
+      "tacticId": 26,
+      "description": "黄易《大唐双龙传》石之轩所创不死印法，石青璇承其绝学。",
+      "imageKey": "user/treasure-illustrations/230",
+      "abilityBonuses": {
+        "war": 6,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1493
+      }
+    },
+    {
+      "id": 231,
+      "name": "色空剑",
+      "category": 1,
+      "loyaltyBonus": 20,
+      "tacticId": 22,
+      "description": "黄易《大唐双龙传》慈航静斋传人师妃暄的佩剑。",
+      "imageKey": "user/treasure-illustrations/231",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1491
+      }
+    },
+    {
+      "id": 232,
+      "name": "天魔刃",
+      "category": 1,
+      "loyaltyBonus": 20,
+      "tacticId": 30,
+      "description": "黄易《大唐双龙传》阴癸派传人绾绾的魔门神兵。",
+      "imageKey": "user/treasure-illustrations/232",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1492
+      }
+    },
+    {
+      "id": 233,
       "name": "淑女剑",
       "category": 1,
-      "loyaltyBonus": 25,
+      "loyaltyBonus": 20,
       "tacticId": 0,
-      "description": "古墓派名剑，与君子剑成对，小龙女所佩。",
-      "imageKey": "user/treasure-illustrations/222",
+      "description": "金庸《神雕侠侣》小龙女佩剑，与杨过君子剑成对。",
+      "imageKey": "user/treasure-illustrations/233",
       "abilityBonuses": {
-        "war": 8,
+        "war": 5,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
@@ -71,38 +324,15 @@
       }
     },
     {
-      "id": 223,
-      "name": "冰魄银针",
-      "category": 1,
-      "loyaltyBonus": 20,
-      "tacticId": 4,
-      "description": "赤练仙子李莫愁的独门暗器，见血封喉。",
-      "imageKey": "user/treasure-illustrations/223",
-      "abilityBonuses": {
-        "war": 7,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 1,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1461
-      }
-    },
-    {
-      "id": 224,
+      "id": 234,
       "name": "打狗棒",
       "category": 1,
-      "loyaltyBonus": 25,
+      "loyaltyBonus": 20,
       "tacticId": 0,
-      "description": "丐帮帮主信物，黄蓉继任帮主后执掌。",
-      "imageKey": "user/treasure-illustrations/224",
+      "description": "金庸《射雕英雄传》丐帮帮主信物，黄蓉继任帮主后执掌。",
+      "imageKey": "user/treasure-illustrations/234",
       "abilityBonuses": {
-        "war": 8,
+        "war": 5,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
@@ -117,38 +347,15 @@
       }
     },
     {
-      "id": 225,
-      "name": "十香软筋散",
-      "category": 5,
-      "loyaltyBonus": 20,
-      "tacticId": 25,
-      "description": "赵敏从绿柳山庄所得奇毒，闻之筋骨酥软，内力难聚。",
-      "imageKey": "user/treasure-illustrations/225",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 7,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1457
-      }
-    },
-    {
-      "id": 226,
+      "id": 235,
       "name": "玉弓",
       "category": 1,
       "loyaltyBonus": 20,
       "tacticId": 7,
-      "description": "《云海玉弓缘》玉弓，厉胜男凭之纵横江湖。",
-      "imageKey": "user/treasure-illustrations/226",
+      "description": "梁羽生《云海玉弓缘》玉弓，厉胜男凭之纵横江湖。",
+      "imageKey": "user/treasure-illustrations/235",
       "abilityBonuses": {
-        "war": 8,
+        "war": 5,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
@@ -163,59 +370,36 @@
       }
     },
     {
-      "id": 227,
-      "name": "降龙木",
-      "category": 1,
-      "loyaltyBonus": 25,
-      "tacticId": 2,
-      "description": "穆桂英以降龙木大破天门阵。",
-      "imageKey": "user/treasure-illustrations/227",
+      "id": 236,
+      "name": "优昙仙花",
+      "category": 11,
+      "loyaltyBonus": 20,
+      "tacticId": 29,
+      "description": "梁羽生《白发魔女传》天山奇花，六十年一开，传说可令白发变黑；卓一航为练霓裳守候此花。",
+      "imageKey": "user/treasure-illustrations/236",
       "abilityBonuses": {
-        "war": 9,
-        "intelligence": 0,
+        "war": 0,
+        "intelligence": 5,
         "politics": 0,
         "leadership": 0
       },
       "escapeMount": false,
-      "retentionGroup": 1,
+      "retentionGroup": 2,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1450
+        "officerId": 1467
       }
     },
     {
-      "id": 228,
-      "name": "梨花枪",
-      "category": 1,
-      "loyaltyBonus": 25,
-      "tacticId": 5,
-      "description": "杨妙真梨花枪天下无敌手，金史有载。",
-      "imageKey": "user/treasure-illustrations/228",
-      "abilityBonuses": {
-        "war": 9,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 1,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1449
-      }
-    },
-    {
-      "id": 229,
-      "name": "烧火棍",
-      "category": 1,
-      "loyaltyBonus": 15,
-      "tacticId": 0,
-      "description": "杨家将烧火丫头杨排风所用，勇猛不输男儿。",
-      "imageKey": "user/treasure-illustrations/229",
+      "id": 237,
+      "name": "明玉功",
+      "category": 5,
+      "loyaltyBonus": 20,
+      "tacticId": 29,
+      "description": "古龙《绝代双骄》移花宫镇宫绝学，邀月练至第九重。",
+      "imageKey": "user/treasure-illustrations/237",
       "abilityBonuses": {
         "war": 6,
         "intelligence": 0,
@@ -228,65 +412,19 @@
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1451
+        "officerId": 1477
       }
     },
     {
-      "id": 230,
-      "name": "割鹿刀",
+      "id": 238,
+      "name": "冰魄寒光剑",
       "category": 1,
       "loyaltyBonus": 20,
       "tacticId": 4,
-      "description": "割鹿刀，萧十一郎与沈璧君生死相随之名刀。",
-      "imageKey": "user/treasure-illustrations/230",
+      "description": "梁羽生《冰川天女传》冰川天女桂冰娥佩剑，寒气逼人。",
+      "imageKey": "user/treasure-illustrations/238",
       "abilityBonuses": {
-        "war": 8,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 1,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1476
-      }
-    },
-    {
-      "id": 231,
-      "name": "天琊剑",
-      "category": 1,
-      "loyaltyBonus": 25,
-      "tacticId": 4,
-      "description": "青云门神剑，陆雪琪佩之斩妖除魔。",
-      "imageKey": "user/treasure-illustrations/231",
-      "abilityBonuses": {
-        "war": 9,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 1,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1518
-      }
-    },
-    {
-      "id": 232,
-      "name": "冰魄寒光剑",
-      "category": 1,
-      "loyaltyBonus": 25,
-      "tacticId": 4,
-      "description": "冰川天女桂冰娥佩剑，寒气逼人。",
-      "imageKey": "user/treasure-illustrations/232",
-      "abilityBonuses": {
-        "war": 9,
+        "war": 5,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
@@ -301,15 +439,15 @@
       }
     },
     {
-      "id": 233,
-      "name": "霓裳剑",
+      "id": 239,
+      "name": "天琊剑",
       "category": 1,
-      "loyaltyBonus": 30,
+      "loyaltyBonus": 20,
       "tacticId": 4,
-      "description": "白发魔女练霓裳佩剑，剑出如虹。",
-      "imageKey": "user/treasure-illustrations/233",
+      "description": "萧鼎《诛仙》青云门神剑，陆雪琪佩之斩妖除魔。",
+      "imageKey": "user/treasure-illustrations/239",
       "abilityBonuses": {
-        "war": 10,
+        "war": 5,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
@@ -320,25 +458,140 @@
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1467
+        "officerId": 1518
       }
     },
     {
-      "id": 234,
-      "name": "玉女心经",
-      "category": 2,
-      "loyaltyBonus": 30,
+      "id": 240,
+      "name": "降龙木",
+      "category": 11,
+      "loyaltyBonus": 20,
+      "tacticId": 21,
+      "description": "杨家将演义中穆柯寨镇寨神木，穆桂英持之破天门阵。",
+      "imageKey": "user/treasure-illustrations/240",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1450
+      }
+    },
+    {
+      "id": 241,
+      "name": "梨花枪",
+      "category": 1,
+      "loyaltyBonus": 20,
+      "tacticId": 5,
+      "description": "金史/齐东野语载杨妙真梨花枪天下无敌手。",
+      "imageKey": "user/treasure-illustrations/241",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1449
+      }
+    },
+    {
+      "id": 242,
+      "name": "冰魄银针",
+      "category": 1,
+      "loyaltyBonus": 20,
+      "tacticId": 25,
+      "description": "金庸《神雕侠侣》赤练仙子李莫愁的独门暗器，见血封喉。",
+      "imageKey": "user/treasure-illustrations/242",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1461
+      }
+    },
+    {
+      "id": 243,
+      "name": "十香软筋散",
+      "category": 11,
+      "loyaltyBonus": 20,
+      "tacticId": 25,
+      "description": "金庸《倚天屠龙记》赵敏所有奇毒，闻之筋骨酥软、内力难聚。",
+      "imageKey": "user/treasure-illustrations/243",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 5,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 2,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1457
+      }
+    },
+    {
+      "id": 244,
+      "name": "金山战鼓",
+      "category": 11,
+      "loyaltyBonus": 20,
       "tacticId": 28,
-      "description": "林朝英所创古墓派内功心法，玉女心经。",
-      "imageKey": "user/treasure-illustrations/234",
+      "description": "宋史载梁红玉于黄天荡擂鼓助战，鼓声震天。",
+      "imageKey": "user/treasure-illustrations/244",
       "abilityBonuses": {
         "war": 0,
         "intelligence": 0,
         "politics": 0,
-        "leadership": 8
+        "leadership": 5
       },
       "escapeMount": false,
       "retentionGroup": 4,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1448
+      }
+    },
+    {
+      "id": 245,
+      "name": "玉女心经",
+      "category": 5,
+      "loyaltyBonus": 20,
+      "tacticId": 29,
+      "description": "金庸《神雕侠侣》林朝英所创古墓派内功心法。",
+      "imageKey": "user/treasure-illustrations/245",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
@@ -347,315 +600,16 @@
       }
     },
     {
-      "id": 235,
-      "name": "慈航剑典",
-      "category": 2,
-      "loyaltyBonus": 30,
-      "tacticId": 28,
-      "description": "慈航静斋镇派剑典，秦梦瑶参悟剑心。",
-      "imageKey": "user/treasure-illustrations/235",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 9
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1505
-      }
-    },
-    {
-      "id": 236,
-      "name": "剑心通明",
-      "category": 2,
-      "loyaltyBonus": 30,
-      "tacticId": 28,
-      "description": "慈航静斋剑心通明之境，师妃暄所修。",
-      "imageKey": "user/treasure-illustrations/236",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 8
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1491
-      }
-    },
-    {
-      "id": 237,
-      "name": "弈剑术",
-      "category": 2,
-      "loyaltyBonus": 15,
-      "tacticId": 4,
-      "description": "傅君嫱弈剑术，以棋理入剑道。",
-      "imageKey": "user/treasure-illustrations/237",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 6
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1496
-      }
-    },
-    {
-      "id": 238,
-      "name": "覆雨剑谱",
-      "category": 2,
-      "loyaltyBonus": 15,
-      "tacticId": 5,
-      "description": "覆雨翻云覆雨剑法，单玉茹家传。",
-      "imageKey": "user/treasure-illustrations/238",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 6
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1509
-      }
-    },
-    {
-      "id": 239,
-      "name": "咏春拳谱",
-      "category": 2,
-      "loyaltyBonus": 15,
-      "tacticId": 0,
-      "description": "严咏春所创咏春拳法，以柔克刚。",
-      "imageKey": "user/treasure-illustrations/239",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 6
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1453
-      }
-    },
-    {
-      "id": 240,
-      "name": "瓦岗军令",
-      "category": 2,
-      "loyaltyBonus": 20,
-      "tacticId": 23,
-      "description": "瓦岗军师沈落雁调兵之令，号令群雄。",
-      "imageKey": "user/treasure-illustrations/240",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 7
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1495
-      }
-    },
-    {
-      "id": 241,
-      "name": "赤焰军令",
-      "category": 2,
-      "loyaltyBonus": 20,
-      "tacticId": 28,
-      "description": "琅琊榜赤焰军旧令，霓凰郡主珍藏。",
-      "imageKey": "user/treasure-illustrations/241",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 7
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1516
-      }
-    },
-    {
-      "id": 242,
-      "name": "孝庄秘录",
-      "category": 3,
-      "loyaltyBonus": 25,
-      "tacticId": null,
-      "description": "孝庄太后辅政秘录，载清初政事。",
-      "imageKey": "user/treasure-illustrations/242",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 8,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 3,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1445
-      }
-    },
-    {
-      "id": 243,
-      "name": "承天治国录",
-      "category": 3,
-      "loyaltyBonus": 25,
-      "tacticId": null,
-      "description": "辽承天太后临朝称制之政录。",
-      "imageKey": "user/treasure-illustrations/243",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 9,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 3,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1444
-      }
-    },
-    {
-      "id": 244,
-      "name": "窦太后黄老经",
-      "category": 3,
-      "loyaltyBonus": 25,
-      "tacticId": null,
-      "description": "窦太后好黄老之言，以静治国。",
-      "imageKey": "user/treasure-illustrations/244",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 8,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 3,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1519
-      }
-    },
-    {
-      "id": 245,
-      "name": "女状元策",
-      "category": 3,
-      "loyaltyBonus": 20,
-      "tacticId": null,
-      "description": "太平天国女状元傅善祥策论。",
-      "imageKey": "user/treasure-illustrations/245",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 8,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 3,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1447
-      }
-    },
-    {
       "id": 246,
-      "name": "桃花扇",
-      "category": 4,
+      "name": "琅嬛玉洞",
+      "category": 5,
       "loyaltyBonus": 20,
-      "tacticId": null,
-      "description": "李香君血溅桃花扇，明末传奇。",
+      "tacticId": 21,
+      "description": "金庸《天龙八部》王语嫣博览琅嬛玉洞所藏天下武学。",
       "imageKey": "user/treasure-illustrations/246",
       "abilityBonuses": {
         "war": 0,
-        "intelligence": 0,
-        "politics": 6,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 3,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1530
-      }
-    },
-    {
-      "id": 247,
-      "name": "河东君集",
-      "category": 4,
-      "loyaltyBonus": 15,
-      "tacticId": null,
-      "description": "柳如是诗文集，才情冠绝明末。",
-      "imageKey": "user/treasure-illustrations/247",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 6,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 3,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1455
-      }
-    },
-    {
-      "id": 248,
-      "name": "琅嬛武学总录",
-      "category": 5,
-      "loyaltyBonus": 30,
-      "tacticId": 21,
-      "description": "琅嬛福地所藏天下武学总录，王语嫣倒背如流。",
-      "imageKey": "user/treasure-illustrations/248",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 10,
+        "intelligence": 5,
         "politics": 0,
         "leadership": 0
       },
@@ -669,85 +623,154 @@
       }
     },
     {
-      "id": 249,
-      "name": "苏樱医经",
-      "category": 5,
+      "id": 247,
+      "name": "承天太后印",
+      "category": 11,
       "loyaltyBonus": 20,
-      "tacticId": 29,
-      "description": "苏樱医术毒术皆精，著医经传世。",
-      "imageKey": "user/treasure-illustrations/249",
+      "tacticId": null,
+      "description": "辽承天太后萧绰临朝称制之印玺，摄政二十七年。",
+      "imageKey": "user/treasure-illustrations/247",
       "abilityBonuses": {
         "war": 0,
-        "intelligence": 8,
-        "politics": 0,
+        "intelligence": 0,
+        "politics": 5,
         "leadership": 0
       },
       "escapeMount": false,
-      "retentionGroup": 2,
+      "retentionGroup": 3,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1472
+        "officerId": 1444
+      }
+    },
+    {
+      "id": 248,
+      "name": "软猬甲",
+      "category": 11,
+      "loyaltyBonus": 20,
+      "tacticId": 0,
+      "description": "金庸《射雕英雄传》桃花岛至宝，黄药师所有，刀枪不入，黄蓉常穿在身上。",
+      "imageKey": "user/treasure-illustrations/248",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 25
+      }
+    },
+    {
+      "id": 249,
+      "name": "金蛇剑",
+      "category": 1,
+      "loyaltyBonus": 20,
+      "tacticId": 4,
+      "description": "金庸《碧血剑》金蛇郎君夏雪宜遗剑，剑身如蛇，剑法诡异。",
+      "imageKey": "user/treasure-illustrations/249",
+      "abilityBonuses": {
+        "war": 5,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 105
       }
     },
     {
       "id": 250,
-      "name": "易容秘术",
-      "category": 5,
+      "name": "妇好钺",
+      "category": 1,
       "loyaltyBonus": 15,
-      "tacticId": null,
-      "description": "苏蓉蓉易容术，千变万化。",
+      "tacticId": 0,
+      "description": "商代妇好墓出土青铜大钺，象征王后军权。",
       "imageKey": "user/treasure-illustrations/250",
       "abilityBonuses": {
-        "war": 0,
-        "intelligence": 6,
+        "war": 3,
+        "intelligence": 0,
         "politics": 0,
         "leadership": 0
       },
       "escapeMount": false,
-      "retentionGroup": 2,
+      "retentionGroup": 1,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1473
+        "officerId": 1441
       }
     },
     {
       "id": 251,
-      "name": "迷魂香",
-      "category": 5,
+      "name": "丈二红枪",
+      "category": 1,
       "loyaltyBonus": 15,
-      "tacticId": 25,
-      "description": "林仙儿魅惑人心之香，闻之失神。",
+      "tacticId": 5,
+      "description": "黄易《覆雨翻云》中风行烈所使的成名长枪。",
       "imageKey": "user/treasure-illustrations/251",
       "abilityBonuses": {
-        "war": 0,
-        "intelligence": 5,
+        "war": 3,
+        "intelligence": 0,
         "politics": 0,
         "leadership": 0
       },
       "escapeMount": false,
-      "retentionGroup": 2,
+      "retentionGroup": 1,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1474
+        "officerId": 1507
       }
     },
     {
       "id": 252,
-      "name": "笑傲江湖曲谱",
-      "category": 5,
-      "loyaltyBonus": 20,
-      "tacticId": 28,
-      "description": "曲洋、刘正风合谱，任盈盈珍藏。",
+      "name": "翻云剑",
+      "category": 1,
+      "loyaltyBonus": 15,
+      "tacticId": 5,
+      "description": "黄易《覆雨翻云》中的名剑，剑势如翻云覆雨。",
       "imageKey": "user/treasure-illustrations/252",
       "abilityBonuses": {
+        "war": 3,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1508
+      }
+    },
+    {
+      "id": 253,
+      "name": "笑傲江湖曲谱",
+      "category": 5,
+      "loyaltyBonus": 15,
+      "tacticId": 28,
+      "description": "金庸《笑傲江湖》曲洋、刘正风合谱，任盈盈珍藏。",
+      "imageKey": "user/treasure-illustrations/253",
+      "abilityBonuses": {
         "war": 0,
-        "intelligence": 8,
+        "intelligence": 3,
         "politics": 0,
         "leadership": 0
       },
@@ -761,151 +784,36 @@
       }
     },
     {
-      "id": 253,
-      "name": "女娲圣灵珠",
-      "category": 5,
-      "loyaltyBonus": 30,
-      "tacticId": 29,
-      "description": "女娲后人赵灵儿随身圣物，可疗伤续命。",
-      "imageKey": "user/treasure-illustrations/253",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 8,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1536
-      }
-    },
-    {
       "id": 254,
-      "name": "璇玑图",
-      "category": 5,
-      "loyaltyBonus": 20,
-      "tacticId": null,
-      "description": "苏惠织锦回文璇玑图，回文诗之绝唱。",
+      "name": "烧火棍",
+      "category": 1,
+      "loyaltyBonus": 15,
+      "tacticId": 0,
+      "description": "杨家将烧火丫头杨排风所用，勇猛不输男儿。",
       "imageKey": "user/treasure-illustrations/254",
       "abilityBonuses": {
-        "war": 0,
-        "intelligence": 8,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1520
-      }
-    },
-    {
-      "id": 255,
-      "name": "天魔秘",
-      "category": 5,
-      "loyaltyBonus": 20,
-      "tacticId": 26,
-      "description": "阴癸派天魔秘，祝玉妍镇派神功。",
-      "imageKey": "user/treasure-illustrations/255",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 8,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1497
-      }
-    },
-    {
-      "id": 256,
-      "name": "石青璇箫谱",
-      "category": 5,
-      "loyaltyBonus": 15,
-      "tacticId": 28,
-      "description": "石青璇箫艺冠绝天下，箫谱传世。",
-      "imageKey": "user/treasure-illustrations/256",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 6,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1493
-      }
-    },
-    {
-      "id": 257,
-      "name": "琴清琴谱",
-      "category": 5,
-      "loyaltyBonus": 15,
-      "tacticId": 28,
-      "description": "琴清琴艺高绝，琴谱为寻秦一绝。",
-      "imageKey": "user/treasure-illustrations/257",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 7,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1480
-      }
-    },
-    {
-      "id": 258,
-      "name": "红鬃马",
-      "category": 0,
-      "loyaltyBonus": 20,
-      "tacticId": null,
-      "description": "回疆红鬃宝马，飞红巾坐骑。",
-      "imageKey": "user/treasure-illustrations/258",
-      "abilityBonuses": {
-        "war": 0,
+        "war": 3,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
       },
-      "escapeMount": true,
-      "retentionGroup": 0,
+      "escapeMount": false,
+      "retentionGroup": 1,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
         "kind": "officer",
-        "officerId": 1471
+        "officerId": 1451
       }
     },
     {
-      "id": 259,
+      "id": 255,
       "name": "胭脂马",
       "category": 0,
-      "loyaltyBonus": 20,
+      "loyaltyBonus": 15,
       "tacticId": null,
       "description": "樊梨花坐骑胭脂马，随其征西。",
-      "imageKey": "user/treasure-illustrations/259",
+      "imageKey": "user/treasure-illustrations/255",
       "abilityBonuses": {
         "war": 0,
         "intelligence": 0,
@@ -922,38 +830,291 @@
       }
     },
     {
-      "id": 260,
-      "name": "越女剑谱",
-      "category": 2,
-      "loyaltyBonus": 25,
-      "tacticId": 0,
-      "description": "《越女剑》剑法，传自越国牧羊女；会稽为越地。",
-      "imageKey": "user/treasure-illustrations/260",
+      "id": 256,
+      "name": "桃花扇",
+      "category": 4,
+      "loyaltyBonus": 15,
+      "tacticId": null,
+      "description": "孔尚任《桃花扇》李香君血溅诗扇，明末传奇。",
+      "imageKey": "user/treasure-illustrations/256",
       "abilityBonuses": {
         "war": 0,
         "intelligence": 0,
-        "politics": 0,
-        "leadership": 8
+        "politics": 3,
+        "leadership": 0
       },
       "escapeMount": false,
-      "retentionGroup": 4,
+      "retentionGroup": 3,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
-        "kind": "region",
-        "regionId": 25
+        "kind": "officer",
+        "officerId": 1530
+      }
+    },
+    {
+      "id": 257,
+      "name": "号钟",
+      "category": 11,
+      "loyaltyBonus": 15,
+      "tacticId": 28,
+      "description": "古代名琴，琴清琴艺高绝，珍藏号钟。",
+      "imageKey": "user/treasure-illustrations/257",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 3,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 2,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1480
+      }
+    },
+    {
+      "id": 258,
+      "name": "苏樱医典",
+      "category": 8,
+      "loyaltyBonus": 15,
+      "tacticId": 29,
+      "description": "古龙《绝代双骄》苏樱医术毒术皆精，医典载其心得。",
+      "imageKey": "user/treasure-illustrations/258",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 3,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 2,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1472
+      }
+    },
+    {
+      "id": 259,
+      "name": "水灵珠",
+      "category": 11,
+      "loyaltyBonus": 15,
+      "tacticId": 29,
+      "description": "仙剑奇侠传五灵珠之一，水灵之力，可疗伤续命。",
+      "imageKey": "user/treasure-illustrations/259",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 3,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 2,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1536
+      }
+    },
+    {
+      "id": 260,
+      "name": "移花接玉",
+      "category": 5,
+      "loyaltyBonus": 15,
+      "tacticId": 26,
+      "description": "古龙《绝代双骄》移花宫绝技，怜星以之借力打力。",
+      "imageKey": "user/treasure-illustrations/260",
+      "abilityBonuses": {
+        "war": 3,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1478
       }
     },
     {
       "id": 261,
-      "name": "玉蜂针",
+      "name": "天一神水",
+      "category": 11,
+      "loyaltyBonus": 15,
+      "tacticId": 25,
+      "description": "古龙《楚留香传奇》神水宫剧毒，水母阴姬镇宫之宝。",
+      "imageKey": "user/treasure-illustrations/261",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 3,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 2,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1538
+      }
+    },
+    {
+      "id": 262,
+      "name": "割鹿刀",
       "category": 1,
       "loyaltyBonus": 15,
       "tacticId": 4,
-      "description": "古墓派玉蜂针，终南山古墓遗物，长安近终南。",
-      "imageKey": "user/treasure-illustrations/261",
+      "description": "古龙《萧十一郎》中名刀，萧十一郎凭之纵横江湖。",
+      "imageKey": "user/treasure-illustrations/262",
       "abilityBonuses": {
-        "war": 6,
+        "war": 3,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1476
+      }
+    },
+    {
+      "id": 263,
+      "name": "羊角匕首",
+      "category": 1,
+      "loyaltyBonus": 15,
+      "tacticId": 4,
+      "description": "唐传奇《聂隐娘》聂隐娘所用羊角匕首，藏于脑后，取人首级。",
+      "imageKey": "user/treasure-illustrations/263",
+      "abilityBonuses": {
+        "war": 3,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1454
+      }
+    },
+    {
+      "id": 264,
+      "name": "反天山剑法",
+      "category": 5,
+      "loyaltyBonus": 15,
+      "tacticId": 5,
+      "description": "梁羽生《联剑风云录》凌云凤所创反天山剑法，奇诡狠辣，后传练霓裳。",
+      "imageKey": "user/treasure-illustrations/264",
+      "abilityBonuses": {
+        "war": 3,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1470
+      }
+    },
+    {
+      "id": 265,
+      "name": "玄女剑法",
+      "category": 5,
+      "loyaltyBonus": 15,
+      "tacticId": 4,
+      "description": "梁羽生《江湖三女侠》独臂神尼所传玄女剑法，吕四娘凭之刺雍正。",
+      "imageKey": "user/treasure-illustrations/265",
+      "abilityBonuses": {
+        "war": 3,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1466
+      }
+    },
+    {
+      "id": 266,
+      "name": "咏春拳谱",
+      "category": 5,
+      "loyaltyBonus": 15,
+      "tacticId": 0,
+      "description": "严咏春所创咏春拳法，以柔克刚。",
+      "imageKey": "user/treasure-illustrations/266",
+      "abilityBonuses": {
+        "war": 3,
+        "intelligence": 0,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 1,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "officer",
+        "officerId": 1453
+      }
+    },
+    {
+      "id": 267,
+      "name": "天山雪莲",
+      "category": 11,
+      "loyaltyBonus": 15,
+      "tacticId": 29,
+      "description": "梁羽生天山系列中的天山奇花，可解百毒、疗重伤。",
+      "imageKey": "user/treasure-illustrations/267",
+      "abilityBonuses": {
+        "war": 0,
+        "intelligence": 3,
+        "politics": 0,
+        "leadership": 0
+      },
+      "escapeMount": false,
+      "retentionGroup": 2,
+      "automaticDiplomacyOfferAllowed": true,
+      "favoredOwnerIds": [],
+      "defaultPlacement": {
+        "kind": "region",
+        "regionId": 20
+      }
+    },
+    {
+      "id": 268,
+      "name": "君子剑",
+      "category": 1,
+      "loyaltyBonus": 15,
+      "tacticId": 0,
+      "description": "金庸《神雕侠侣》杨过所佩之剑，与小龙女淑女剑成对。",
+      "imageKey": "user/treasure-illustrations/268",
+      "abilityBonuses": {
+        "war": 3,
         "intelligence": 0,
         "politics": 0,
         "leadership": 0
@@ -968,187 +1129,26 @@
       }
     },
     {
-      "id": 262,
-      "name": "九阴真经",
-      "category": 2,
-      "loyaltyBonus": 30,
-      "tacticId": 21,
-      "description": "黄裳所著武学总纲，郭靖黄蓉守襄阳时藏于城中。",
-      "imageKey": "user/treasure-illustrations/262",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 10
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "region",
-        "regionId": 29
-      }
-    },
-    {
-      "id": 263,
-      "name": "软猬甲",
-      "category": 1,
-      "loyaltyBonus": 25,
-      "tacticId": null,
-      "description": "桃花岛至宝软猬甲，刀枪不入。",
-      "imageKey": "user/treasure-illustrations/263",
-      "abilityBonuses": {
-        "war": 8,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 1,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "region",
-        "regionId": 24
-      }
-    },
-    {
-      "id": 264,
-      "name": "天山雪莲",
-      "category": 5,
-      "loyaltyBonus": 25,
-      "tacticId": 29,
-      "description": "天山雪莲，西域奇药，可解百毒。",
-      "imageKey": "user/treasure-illustrations/264",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 8,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "region",
-        "regionId": 20
-      }
-    },
-    {
-      "id": 265,
-      "name": "金蛇剑",
-      "category": 1,
-      "loyaltyBonus": 25,
-      "tacticId": 4,
-      "description": "金蛇郎君遗剑，剑身如蛇，华山一带流传。",
-      "imageKey": "user/treasure-illustrations/265",
-      "abilityBonuses": {
-        "war": 9,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 1,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "region",
-        "regionId": 105
-      }
-    },
-    {
-      "id": 266,
-      "name": "反天山剑谱",
-      "category": 2,
-      "loyaltyBonus": 20,
-      "tacticId": 5,
-      "description": "白发魔女反天山剑法，西域羌地流传。",
-      "imageKey": "user/treasure-illustrations/266",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 7
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "region",
-        "regionId": 47
-      }
-    },
-    {
-      "id": 267,
-      "name": "移花宫秘录",
-      "category": 2,
-      "loyaltyBonus": 20,
-      "tacticId": 28,
-      "description": "移花宫武学秘录，邀月、怜星所习。",
-      "imageKey": "user/treasure-illustrations/267",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 0,
-        "politics": 0,
-        "leadership": 7
-      },
-      "escapeMount": false,
-      "retentionGroup": 4,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "region",
-        "regionId": 85
-      }
-    },
-    {
-      "id": 268,
-      "name": "凤求凰",
-      "category": 5,
-      "loyaltyBonus": 15,
-      "tacticId": 28,
-      "description": "司马相如《凤求凰》，卓文君闻琴夜奔，蜀中传世。",
-      "imageKey": "user/treasure-illustrations/268",
-      "abilityBonuses": {
-        "war": 0,
-        "intelligence": 6,
-        "politics": 0,
-        "leadership": 0
-      },
-      "escapeMount": false,
-      "retentionGroup": 2,
-      "automaticDiplomacyOfferAllowed": true,
-      "favoredOwnerIds": [],
-      "defaultPlacement": {
-        "kind": "region",
-        "regionId": 40
-      }
-    },
-    {
       "id": 269,
-      "name": "秦淮八艳图",
-      "category": 4,
-      "loyaltyBonus": 20,
+      "name": "红拂",
+      "category": 11,
+      "loyaltyBonus": 15,
       "tacticId": null,
-      "description": "明末秦淮八艳画像合集，秣陵旧藏。",
+      "description": "唐传奇《虬髯客传》红拂女所持红拂，慧眼识李靖，夜奔从之。",
       "imageKey": "user/treasure-illustrations/269",
       "abilityBonuses": {
         "war": 0,
-        "intelligence": 0,
-        "politics": 6,
+        "intelligence": 3,
+        "politics": 0,
         "leadership": 0
       },
       "escapeMount": false,
-      "retentionGroup": 3,
+      "retentionGroup": 2,
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
-        "kind": "region",
-        "regionId": 23
+        "kind": "officer",
+        "officerId": 1540
       }
     }
   ]
