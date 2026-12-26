@@ -172,8 +172,11 @@ public static class KinshipBirth
         return new(values[0], values[1], values[2], values[3]);
     }
 
+    /// <summary>每类头像 4 格（slot 0..3），4 类共 16 格/势力；12 血统池只有 8 张，slot 2/3 取血统池 892..987 的下一族。</summary>
+    public const int PortraitSlotsPerCategory = 4;
+
     /// <summary>
-    /// 出生时决定性别、类型与头像格。目标格满则换性别；同系两格都满则换系重抽类型；八格全满返回 null。
+    /// 出生时决定性别、类型与头像格。目标格满则换性别；同系四格都满则换系重抽类型；十六格全满返回 null。
     /// 返回的 type 是最终类型，初始四维必须按它分配。
     /// </summary>
     internal static (bool Female, KinshipTalentType Type, KinshipPortraitCategory Category, int Slot)? ChoosePortrait(
@@ -185,10 +188,9 @@ public static class KinshipBirth
 
         int SlotFor(KinshipPortraitCategory category)
         {
-            bool zero = children.Any(c => c.Category == category && c.PortraitSlot == 0);
-            bool one = children.Any(c => c.Category == category && c.PortraitSlot == 1);
-            if (!zero) return 0;
-            return one ? -1 : 1;
+            for (int candidate = 0; candidate < PortraitSlotsPerCategory; candidate++)
+                if (!children.Any(c => c.Category == category && c.PortraitSlot == candidate)) return candidate;
+            return -1;
         }
 
         var primary = CategoryFor(type, female);
@@ -221,7 +223,7 @@ public static class KinshipBirth
     internal static string PortraitKey(int familyKey, KinshipPortraitCategory category, int slot, int genericBase = 0)
     {
         if (familyKey > 0) return $"kinship/{familyKey}/{(int)category}/{slot}";
-        int image = genericBase + slot;
+        int image = (genericBase + slot) % 4;
         return $"kinship/generic/{(int)category}/{image}";
     }
 

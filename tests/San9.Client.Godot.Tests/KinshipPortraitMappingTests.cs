@@ -48,6 +48,29 @@ public sealed class KinshipPortraitMappingTests
     }
 
     [Fact]
+    public void ExtraSlotsStayInsideTheBloodlineAndGenericPools()
+    {
+        var bloodline = new HashSet<int>();
+        for (int category = 0; category < 4; category++)
+            for (int slot = 0; slot < 4; slot++)
+                Assert.True(bloodline.Add(KinshipPortraits.IdOf($"kinship/326/{category}/{slot}")));
+        Assert.Equal(16, bloodline.Count);
+        Assert.All(bloodline, id => Assert.InRange(id, 892, 987));
+        // 曹操第 9..16 格取下一族（刘备 900..907）同类别同格位；司马懿回绕到曹操 892..899。
+        Assert.Equal(900, KinshipPortraits.IdOf("kinship/326/0/2"));
+        Assert.Equal(907, KinshipPortraits.IdOf("kinship/326/3/3"));
+        Assert.Equal(892, KinshipPortraits.IdOf("kinship/213/0/2"));
+        Assert.Equal(899, KinshipPortraits.IdOf("kinship/213/3/3"));
+
+        var generic = new HashSet<int>();
+        for (int category = 0; category < 4; category++)
+            for (int slot = 0; slot < 4; slot++)
+                Assert.True(generic.Add(KinshipPortraits.IdOf($"kinship/999/{category}/{slot}")));
+        Assert.Equal(16, generic.Count);
+        Assert.All(generic, id => Assert.InRange(id, 988, 1003));
+    }
+
+    [Fact]
     public void MissingPersonalPortraitDoesNotPublishAnUnresolvableRole()
     {
         const string key = "portrait/user/741a61ea";

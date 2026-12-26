@@ -9,6 +9,9 @@ public static class KinshipRules
     public const int StandardPregnancyPercent = 8;
     public const int EnhancedPregnancyPercent = 30;
 
+    /// <summary>每势力最多 16 个虚拟子女（含怀孕中）；对应 4 类头像 × 4 格。</summary>
+    public const int MaxChildrenPerForce = 16;
+
     internal static int PregnancyChancePermille(bool enhanced, int children) =>
         Math.Max(0, 10 * (enhanced ? EnhancedPregnancyPercent : StandardPregnancyPercent) - children * 2);
 

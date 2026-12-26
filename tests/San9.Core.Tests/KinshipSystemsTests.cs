@@ -445,6 +445,30 @@ public sealed class KinshipSystemsTests
     }
 
     [Fact]
+    public void ChoosePortraitUsesFourSlotsPerCategoryBeforeReturningNull()
+    {
+        var world = Ready();
+        var mutation = world.BeginMutation();
+        int xun = KinshipRules.CurrentXun(mutation.Clock);
+        var children = new List<VirtualChildRecord>();
+        int id = 900;
+        foreach (KinshipPortraitCategory category in Enum.GetValues<KinshipPortraitCategory>())
+            for (int slot = 0; slot < KinshipBirth.PortraitSlotsPerCategory; slot++)
+                children.Add(Child(xun - 20, 2) with { Id = id++, Category = category, PortraitSlot = slot });
+        mutation.SetSimulation(mutation.Simulation with { VirtualChildren = [.. children] });
+        var father = mutation.AllOfficers[1];
+        var mother = mutation.AllOfficers[3];
+        Assert.Null(KinshipBirth.ChoosePortrait(mutation, 1, father, mother));
+
+        var removed = children.Single(c => c.Category == KinshipPortraitCategory.MartialMale && c.PortraitSlot == 2);
+        mutation.SetSimulation(mutation.Simulation with { VirtualChildren = [.. children.Where(c => c.Id != removed.Id)] });
+        var chosen = KinshipBirth.ChoosePortrait(mutation, 1, father, mother);
+        Assert.NotNull(chosen);
+        Assert.Equal(KinshipPortraitCategory.MartialMale, chosen!.Value.Category);
+        Assert.Equal(2, chosen.Value.Slot);
+    }
+
+    [Fact]
     public void ConcurrentPregnanciesUseDistinctSpouses()
     {
         var engine = EngineWith(m =>

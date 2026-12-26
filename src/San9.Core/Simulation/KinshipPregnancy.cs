@@ -149,7 +149,7 @@ internal static class KinshipPregnancy
             if (existing?.NextConceptionXun > currentXun) continue;
             int active = world.Simulation.Pregnancies.Count(p => p.ForceId == force && !p.Completed);
             int children = world.Simulation.VirtualChildren.Count(c => c.ForceId == force);
-            if (active >= world.Simulation.MaxConcurrentPregnancies || children + active >= 8) continue;
+            if (active >= world.Simulation.MaxConcurrentPregnancies || children + active >= KinshipRules.MaxChildrenPerForce) continue;
             var mother = ChooseMother(world, ruler, force);
             if (mother is null) continue;
             existing ??= KinshipRules.EnsureForce(world, force, ruler);

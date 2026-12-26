@@ -69,10 +69,16 @@ public static class KinshipPortraits
         if (!int.TryParse(parts[1], out int familyKey) || familyKey <= 0)
             return null;
         if (!int.TryParse(parts[2], out int category) || category is < 0 or > 3) return null;
-        if (!int.TryParse(parts[3], out int slot) || slot is < 0 or > 1) return null;
+        if (!int.TryParse(parts[3], out int slot) || slot is < 0 or >= KinshipBirth.PortraitSlotsPerCategory) return null;
         if (FamilyBase.TryGetValue(familyKey, out int family))
-            return $"portrait/{family + category * 2 + slot}";
-        int generic = GenericBase + category * 4 + (familyKey & 1) * 2 + slot;
+        {
+            if (slot < 2) return $"portrait/{family + category * 2 + slot}";
+            // 第 9..16 个子女：血统池只有 8 张/族，slot 2/3 取血统池 892..987 的下一族（同类别同格位），不重复。
+            int familyIndex = (family - FirstPortraitId) / 8;
+            int other = FirstPortraitId + ((familyIndex + 1) % FamilyBase.Count) * 8;
+            return $"portrait/{other + category * 2 + (slot - 2)}";
+        }
+        int generic = GenericBase + category * 4 + ((familyKey & 1) * 2 + slot) % 4;
         return $"portrait/{generic}";
     }
 

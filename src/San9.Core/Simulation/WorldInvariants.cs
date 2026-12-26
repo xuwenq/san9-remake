@@ -172,7 +172,7 @@ internal static class WorldInvariants
             if (child.Periods is { Valid: false } || child.Id < 0 || !child.IsAdult && state.AllOfficers.ContainsKey(child.Id) ||
                 !state.AllForces.ContainsKey(child.ForceId) ||
                 !state.AllOfficers.ContainsKey(child.FatherId) || !state.AllOfficers.ContainsKey(child.MotherId) ||
-                !Enum.IsDefined(child.Talent) || !Enum.IsDefined(child.Category) || child.PortraitSlot is < 0 or > 1 ||
+                !Enum.IsDefined(child.Talent) || !Enum.IsDefined(child.Category) || child.PortraitSlot is < 0 or >= KinshipBirth.PortraitSlotsPerCategory ||
                 child.GrowthSteps is < 0 or > VirtualChildRecord.MaximumGrowthSteps ||
                 !Enum.IsDefined(child.Preset) || child.MentorId is int mentor && !state.AllOfficers.ContainsKey(mentor) ||
                 child.CandidateTactics.IsDefault || child.LearnedTactics.IsDefault || child.EventLog.IsDefault ||
