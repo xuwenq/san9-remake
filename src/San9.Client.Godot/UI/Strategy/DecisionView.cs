@@ -41,7 +41,8 @@ public partial class DecisionView : FixedPage
     {
         Size = new(1024, 768); MouseFilter = MouseFilterEnum.Stop;
         _sequence = Draft.Before.World.Simulation.NextSequence;
-        if (DiplomacyScenesEnabled && Draft.Meeting is not null)
+        bool simplifyPrisonerReturn = SkipIntroduction && Draft.Role == "prisoner-return";
+        if (DiplomacyScenesEnabled && Draft.Meeting is not null && !simplifyPrisonerReturn)
         {
             _meeting = new() { Definition = Presentation.Diplomacy ?? throw new InvalidDataException("Missing diplomacy presentation."),
                 Service = Service, View = Draft.Before, Texts = Texts };

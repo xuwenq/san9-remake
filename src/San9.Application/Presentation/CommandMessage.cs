@@ -11,6 +11,8 @@ public sealed record CommandMessage(ProducedMessage Message, int? SpeakerId, str
     /// <summary>A staged meeting speech, with actor gesture and meeting dialogue placement; local advice remains ordinary dialogue.</summary>
     public DiplomacyMeeting? Diplomacy { get; init; }
     public bool DiplomacyFarewell { get; init; }
+    /// <summary>属于俘虏交还任务的使节对话；开启「简化俘虏交还对话」时可跳过。</summary>
+    public bool PrisonerReturnDialogue { get; init; }
     public MapSpeechMessage? MapSpeech { get; init; }
     public string? IllustrationRole { get; init; }
     public int? IllustrationPersonId { get; init; }

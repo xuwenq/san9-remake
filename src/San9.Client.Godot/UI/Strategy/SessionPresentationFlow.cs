@@ -228,9 +228,14 @@ public partial class SessionPresentationFlow : Node
             (messages, completed) => OpenNarration(PresentExecutionMessages(messages), view, completed),
             record => PresentMapRecord(record));
 
+    private IReadOnlyList<CommandMessage> NarrationMessages(IReadOnlyList<CommandMessage> messages) =>
+        DiplomacyNarration.Filter(messages, ReadSettings().DiplomacyScenesEnabled)
+            .Where(message => !(Session.Companion.SimplifyPrisonerReturn && message.PrisonerReturnDialogue && message.DiplomacyDialogue))
+            .ToArray();
+
     public void OpenNarration(IReadOnlyList<CommandMessage> messages, StrategySnapshot view, Action? completed = null, string? initialSound = null)
     {
-        messages = DiplomacyNarration.Filter(messages, ReadSettings().DiplomacyScenesEnabled);
+        messages = NarrationMessages(messages);
         if (messages.Count == 0) { completed?.Invoke(); return; }
         _pendingNarrations.Enqueue((messages, view, completed, initialSound));
     }
@@ -238,7 +243,7 @@ public partial class SessionPresentationFlow : Node
 
     internal void OpenCommandAdvice(Control owner, StrategySnapshot view, IReadOnlyList<CommandMessage> messages)
     {
-        messages = DiplomacyNarration.Filter(messages, ReadSettings().DiplomacyScenesEnabled);
+        messages = NarrationMessages(messages);
         _pendingCommandAdvice = messages.Count > 0 ? (owner, view, messages) : null;
     }
 

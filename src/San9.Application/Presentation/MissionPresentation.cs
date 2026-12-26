@@ -312,9 +312,11 @@ public static class MissionPresentation
         var meeting = new DiplomacyMeeting(task.Id, host, task.OfficerId);
         bool farewell = e is GiftResolvedEvent { Accepted: true } or SurrenderResolvedEvent { Accepted: true } or
             AttackRequestResolvedEvent { Outcome: AttackRequestOutcome.Accepted } or PrisonerReturnResolvedEvent { Accepted: true };
-        return sequence.Select((m,index) => index == 0 ? m with { DiplomacyDialogue = true } : m with
+        bool prisonerReturn = e is PrisonerReturnResolvedEvent;
+        return sequence.Select((m,index) => index == 0 ? m with { DiplomacyDialogue = true, PrisonerReturnDialogue = prisonerReturn } : m with
         {
             Diplomacy = meeting, DiplomacyFarewell = farewell, DiplomacyDialogue = true,
+            PrisonerReturnDialogue = prisonerReturn,
             BackgroundMusicRole = "diplomacy-music", BackgroundMusicLoop = true
         }).ToArray();
         bool ReceivingPlayer() => before.World.Simulation.Controls.Any(c => c.ForceId == values["target-force"].Entity!.Id && c.Kind == ControllerKind.Player);
