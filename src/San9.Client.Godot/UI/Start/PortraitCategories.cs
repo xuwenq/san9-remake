@@ -1,0 +1,31 @@
+using San9.Application.Personnel;
+
+namespace San9.Client.Godot;
+
+internal enum PortraitCategory { All, Trainee, Kinship, NewOfficer, Other }
+
+/// <summary>头像编辑器的“分类”下拉：按头像编号段区分用途，并初始化提拔武将的偏武将/偏军师半区。</summary>
+internal static class PortraitCategories
+{
+    internal static readonly string[] Labels = ["全部分类", "提拔武将", "子女", "新武将", "其他"];
+
+    internal static bool Matches(PortraitCategory category, int id) => category switch
+    {
+        PortraitCategory.All => true,
+        PortraitCategory.Trainee => id >= TraineeGeneration.FirstCandidatePortrait &&
+            id < TraineeGeneration.FirstCandidatePortrait + TraineeGeneration.CandidatePortraitCount,
+        PortraitCategory.Kinship => id >= KinshipPortraits.FirstPortraitId && id <= KinshipPortraits.LastPortraitId,
+        PortraitCategory.NewOfficer => id >= 1350 && id <= 1832,
+        _ => id is >= 0 and < 786 or >= 836 and < KinshipPortraits.FirstPortraitId or > KinshipPortraits.LastPortraitId and < 1350 or > 1832
+    };
+
+    internal static string Describe(int id) => id switch
+    {
+        >= 0 and < 786 => "名将",
+        _ when TraineeGeneration.IsMartialPortrait(id) => "提拔·偏武将",
+        _ when TraineeGeneration.IsStrategistPortrait(id) => "提拔·偏军师",
+        >= KinshipPortraits.FirstPortraitId and <= KinshipPortraits.LastPortraitId => "子女",
+        >= 1350 and <= 1832 => "新武将",
+        _ => "其他"
+    };
+}

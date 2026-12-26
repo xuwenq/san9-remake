@@ -472,7 +472,7 @@ public partial class TraineeHudEntry : Node
         }, portraitFilter: portrait => portrait.Id >= TraineeGeneration.FirstCandidatePortrait &&
             portrait.Id < TraineeGeneration.FirstCandidatePortrait + TraineeGeneration.CandidatePortraitCount);
         portraitColumn.AddChild(portraitLabel); portraitColumn.AddChild(pickPortrait);
-        portraitColumn.AddChild(new Label { Text = "50 个小兵立绘均可选（男 786～820 / 女 821～835）\n选择后仅更换立绘，不改变候选性别", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        portraitColumn.AddChild(new Label { Text = "50 个小兵立绘均可选（786–810 偏武将 / 811–820 偏军师 / 821–835 女）\n选择后仅更换立绘，不改变候选性别", AutowrapMode = TextServer.AutowrapMode.WordSmart });
         body.AddChild(new Label { Text = "姓、名分别为一至两个汉字" });
         var surname = new LineEdit { Text = person.Surname, PlaceholderText = "姓", MaxLength = 2 };
         var given = new LineEdit { Text = person.GivenName, PlaceholderText = "名", MaxLength = 2 };

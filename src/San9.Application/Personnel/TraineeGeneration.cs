@@ -57,7 +57,20 @@ public static class TraineeGeneration
     /// </summary>
     public const int FirstCandidatePortrait = 786;
     public const int CandidatePortraitCount = 50;
+    /// <summary>前 25 张（786..810）偏武将，后 25 张（811..835）偏军师；分类不按男女切分。</summary>
+    public const int MartialPortraitCount = 25;
     public const int MaximumTacticId = 30;
+
+    public static bool IsMartialPortrait(int portraitId) =>
+        portraitId >= FirstCandidatePortrait && portraitId < FirstCandidatePortrait + MartialPortraitCount;
+
+    public static bool IsStrategistPortrait(int portraitId) =>
+        portraitId >= FirstCandidatePortrait + MartialPortraitCount &&
+        portraitId < FirstCandidatePortrait + CandidatePortraitCount;
+
+    /// <summary>候选偏武将（统帅或武力较高）还是偏军师（政治或智力较高）。</summary>
+    public static bool PrefersMartial(OfficerAbilities abilities) =>
+        Math.Max(abilities.Leadership, abilities.War) >= Math.Max(abilities.Intelligence, abilities.Politics);
 
     /// <summary>Tactics that are only ever granted by the forced table, never by the scatter roll.</summary>
     private static readonly ImmutableHashSet<int> ForcedOnly =
@@ -71,13 +84,6 @@ public static class TraineeGeneration
         if (input.FemalePercent is < 0 or > 100) throw new ArgumentOutOfRangeException(nameof(input.FemalePercent));
 
         bool female = random.P(input.FemalePercent);
-        int group = PickPortrait(input.UsedPortraits, random, female);
-        int portraitId = FirstCandidatePortrait + group;
-        // 35..49 are the female half of the pool (821..835) — checked against the art pack, not assumed: 820 and
-        // below are men, 821 and up are women, so the boundary sits exactly where the rule says it does.
-        int age = AgeForGroup(group, random);
-        int lifespanTier = 2 + random.R(6);
-        string given = PickSurnameAndGiven(input, female, random, out string surname);
 
         int lead = 35 + random.R((input.TriggerAbilities.Leadership - 50) / 3 + 20);
         int leadCap = Math.Min(100, 70 + Math.Max(0, (input.TriggerAbilities.Leadership - 74) / 6) + random.R(30));
@@ -92,6 +98,16 @@ public static class TraineeGeneration
         var baseAbilities = new OfficerAbilities(Math.Min(war, warCap), Math.Min(intelligence, intCap),
             Math.Min(politics, polCap), Math.Min(lead, leadCap));
         var caps = new OfficerAbilities(warCap, intCap, polCap, leadCap);
+
+        // 提拔立绘：786..810 偏武将、811..820 偏军师（男），821..835 女；候选按能力倾向从对应半区选。
+        bool martial = PrefersMartial(baseAbilities);
+        int group = PickPortrait(input.UsedPortraits, random, female, martial);
+        int portraitId = FirstCandidatePortrait + group;
+        // 35..49 are the female half of the pool (821..835) — checked against the art pack, not assumed: 820 and
+        // below are men, 821 and up are women, so the boundary sits exactly where the rule says it does.
+        int age = AgeForGroup(group, random);
+        int lifespanTier = 2 + random.R(6);
+        string given = PickSurnameAndGiven(input, female, random, out string surname);
 
         int affinity = random.P(80) ? Normalize(input.RulerAffinity - random.R(21) + 10) : random.R(150);
         int righteousness = random.P(50)
@@ -235,11 +251,13 @@ public static class TraineeGeneration
         return (Math.Max(0, martial), Math.Max(0, scheme));
     }
 
-    private static int PickPortrait(IReadOnlySet<int> used, TraineeRandom random, bool female)
+    internal static int PickPortrait(IReadOnlySet<int> used, TraineeRandom random, bool female, bool martial)
     {
-        // Male half 786..820 (groups 0..34), female half 821..835 (groups 35..49).
-        int start = FirstCandidatePortrait + (female ? 35 : 0);
-        int count = female ? 15 : 35;
+        // Female half 821..835 (groups 35..49); male half split into 偏武将 786..810 (0..24) and 偏军师 811..820 (25..34).
+        int start, count;
+        if (female) { start = FirstCandidatePortrait + 35; count = 15; }
+        else if (martial) { start = FirstCandidatePortrait; count = MartialPortraitCount; }
+        else { start = FirstCandidatePortrait + MartialPortraitCount; count = 35 - MartialPortraitCount; }
         var free = Enumerable.Range(start, count).Where(id => !used.Contains(id)).ToArray();
         var pool = free.Length > 0 ? free : Enumerable.Range(start, count).ToArray();
         return pool[random.R(pool.Length)] - FirstCandidatePortrait;

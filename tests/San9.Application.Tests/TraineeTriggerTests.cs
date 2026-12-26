@@ -258,6 +258,35 @@ public sealed class TraineeTriggerTests
         }
     }
 
+    [Theory]
+    [InlineData(false, true, 786, 810)]
+    [InlineData(false, false, 811, 820)]
+    [InlineData(true, true, 821, 835)]
+    [InlineData(true, false, 821, 835)]
+    public void GeneratedPortraitComesFromTheAbilityHalfAndKeepsGenderHalf(bool female, bool martial, int low, int high)
+    {
+        var random = new TraineeRandom(12345);
+        var used = new HashSet<int>();
+        for (int i = 0; i < 40; i++)
+        {
+            int portrait = TraineeGeneration.FirstCandidatePortrait + TraineeGeneration.PickPortrait(used, random, female, martial);
+            Assert.InRange(portrait, low, high);
+        }
+    }
+
+    [Fact]
+    public void PortraitHalfClassificationSplitsTheFiftyCandidatesAndAbilityLeanPicksTheHalf()
+    {
+        Assert.True(TraineeGeneration.IsMartialPortrait(786));
+        Assert.True(TraineeGeneration.IsMartialPortrait(810));
+        Assert.False(TraineeGeneration.IsMartialPortrait(811));
+        Assert.True(TraineeGeneration.IsStrategistPortrait(811));
+        Assert.True(TraineeGeneration.IsStrategistPortrait(835));
+        Assert.False(TraineeGeneration.IsStrategistPortrait(810));
+        Assert.True(TraineeGeneration.PrefersMartial(new OfficerAbilities(90, 20, 20, 80)));
+        Assert.False(TraineeGeneration.PrefersMartial(new OfficerAbilities(20, 90, 80, 20)));
+    }
+
     [Fact]
     public void TraineeCapacityCapsServingGraduatesPlusActiveCandidatesAtFifty()
     {

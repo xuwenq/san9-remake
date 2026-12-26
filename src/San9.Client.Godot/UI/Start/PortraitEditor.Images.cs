@@ -409,7 +409,7 @@ public partial class PortraitEditor
         if (lastImported is not null)
         {
             _current = lastImported; _search.Text = ""; _modified.ButtonPressed = false;
-            _genderFilter.Select(0);
+            _genderFilter.Select(0); _categoryFilter.Select(0);
             RefreshSelection();
         }
         ShowImportResult(imported, pairs.Length, cancellation.IsCancellationRequested, issues);

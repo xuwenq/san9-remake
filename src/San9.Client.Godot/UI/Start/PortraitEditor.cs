@@ -24,7 +24,7 @@ public partial class PortraitEditor : ModalView
     private Tree _list = null!;
     private LineEdit _search = null!, _name = null!;
     private CheckBox _modified = null!;
-    private OptionButton _genderFilter = null!;
+    private OptionButton _genderFilter = null!, _categoryFilter = null!;
     private HashSet<string> _femalePortraits = new(StringComparer.Ordinal), _malePortraits = new(StringComparer.Ordinal);
     private Label _framingHint = null!, _identity = null!, _references = null!;
     private AcceptDialog _errorDialog = null!;
@@ -95,19 +95,23 @@ public partial class PortraitEditor : ModalView
         var root = _list.CreateItem();
         string filter = _search.Text.Trim();
         int gender = _genderFilter?.Selected ?? 0;
+        var category = (PortraitCategory)(_categoryFilter?.Selected ?? 0);
+        bool trainee = category == PortraitCategory.Trainee;
         var modifiedKeys = _workspace.ModifiedKeys;
         foreach (var portrait in _workspace.Catalog.Portraits)
         {
             string key = portrait.Image.Id, name = _workspace.Name(key);
             var users = PortraitUsers(key);
             bool modified = modifiedKeys.Contains(key);
-            if (_modified.ButtonPressed && !modified || gender == 1 && !_malePortraits.Contains(key) || gender == 2 && !_femalePortraits.Contains(key) ||
+            if (!PortraitCategories.Matches(category, portrait.Id)) continue;
+            if (_modified.ButtonPressed && !modified || !trainee && (gender == 1 && !_malePortraits.Contains(key) || gender == 2 && !_femalePortraits.Contains(key)) ||
                 !name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
                 !users.Any(user => user.Contains(filter, StringComparison.OrdinalIgnoreCase))) continue;
             var item = _list.CreateItem(root); item.SetMetadata(0, key);
             item.SetText(0, (modified ? "* " : "") + name); item.SetTooltipText(0, name);
             item.SetText(1, users.Length == 0 ? "未使用" : UserNames(users));
             item.SetTooltipText(1, users.Length == 0 ? "未使用" : string.Join("、", users));
+            item.SetText(2, PortraitCategories.Describe(portrait.Id)); item.SetTooltipText(2, PortraitCategories.Describe(portrait.Id));
             if (key == _current) item.Select(0);
         }
         _refreshing = false;

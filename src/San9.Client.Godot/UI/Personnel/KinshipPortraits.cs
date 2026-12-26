@@ -14,6 +14,9 @@ public static class KinshipPortraits
     private const int GenericBase = 988;
     private const int BabyMale = 1004;
     private const int BabyFemale = 1005;
+    /// <summary>子女头像编号段：血统池 892..987、通用 988..1003、婴儿 1004/1005。</summary>
+    public const int FirstPortraitId = 892;
+    public const int LastPortraitId = 1005;
 
     private static readonly ImmutableDictionary<int, int> FamilyBase = new Dictionary<int, int>
     {
