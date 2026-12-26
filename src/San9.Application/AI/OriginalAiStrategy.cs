@@ -19,6 +19,8 @@ internal static class OriginalAiStrategy
         }
         if (world.Simulation.AttackRequests.Any(r => r.RequestedForceId == owner && r.RequesterForceId == target ||
             r.RequestedForceId == target && r.RequesterForceId == owner)) return false;
+        if (world.Simulation.Truces.Any(t => t.ForceId == owner && t.TargetForceId == target ||
+            t.ForceId == target && t.TargetForceId == owner)) return false;
         return (world.Relations.FirstOrDefault(r => r.FirstId == Math.Min(owner, target) && r.SecondId == Math.Max(owner, target))?.Value ?? 50) / 20 < 3;
     }
     internal static OriginalAiState PrepareGlobal(WorldSnapshot world, OriginalAiState state)

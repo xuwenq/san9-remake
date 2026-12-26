@@ -99,6 +99,8 @@ public sealed record ScenarioInitialState(int SchemaVersion, string ScenarioId, 
     [JsonRequired] public Dictionary<int, string> ProvinceNameKeys { get; init; } = [];
     [JsonRequired] public Dictionary<int, int> CityProvinceIds { get; init; } = [];
     [JsonRequired] public San9.Core.Domain.AllianceState? Alliance { get; init; }
+    /// <summary>开局临时互不侵犯（可选，旧剧本缺省为空）：期间 AI 不把双方视为对手。</summary>
+    public System.Collections.Immutable.ImmutableArray<San9.Core.Domain.TruceState> Truces { get; init; } = [];
     [JsonRequired] public Dictionary<int, string> FacilityNameSuffixKeys { get; init; } = [];
     public const string OriginalContentSetId = "san9pk-tc101";
     public string ContentSetId { get; init; } = OriginalContentSetId;
@@ -138,6 +140,11 @@ public sealed record ScenarioInitialState(int SchemaVersion, string ScenarioId, 
         Information.Validate(this);
         try { Alliance?.Validate(Forces.Where(f => !f.IsDormant && !f.IsBarbarian).Select(f => f.Id).ToHashSet()); }
         catch (ArgumentException error) { throw new InvalidDataException("Invalid initial alliance.", error); }
+        var forceIdsForTruce = Forces.Select(f => f.Id).ToHashSet();
+        if (Truces.IsDefault || Truces.Any(t => t is null || t.ForceId == t.TargetForceId || t.RemainingXun <= 0 ||
+                !forceIdsForTruce.Contains(t.ForceId) || !forceIdsForTruce.Contains(t.TargetForceId)) ||
+            Truces.Select(t => (Math.Min(t.ForceId, t.TargetForceId), Math.Max(t.ForceId, t.TargetForceId))).Distinct().Count() != Truces.Length)
+            throw new InvalidDataException("Invalid initial truce.");
         if (Forces.Any(f => f.FormationGrants.IsDefault ||
             f.FormationGrants.Any(g => g is null || g.FormationId < 0 || !Enum.IsDefined(g.Condition)) ||
             f.FormationGrants.Select(g => g.FormationId).Distinct().Count() != f.FormationGrants.Length ||

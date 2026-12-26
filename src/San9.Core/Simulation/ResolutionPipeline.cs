@@ -171,6 +171,12 @@ internal sealed class ResolutionPipeline(SimulationRules rules)
             if (!CheckTerminal(world, events)) return false;
             AttackRequests.UpdateXun(world, events);
             AllianceDiplomacy.UpdateXun(world, events);
+            if (!world.Simulation.Truces.IsEmpty)
+                world.SetSimulation(world.Simulation with
+                {
+                    Truces = world.Simulation.Truces.Select(t => t with { RemainingXun = t.RemainingXun - 1 })
+                        .Where(t => t.RemainingXun > 0).ToImmutableArray()
+                });
             OfficerInjuryRecovery.Apply(world, events);
             XunRecovery.Settlements(world);
             PrisonerCycle.Apply(world, events);

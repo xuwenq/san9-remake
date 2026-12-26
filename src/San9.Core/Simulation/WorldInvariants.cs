@@ -218,6 +218,10 @@ internal static class WorldInvariants
         if (sim.FoodExchangeRate <= 0) throw new ArgumentException("Invalid food exchange rate.");
         sim.Alliance?.Validate(state.Forces.Values.Where(f => !f.IsEliminated && (!f.IsBarbarian ||
             sim.Controls.Any(c => c.ForceId == f.Id && c.Kind == ControllerKind.Player))).Select(f => f.Id).ToHashSet());
+        if (sim.Truces.IsDefault || sim.Truces.Any(t => t is null || t.ForceId == t.TargetForceId || t.RemainingXun <= 0 ||
+                !state.AllForces.ContainsKey(t.ForceId) || !state.AllForces.ContainsKey(t.TargetForceId)) ||
+            sim.Truces.Select(t => (Math.Min(t.ForceId, t.TargetForceId), Math.Max(t.ForceId, t.TargetForceId))).Distinct().Count() != sim.Truces.Length)
+            throw new ArgumentException("Invalid truce state.");
         _ = new GameClock(sim.Started.Year, sim.Started.Month, sim.Started.Day);
         if (!sim.Started.IsXunBoundary || sim.Started.DayNumber > state.Clock.DayNumber ||
             sim.ComputerDamageBonusPercent < 0 || !Enum.IsDefined(sim.Boundary) || sim.Controls.IsDefault || sim.Tasks.IsDefault ||

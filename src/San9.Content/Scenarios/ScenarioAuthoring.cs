@@ -419,6 +419,8 @@ public sealed record ScenarioDocument(int SchemaVersion, string ScenarioId, int 
     [JsonRequired] public required bool NaturalDeathsEnabled { get; init; }
     [JsonRequired] public required ImmutableArray<AttackRequestInitialState> AttackRequests { get; init; }
     [JsonRequired] public required AllianceState? Alliance { get; init; }
+    /// <summary>开局临时互不侵犯（可选，旧剧本缺省为空）。</summary>
+    public ImmutableArray<TruceState> Truces { get; init; } = [];
     [JsonRequired] public required ImmutableArray<PersonPlace> UnbuiltPlaces { get; init; }
     [JsonRequired] public required bool ImperialCourtEnded { get; init; }
     [JsonRequired] public required UnitState[] Units { get; init; }
@@ -447,6 +449,7 @@ public sealed record ScenarioDocument(int SchemaVersion, string ScenarioId, int 
             NaturalDeathsEnabled = value.NaturalDeathsEnabled,
             AttackRequests = value.AttackRequests,
             Alliance = value.Alliance,
+            Truces = value.Truces,
             UnbuiltPlaces = value.UnbuiltPlaces,
             ImperialCourtEnded = value.ImperialCourtEnded,
             Units = value.Units,
@@ -483,6 +486,7 @@ public sealed record ScenarioDocument(int SchemaVersion, string ScenarioId, int 
             AnnualAppearancesEnabled = AnnualAppearancesEnabled,
             NaturalDeathsEnabled = NaturalDeathsEnabled,
             AttackRequests = AttackRequests,
+            Truces = Truces,
             Alliance = Alliance,
             UnbuiltPlaces = UnbuiltPlaces,
             ImperialCourtEnded = ImperialCourtEnded,

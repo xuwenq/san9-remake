@@ -111,6 +111,8 @@ public sealed record SimulationState(GameClock Started, ulong InitialSeed)
     [JsonIgnore] public TacticStudyDecision? PendingTacticStudy { get; init; }
     [JsonIgnore] public ExecutionSuccessionDecision? PendingExecutionSuccession { get; init; }
     [JsonRequired] public ImmutableArray<San9.Core.Domain.AttackRequestState> AttackRequests { get; init; } = [];
+    /// <summary>临时互不侵犯（可选，旧档缺省为空）。</summary>
+    public ImmutableArray<San9.Core.Domain.TruceState> Truces { get; init; } = [];
     /// <summary>Consumed authored-event keys. This is authoritative world state, not a UI/session cache.</summary>
     [JsonRequired] public ImmutableArray<PersistentEventKey> ConsumedEventKeys { get; init; } = [];
     /// <summary>Special search-event resolutions (executor, place, time, result); absent from older saves.</summary>
