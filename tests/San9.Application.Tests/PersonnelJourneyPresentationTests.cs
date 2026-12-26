@@ -99,7 +99,8 @@ public sealed class PersonnelJourneyPresentationTests
         if (expected is null) { Assert.Empty(output.Messages); Assert.Empty(output.Records); }
         else
         {
-            Assert.Equal(expected, Assert.Single(output.Messages).Message.BbCode);
+            // 到达/回城只记录在左下角，不再弹对白框。
+            Assert.Empty(output.Messages);
             Assert.Equal(expected, Assert.Single(output.Records).Message.BbCode);
         }
     }

@@ -63,29 +63,26 @@ internal static class OccurrenceFeedback
             messages.AddRange(CapturePresentation.Create(occurrenceBefore, occurrenceContext, texts, captureContent, captured));
         bool IsPlayer(int? force) => before.World.Simulation.Controls.Any(seat =>
             seat.ForceId == force && seat.Kind == ControllerKind.Player);
-        void DetentionMessage(int prisoner, int settlement, int speaker, GameClock clock)
+        void DetentionMessage(int prisoner, int settlement, int forceId, GameClock clock)
         {
             var officer = after.Officers.FirstOrDefault(person => person.Id == prisoner);
             var place = after.Settlements.FirstOrDefault(location => location.Id == settlement);
             if (officer is null || place is null) return;
             string name = texts.Resolve(officer.NameKey);
             string city = texts.Resolve(place.NameKey);
-            messages.Add(new(new($"prisoner-detained.{prisoner}", clock,
-                MessageMarkup.Escape($"主公，俘虏{name}已押解至{city}关押，请发落。")), speaker, null));
+            // 俘虏押送至某地只写左下角记录，不弹需要点击的对白框。
+            records.Add(new($"prisoner-detained:{before.World.Revision}:{index}:{prisoner}",
+                new ProducedMessage($"prisoner-detained.{prisoner}", clock,
+                    MessageMarkup.Escape($"俘虏{name}已押送至{city}关押。")),
+                before.PlaceCell(settlement) ?? after.PlaceCell(settlement),
+                MapRecordColors.Resolve(before, after, forceId)));
         }
         if (fact is UnitAbsorbedEvent arrival && !arrival.DetainedOfficerIds.IsDefaultOrEmpty &&
             arrival.Source.CommanderId is int commander && IsPlayer(arrival.Source.ForceId))
             foreach (int prisoner in arrival.DetainedOfficerIds)
-                DetentionMessage(prisoner, arrival.SettlementId, commander, arrival.Clock);
+                DetentionMessage(prisoner, arrival.SettlementId, arrival.Source.ForceId!.Value, arrival.Clock);
         if (fact is OfficerCapturedEvent { SettlementId: int detention } capture && IsPlayer(capture.CaptorId))
-        {
-            int? speaker = events.OfType<BattlePersonnelResolvedEvent>().FirstOrDefault(outcome =>
-                outcome.Clock == capture.Clock && outcome.Captor.ForceId == capture.CaptorId &&
-                outcome.CapturedIds.Contains(capture.OfficerId))?.Captor.CommanderId
-                ?? events.OfType<SettlementCapturedEvent>().FirstOrDefault(conquest => conquest.Clock == capture.Clock &&
-                    conquest.SettlementId == detention && conquest.Source.ForceId == capture.CaptorId)?.Source.CommanderId;
-            if (speaker is int captor) DetentionMessage(capture.OfficerId, detention, captor, capture.Clock);
-        }
+            DetentionMessage(capture.OfficerId, detention, capture.CaptorId, capture.Clock);
         Flush(FeedbackKind.Capture);
         if (content.Events is { } eventContent)
         {

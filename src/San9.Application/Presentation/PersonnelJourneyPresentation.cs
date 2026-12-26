@@ -30,7 +30,6 @@ internal static class PersonnelJourneyPresentation
             values["actor"] = ProgressMessageProducer.Person(delivered.OfficerId);
             values["amount"] = new(delivered.Received);
             string role = delivered.Resource == ResourceKind.Money ? "cargo-money" : "cargo-food";
-            messages.Add(Produce(role));
             string? overflow = delivered.Received == delivered.Amount ? null : CommandText.Resolve(texts, "result.return-cargo-overflow",
                 CommandText.Resolve(texts, delivered.Resource == ResourceKind.Money ? "label.money" : "label.food"), delivered.Amount - delivered.Received);
             Record(role + "-record", delivered.ForceId, delivered.DestinationId, overflow);
@@ -74,7 +73,7 @@ internal static class PersonnelJourneyPresentation
             values["count"] = new(people.Count);
             values["remaining"] = new(Math.Max(0, people.Count - 2));
             values["return-kind"] = MessageBinding.Return(arrival.Returning ? MessageReturnKind.Personnel : MessageReturnKind.Ordered);
-            messages.Add(Produce("journey-arrived"));
+            // 到达/回城属于日常信息，只写左下角记录，不弹需要点击的对白框。
             Record("journey-arrived-record", occurrence.ForceId, arrival.Home);
         }
         return new(messages, records);

@@ -147,14 +147,14 @@ public sealed class CausalFeedbackOrderTests
         var (texts, content) = Presentation(view);
         var context = session.Messages(texts, view.World);
         var output = ExecutionPublication.Read(view, view, context, texts, content, [arrival]);
-        Assert.Equal(enemies.Select(id => $"prisoner-detained.{id}"), output.Messages.Select(report => report.Message.Key));
-        Assert.All(output.Messages, message =>
-        {
-            Assert.Equal(unit.CommanderId, message.SpeakerId);
-            Assert.Contains("关押", message.Message.BbCode);
-        });
-        Assert.Empty(ExecutionPublication.Read(view, view, context, texts, content, [arrival],
-            presentedFeedback: output.FeedbackIds).Messages);
+        // 俘虏押送只记录在左下角，不弹对白框。
+        Assert.Empty(output.Messages);
+        var detention = output.Records.Where(record => record.Message.Key.StartsWith("prisoner-detained.", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(enemies.Select(id => $"prisoner-detained.{id}"), detention.Select(report => report.Message.Key));
+        Assert.All(detention, record => Assert.Contains("关押", record.Message.BbCode));
+        var repeated = ExecutionPublication.Read(view, view, context, texts, content, [arrival], presentedFeedback: output.FeedbackIds);
+        Assert.Empty(repeated.Messages);
+        Assert.Empty(repeated.Records);
     }
 
     [Fact]
