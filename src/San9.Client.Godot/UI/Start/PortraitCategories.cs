@@ -7,7 +7,17 @@ internal enum PortraitCategory { All, Trainee, Kinship, NewOfficer, Other }
 /// <summary>头像编辑器的“分类”下拉：按头像编号段区分用途，并初始化提拔武将的偏武将/偏军师半区。</summary>
 internal static class PortraitCategories
 {
-    internal static readonly string[] Labels = ["全部分类", "提拔武将", "子女", "新武将", "其他"];
+    /// <summary>合并后的筛选下拉：性别与用途分类二选一。</summary>
+    internal static readonly string[] FilterLabels = ["全部头像", "男性头像", "女性头像", "提拔武将", "子女", "新武将", "其他"];
+
+    internal static PortraitCategory CategoryForFilter(int filter) => filter switch
+    {
+        3 => PortraitCategory.Trainee,
+        4 => PortraitCategory.Kinship,
+        5 => PortraitCategory.NewOfficer,
+        6 => PortraitCategory.Other,
+        _ => PortraitCategory.All
+    };
 
     internal static readonly string[] KinshipLabels = ["全部子女", .. KinshipPortraits.Pools.Select(pool => pool.Name)];
 

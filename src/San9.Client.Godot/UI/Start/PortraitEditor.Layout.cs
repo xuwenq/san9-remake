@@ -24,18 +24,14 @@ public partial class PortraitEditor
         Button(header, "关闭", RequestClose);
         var split = new HSplitContainer { SizeFlagsVertical = SizeFlags.ExpandFill, SplitOffsets = [304] }; column.AddChild(split);
         var sidebar = ContentEditorControls.Sidebar(split); sidebar.CustomMinimumSize = new(280, 0);
-        _categoryFilter = new OptionButton { Name = "PortraitCategoryFilter", TooltipText = "按用途分类筛选头像；提拔武将不分男女（前一半偏武将、后一半偏军师）" };
-        foreach (string label in PortraitCategories.Labels) _categoryFilter.AddItem(label);
-        _categoryFilter.ItemSelected += index => { if (index != 2) _kinshipFilter.Select(0); RefreshList(); };
-        sidebar.AddChild(_categoryFilter);
+        _filter = new OptionButton { Name = "PortraitFilter", TooltipText = "按性别或用途分类筛选头像；提拔武将不分男女（前一半偏武将、后一半偏军师）" };
+        foreach (string label in PortraitCategories.FilterLabels) _filter.AddItem(label);
+        _filter.ItemSelected += index => { if (index != 4) _kinshipFilter.Select(0); RefreshList(); };
+        sidebar.AddChild(_filter);
         _kinshipFilter = new OptionButton { Name = "PortraitKinshipFilter", TooltipText = "子女立绘：按 12 血统 / 通用 / 婴儿 区分（选择后自动切到“子女”分类）" };
         foreach (string label in PortraitCategories.KinshipLabels) _kinshipFilter.AddItem(label);
-        _kinshipFilter.ItemSelected += index => { if (index > 0) _categoryFilter.Select(2); RefreshList(); };
+        _kinshipFilter.ItemSelected += index => { if (index > 0) _filter.Select(4); RefreshList(); };
         sidebar.AddChild(_kinshipFilter);
-        _genderFilter = new OptionButton { Name = "PortraitGenderFilter", TooltipText = "按使用者性别筛选头像；没有武将使用的头像只在“全部头像”中显示（“提拔武将”分类不分男女）" };
-        foreach (string label in new[] { "全部头像", "男性头像", "女性头像" }) _genderFilter.AddItem(label);
-        _genderFilter.ItemSelected += _ => RefreshList();
-        sidebar.AddChild(_genderFilter);
         _search = new LineEdit { PlaceholderText = "搜索图片名或使用者" }; sidebar.AddChild(_search);
         _modified = new CheckBox { Text = "仅看未保存修改" }; sidebar.AddChild(_modified);
         _list = new Tree { SizeFlagsVertical = SizeFlags.ExpandFill, Columns = 3,

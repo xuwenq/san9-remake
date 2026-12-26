@@ -24,7 +24,7 @@ public partial class PortraitEditor : ModalView
     private Tree _list = null!;
     private LineEdit _search = null!, _name = null!;
     private CheckBox _modified = null!;
-    private OptionButton _genderFilter = null!, _categoryFilter = null!, _kinshipFilter = null!;
+    private OptionButton _filter = null!, _kinshipFilter = null!;
     private HashSet<string> _femalePortraits = new(StringComparer.Ordinal), _malePortraits = new(StringComparer.Ordinal);
     private Label _framingHint = null!, _identity = null!, _references = null!;
     private AcceptDialog _errorDialog = null!;
@@ -94,10 +94,10 @@ public partial class PortraitEditor : ModalView
         _refreshing = true; _list.Clear();
         var root = _list.CreateItem();
         string filter = _search.Text.Trim();
-        int gender = _genderFilter?.Selected ?? 0;
-        var category = (PortraitCategory)(_categoryFilter?.Selected ?? 0);
+        int selected = _filter?.Selected ?? 0;
+        int gender = selected switch { 1 => 1, 2 => 2, _ => 0 };
+        var category = PortraitCategories.CategoryForFilter(selected);
         int kinshipPool = category == PortraitCategory.Kinship ? (_kinshipFilter?.Selected ?? 0) : 0;
-        bool trainee = category == PortraitCategory.Trainee;
         var modifiedKeys = _workspace.ModifiedKeys;
         foreach (var portrait in _workspace.Catalog.Portraits)
         {
@@ -106,7 +106,7 @@ public partial class PortraitEditor : ModalView
             bool modified = modifiedKeys.Contains(key);
             if (!PortraitCategories.Matches(category, portrait.Id)) continue;
             if (kinshipPool > 0 && !PortraitCategories.MatchesKinship(kinshipPool, portrait.Id)) continue;
-            if (_modified.ButtonPressed && !modified || !trainee && (gender == 1 && !_malePortraits.Contains(key) || gender == 2 && !_femalePortraits.Contains(key)) ||
+            if (_modified.ButtonPressed && !modified || (gender == 1 && !_malePortraits.Contains(key) || gender == 2 && !_femalePortraits.Contains(key)) ||
                 !name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
                 !users.Any(user => user.Contains(filter, StringComparison.OrdinalIgnoreCase))) continue;
             var item = _list.CreateItem(root); item.SetMetadata(0, key);
