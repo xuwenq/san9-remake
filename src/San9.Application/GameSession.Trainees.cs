@@ -344,7 +344,7 @@ public sealed partial class GameSession
                         from i in Enumerable.Range(0, names.Length)
                         let name = surname + names[(i + offset) % names.Length]
                         where !used.Contains(name) select (surname, name)).First();
-            int portrait = Personnel.TraineeGeneration.FirstCandidatePortrait + (record.IsFemale ? 35 + offset % 15 : offset % 35);
+            int portrait = Personnel.TraineeGeneration.FirstCandidatePortrait + offset % Personnel.TraineeGeneration.CandidatePortraitCount;
             _definition.Append(OfficerDefaults.Create(id) with
             {
                 NameKey = $"created.{id}.name", Name = pair.name, Surname = pair.surname,

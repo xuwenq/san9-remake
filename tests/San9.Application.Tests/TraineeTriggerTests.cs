@@ -241,7 +241,7 @@ public sealed class TraineeTriggerTests
     [Theory]
     [InlineData(0, false)]
     [InlineData(100, true)]
-    public void TraineeFemalePercentControlsGeneratedGenderAndPortraitHalf(int percent, bool expectedFemale)
+    public void TraineeFemalePercentControlsGeneratedGenderButNotPortraitPool(int percent, bool expectedFemale)
     {
         var session = NewSession();
         session.ConfigureCompanion(CompanionSettings.Default with { TraineeFemalePercent = percent });
@@ -253,23 +253,21 @@ public sealed class TraineeTriggerTests
             var person = session.Definitions.Officers.Single(p => p.Id == record.OfficerId);
             Assert.Equal(expectedFemale, person.IsFemale);
             int portraitId = TraineePortraitId(person.PortraitKey);
-            Assert.InRange(portraitId, expectedFemale ? 821 : 786, expectedFemale ? 835 : 820);
+            Assert.InRange(portraitId, 786, 835);
             session.RemoveTrainee(record.OfficerId);
         }
     }
 
     [Theory]
-    [InlineData(false, true, 786, 810)]
-    [InlineData(false, false, 811, 820)]
-    [InlineData(true, true, 821, 835)]
-    [InlineData(true, false, 821, 835)]
-    public void GeneratedPortraitComesFromTheAbilityHalfAndKeepsGenderHalf(bool female, bool martial, int low, int high)
+    [InlineData(true, 786, 810)]
+    [InlineData(false, 811, 835)]
+    public void GeneratedPortraitComesFromTheAbilityHalfRegardlessOfGender(bool martial, int low, int high)
     {
         var random = new TraineeRandom(12345);
         var used = new HashSet<int>();
         for (int i = 0; i < 40; i++)
         {
-            int portrait = TraineeGeneration.FirstCandidatePortrait + TraineeGeneration.PickPortrait(used, random, female, martial);
+            int portrait = TraineeGeneration.FirstCandidatePortrait + TraineeGeneration.PickPortrait(used, random, martial);
             Assert.InRange(portrait, low, high);
         }
     }

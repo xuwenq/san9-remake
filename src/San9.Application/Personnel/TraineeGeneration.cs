@@ -28,7 +28,7 @@ public sealed record TraineeGenerationInput
     public required IReadOnlySet<string> UsedNames { get; init; }
     /// <summary>Tactic id -&gt; 0..8 category, from the active rulebook.</summary>
     public required IReadOnlyDictionary<int, int> TacticCategories { get; init; }
-    /// <summary>Chance in percent that a candidate is female (0..100). Defaults to the pool's own 15/50 split.</summary>
+    /// <summary>Chance in percent that a candidate is female (0..100). Does not affect the portrait half.</summary>
     public int FemalePercent { get; init; } = 30;
     /// <summary>Tactic id -&gt; learning threshold, from the active rulebook.</summary>
     public required IReadOnlyDictionary<int, int> TacticThresholds { get; init; }
@@ -51,9 +51,10 @@ public static class TraineeGeneration
     /// <summary>
     /// The fifty pooled faces of <c>G_FacLPK.s9</c> — the only slots a promoted soldier may wear. The numbers are not
     /// a guess: the art pack's own index list says 小兵 = 786..835, <c>PortraitCompiler</c> appends exactly those fifty
-    /// after the 786 base faces, and the split at index 35 (821..835 female) matches the art. A portrait pack that
-    /// numbers its files differently will put 新武将 faces here and candidates will look like named generals — that is
-    /// a data fault, not a rule one. See .planning/2026-11-20-trainee-five-screens/findings.md §六.
+    /// after the 786 base faces. The pool is not split by gender: the first 25 faces (786..810) lean martial and the
+    /// last 25 (811..835) lean strategist. A portrait pack that numbers its files differently will put 新武将 faces
+    /// here and candidates will look like named generals — that is a data fault, not a rule one.
+    /// See .planning/2026-11-20-trainee-five-screens/findings.md §六.
     /// </summary>
     public const int FirstCandidatePortrait = 786;
     public const int CandidatePortraitCount = 50;
@@ -99,12 +100,10 @@ public static class TraineeGeneration
             Math.Min(politics, polCap), Math.Min(lead, leadCap));
         var caps = new OfficerAbilities(warCap, intCap, polCap, leadCap);
 
-        // 提拔立绘：786..810 偏武将、811..820 偏军师（男），821..835 女；候选按能力倾向从对应半区选。
+        // 提拔立绘不按男女分池：786..810 偏武将、811..835 偏军师，候选按能力倾向从对应半区选。
         bool martial = PrefersMartial(baseAbilities);
-        int group = PickPortrait(input.UsedPortraits, random, female, martial);
+        int group = PickPortrait(input.UsedPortraits, random, martial);
         int portraitId = FirstCandidatePortrait + group;
-        // 35..49 are the female half of the pool (821..835) — checked against the art pack, not assumed: 820 and
-        // below are men, 821 and up are women, so the boundary sits exactly where the rule says it does.
         int age = AgeForGroup(group, random);
         int lifespanTier = 2 + random.R(6);
         string given = PickSurnameAndGiven(input, female, random, out string surname);
@@ -251,15 +250,12 @@ public static class TraineeGeneration
         return (Math.Max(0, martial), Math.Max(0, scheme));
     }
 
-    internal static int PickPortrait(IReadOnlySet<int> used, TraineeRandom random, bool female, bool martial)
+    internal static int PickPortrait(IReadOnlySet<int> used, TraineeRandom random, bool martial)
     {
-        // Female half 821..835 (groups 35..49); male half split into 偏武将 786..810 (0..24) and 偏军师 811..820 (25..34).
-        int start, count;
-        if (female) { start = FirstCandidatePortrait + 35; count = 15; }
-        else if (martial) { start = FirstCandidatePortrait; count = MartialPortraitCount; }
-        else { start = FirstCandidatePortrait + MartialPortraitCount; count = 35 - MartialPortraitCount; }
-        var free = Enumerable.Range(start, count).Where(id => !used.Contains(id)).ToArray();
-        var pool = free.Length > 0 ? free : Enumerable.Range(start, count).ToArray();
+        // 不分男女：偏武将 786..810（0..24），偏军师 811..835（25..49）。
+        int start = martial ? FirstCandidatePortrait : FirstCandidatePortrait + MartialPortraitCount;
+        var free = Enumerable.Range(start, MartialPortraitCount).Where(id => !used.Contains(id)).ToArray();
+        var pool = free.Length > 0 ? free : Enumerable.Range(start, MartialPortraitCount).ToArray();
         return pool[random.R(pool.Length)] - FirstCandidatePortrait;
     }
 
