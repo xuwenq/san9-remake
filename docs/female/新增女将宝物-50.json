@@ -122,7 +122,7 @@
       "category": 1,
       "loyaltyBonus": 30,
       "tacticId": 2,
-      "description": "罗森《风姿物语》魔道神兵，尚未出土，埋于零陵。",
+      "description": "上古战神蚩尤的神兵，刀锋霸烈无匹，蕴含毁天灭地的魔煞之气；尚未出土，埋于零陵。",
       "imageKey": "user/treasure-illustrations/225",
       "abilityBonuses": {
         "war": 10,
@@ -283,7 +283,7 @@
       "category": 1,
       "loyaltyBonus": 20,
       "tacticId": 5,
-      "description": "罗森《风姿物语》于凤舞成名神兵，枪出如凤舞燎原。",
+      "description": "于凤舞的专属神兵，枪势如烈焰腾空，凌厉迅猛，尽显火凤之威。",
       "imageKey": "user/treasure-illustrations/232",
       "abilityBonuses": {
         "war": 6,
@@ -766,7 +766,7 @@
       "category": 1,
       "loyaltyBonus": 20,
       "tacticId": 5,
-      "description": "《风月大陆》魔道圣剑；尚未出土。",
+      "description": "《风月大陆》顶级神兵，蕴藏吞噬万物的暗黑之力，威势无匹；尚未出土。",
       "imageKey": "user/treasure-illustrations/253",
       "abilityBonuses": {
         "war": 5,
@@ -831,11 +831,11 @@
     },
     {
       "id": 256,
-      "name": "翻云剑",
+      "name": "覆雨剑",
       "category": 1,
       "loyaltyBonus": 15,
       "tacticId": null,
-      "description": "黄易《覆雨翻云》中的名剑，剑势如翻云覆雨。",
+      "description": "黄易《覆雨翻云》浪翻云的佩剑；尚未出土，埋于洞庭湖附近。",
       "imageKey": "user/treasure-illustrations/256",
       "abilityBonuses": {
         "war": 3,
@@ -848,8 +848,8 @@
       "automaticDiplomacyOfferAllowed": true,
       "favoredOwnerIds": [],
       "defaultPlacement": {
-        "kind": "officer",
-        "officerId": 1508
+        "kind": "region",
+        "regionId": 33
       }
     },
     {
@@ -923,7 +923,7 @@
     },
     {
       "id": 260,
-      "name": "天魔刃",
+      "name": "天魔斩",
       "category": 1,
       "loyaltyBonus": 15,
       "tacticId": null,
@@ -996,7 +996,7 @@
       "category": 1,
       "loyaltyBonus": 15,
       "tacticId": null,
-      "description": "《风月大陆》朱雀神弓。",
+      "description": "《风月大陆》神器，蕴含朱雀神火之力，能施展火鸟飞腾、朱雀炎击等强力火系攻击。",
       "imageKey": "user/treasure-illustrations/263",
       "abilityBonuses": {
         "war": 3,
