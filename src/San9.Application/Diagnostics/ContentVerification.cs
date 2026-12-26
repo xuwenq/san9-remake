@@ -11,7 +11,9 @@ public static class ContentVerification
         var catalog = await ContentCatalogFiles.LoadAsync(root, token, player);
         _ = await MovieCatalogFiles.LoadAsync(root, token);
         string? treasureRoot = player is null ? null : Path.Combine(Path.GetDirectoryName(player.Officers)!, "treasure-illustrations");
-        var textures = await TexturePackageFiles.LoadAsync(PackageFiles.Resolve(root, catalog.Textures), token, null, treasureRoot);
+        // 玩家立绘包与客户端启动时一样参与校验：自建武将（如剧本中的周蠡）可能引用 user/my-portraits 资源。
+        string? portraitRoot = player is null ? null : Path.Combine(Path.GetDirectoryName(player.Officers)!, "portrait-packs", "my-portraits");
+        var textures = await TexturePackageFiles.LoadAsync(PackageFiles.Resolve(root, catalog.Textures), token, portraitRoot, treasureRoot);
         var flags = await ContentCatalogFiles.LoadOfficerFlagsAsync(root, catalog, token);
         flags.ValidateReferences(textures.Map.Clips.Select(c => c.Id).ToHashSet());
         var opening = await ContentCatalogFiles.LoadOpeningAsync(root, catalog, token, player);
