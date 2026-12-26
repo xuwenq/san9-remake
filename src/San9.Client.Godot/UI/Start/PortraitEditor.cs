@@ -9,6 +9,7 @@ namespace San9.Client.Godot;
 public partial class PortraitEditor : ModalView
 {
     public PlayerContentPaths Player { get; init; } = null!;
+    public Settings.UiPreferencesSession Preferences { get; init; } = new();
     private string ContentRoot => Player.ContentRoot;
     public string PackRoot { get; init; } = "";
     /// <summary>Edit the content package itself instead of the per-user portrait pack.</summary>

@@ -42,6 +42,8 @@ public sealed record UiPreferences(int SaveLoadPage, RosterPage RosterPage, Edge
     /// <summary>Last confirmed deployment policy set; older files lack the key, and until the first deployment
     /// there is nothing to reuse. World state never depends on it.</summary>
     public UnitPolicies? LastSortiePolicies { get; init; }
+    /// <summary>Last directory used by image-picking dialogs; null until the first selection.</summary>
+    public string? LastImageDirectory { get; init; }
     public static UiPreferences Default { get; } = new(0, RosterPage.Facilities, EdgeScrollMode.Hover,
         true, true, true, true, SelectionViewPreferences.Default);
 
@@ -50,6 +52,8 @@ public sealed record UiPreferences(int SaveLoadPage, RosterPage RosterPage, Edge
         Window?.Validate();
         if (FontFamily is null || (FontFamily.Length > 0 && string.IsNullOrWhiteSpace(FontFamily)))
             throw new InvalidDataException("Invalid font family.");
+        if (LastImageDirectory is not null && string.IsNullOrWhiteSpace(LastImageDirectory))
+            throw new InvalidDataException("Invalid last image directory.");
         if (SaveLoadPage < 0 || !Enum.IsDefined(RosterPage) || !Enum.IsDefined(EdgeScrollMode) || SelectionViews is null ||
             Enum.GetValues<SelectionViewGroup>().Any(group => !Enum.IsDefined(SelectionViews.Get(group))))
             throw new InvalidDataException("Invalid UI preferences.");

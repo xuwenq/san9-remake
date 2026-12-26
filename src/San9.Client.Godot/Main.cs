@@ -141,8 +141,8 @@ public partial class Main : Node
                 var service = new TextureService(); service.Initialize(textures, textureRoot); ui.AddChild(service);
                 ui.AddChild(new PortraitEditor
                 {
-                    Name = "PortraitEditor", ContentMode = true, Player = player, PackRoot = DataPaths.PortraitPack,
-                    Service = service, Closed = () => GetTree().Quit()
+                    Name = "PortraitEditor", ContentMode = true, Player = player, Preferences = _preferences,
+                    PackRoot = DataPaths.PortraitPack, Service = service, Closed = () => GetTree().Quit()
                 });
                 return;
             }

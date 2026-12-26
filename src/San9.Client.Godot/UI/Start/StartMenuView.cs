@@ -146,7 +146,7 @@ public partial class StartMenuView : FixedPage, IModalInputRouter
     {
         if (_portraitEditor is not null) return;
         _controls.Hide();
-        _portraitEditor = new PortraitEditor { Name = "PortraitEditor",
+        _portraitEditor = new PortraitEditor { Name = "PortraitEditor", Preferences = Preferences,
             PackRoot = DataPaths.PortraitPack, Player = DataPaths.ForContent(ContentRoot),
             Service = Service, Closed = () =>
             {

@@ -124,6 +124,7 @@ public sealed class UiPreferencesTests : IDisposable
     [InlineData("preferences", "null")]
     [InlineData("preferences.fontFamily", "null")]
     [InlineData("preferences.fontFamily", "\"   \"")]
+    [InlineData("preferences.lastImageDirectory", "\"   \"")]
     [InlineData("preferences.saveLoadPage", "-1")]
     [InlineData("preferences.rosterPage", "\"Unknown\"")]
     [InlineData("preferences.edgeScrollMode", "0")]
@@ -141,6 +142,26 @@ public sealed class UiPreferencesTests : IDisposable
         File.WriteAllText(FilePath, invalid, Encoding.UTF8);
         Assert.True(Record.Exception(() => store.Load()) is JsonException or InvalidDataException);
         Assert.Equal(invalid, File.ReadAllText(FilePath, Encoding.UTF8));
+    }
+
+    [Fact]
+    public void LastImageDirectoryPersistsAndOlderFilesStartWithoutIt()
+    {
+        var store = new UiPreferencesStore(FilePath);
+        store.Save(UiPreferences.Default);
+        var json = JsonNode.Parse(File.ReadAllText(FilePath, Encoding.UTF8))!;
+        json["preferences"]!.AsObject().Remove("lastImageDirectory");
+        File.WriteAllText(FilePath, json.ToJsonString(), Encoding.UTF8);
+        Assert.Null(store.Load().LastImageDirectory);
+
+        string directory = Path.Combine(_directory, "images");
+        var preferences = new UiPreferencesSession(store.Load(), store.Save);
+        preferences.Update(p => p with { LastImageDirectory = directory });
+        Assert.Null(store.Load().LastImageDirectory);
+        preferences.Save();
+        Assert.Equal(directory, store.Load().LastImageDirectory);
+        Assert.Throws<InvalidDataException>(() => preferences.Update(p => p with { LastImageDirectory = "   " }));
+        Assert.Equal(directory, preferences.Current.LastImageDirectory);
     }
 
     [Fact]

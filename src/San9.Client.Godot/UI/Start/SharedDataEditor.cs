@@ -67,7 +67,7 @@ public partial class SharedDataEditor : ModalView
             AddPage(new OfficerEditorPage { Preferences = Preferences, Name = "武将", Workspace = _workspace, ReportStatus = Status, PortraitService = _appearanceService, Flags = _flags });
             AddPage(new FormationEditorPage { Name = "阵形", Workspace = _workspace, ReportStatus = Status });
             AddPage(new TacticEditorPage { Name = "兵法", Workspace = _workspace, ReportStatus = Status });
-            AddPage(new TreasureEditorPage { Name = "宝物", Workspace = _workspace, ReportStatus = Status,
+            AddPage(new TreasureEditorPage { Preferences = Preferences, Name = "宝物", Workspace = _workspace, ReportStatus = Status,
                 Service = _appearanceService });
             _activePage = _pages.CurrentTab;
             _pages.TabChanged += index => ActivatePage((int)index);

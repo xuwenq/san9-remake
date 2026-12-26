@@ -111,9 +111,8 @@ public partial class PortraitEditor
         FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
         if (_workspace is null || _current is null || _importCancellation is not null) return;
         string key = _current;
-        var dialog = new FileDialog { Title = "替换大图立绘", FileMode = FileDialog.FileModeEnum.OpenFile,
-            Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png,*.jpg,*.jpeg,*.webp; 图片"], UseNativeDialog = true };
-        dialog.FileSelected += path => { dialog.QueueFree(); ImportOptions([path], key); };
+        var dialog = ImageFileDialog.Create(Preferences, "替换大图立绘");
+        dialog.FileSelected += path => { dialog.QueueFree(); ImageFileDialog.Remember(Preferences, path); ImportOptions([path], key); };
         dialog.Canceled += () => dialog.QueueFree(); AddChild(dialog); dialog.PopupCentered(new(800, 560));
     }
     private void ReplaceCutoutImage()
@@ -121,9 +120,8 @@ public partial class PortraitEditor
         FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
         if (_workspace is null || _current is null || _importCancellation is not null) return;
         string key = _current;
-        var dialog = new FileDialog { Title = "替换无背景立绘（RGBA 透明图）", FileMode = FileDialog.FileModeEnum.OpenFile,
-            Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png,*.webp; 透明图片"], UseNativeDialog = true };
-        dialog.FileSelected += path => { dialog.QueueFree(); ImportOptions([path], key, cutout: true); };
+        var dialog = ImageFileDialog.Create(Preferences, "替换无背景立绘（RGBA 透明图）", filter: ImageFileDialog.CutoutFilter);
+        dialog.FileSelected += path => { dialog.QueueFree(); ImageFileDialog.Remember(Preferences, path); ImportOptions([path], key, cutout: true); };
         dialog.Canceled += () => dialog.QueueFree(); AddChild(dialog); dialog.PopupCentered(new(800, 560));
     }
     private async void CropCurrentImage()
@@ -206,11 +204,11 @@ public partial class PortraitEditor
         FinishName();
         if (_workspace is null || _importCancellation is not null) return;
         CancelAnalysis(); _canvas.CancelGesture();
-        var dialog = new FileDialog { Title = "新增大图立绘（同级「无背景」目录同名文件自动配对）", FileMode = FileDialog.FileModeEnum.OpenFiles,
-            Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png,*.jpg,*.jpeg,*.webp; 图片"], UseNativeDialog = true };
+        var dialog = ImageFileDialog.Create(Preferences, "新增大图立绘（同级「无背景」目录同名文件自动配对）", multiple: true);
         AddChild(dialog);
         dialog.FilesSelected += paths =>
         {
+            ImageFileDialog.Remember(Preferences, paths);
             try { ImportOptions(paths); }
             catch (Exception error) { ShowError("导入失败：" + error.Message); }
             finally { dialog.QueueFree(); }

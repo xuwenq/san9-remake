@@ -28,8 +28,7 @@ public partial class TreasureEditorPage
 
     private void ImportImage(int id)
     {
-        var dialog = new FileDialog { Title = "导入宝物插画", FileMode = FileDialog.FileModeEnum.OpenFile,
-            Access = FileDialog.AccessEnum.Filesystem, Filters = ["*.png,*.jpg,*.jpeg,*.webp; 图片"], UseNativeDialog = true };
+        var dialog = ImageFileDialog.Create(Preferences, "导入宝物插画");
         var imported = Guard<string>(path =>
         {
             try
@@ -47,7 +46,7 @@ public partial class TreasureEditorPage
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             { ShowImageError(error.Message); }
         });
-        dialog.FileSelected += path => { dialog.QueueFree(); imported(path); };
+        dialog.FileSelected += path => { dialog.QueueFree(); ImageFileDialog.Remember(Preferences, path); imported(path); };
         dialog.Canceled += () => dialog.QueueFree(); AddChild(dialog); dialog.PopupCentered(new(800, 560));
     }
 

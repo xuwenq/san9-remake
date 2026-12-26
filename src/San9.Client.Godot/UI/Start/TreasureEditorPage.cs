@@ -7,6 +7,7 @@ namespace San9.Client.Godot;
 
 public partial class TreasureEditorPage : SharedCatalogEditorPage
 {
+    public Settings.UiPreferencesSession Preferences { get; init; } = new();
     public TextureService? Service { get; init; }
     private SharedCatalogActions _actions = null!;
     public override bool HasPendingChanges => _actions.Busy;
