@@ -20,6 +20,8 @@ public partial class DecisionView : FixedPage
     public Func<Settings.MessageSpeed> ReadMessageSpeed { get; init; } = () => Settings.MessageSpeed.Normal;
     public bool SoundEnabled { get; init; }
     public bool SkipIntroduction { get; init; }
+    /// <summary>玩家设置「简化俘虏交换对话」：不建外交场景，结果只留非对白的摘要行。</summary>
+    public bool SimplifyPrisonerReturn { get; init; }
     public bool DiplomacyScenesEnabled { get; init; } = true;
     public Func<string,bool,IDisposable>? BeginMusic { get; init; }
     private IDisposable? _music;
@@ -41,7 +43,7 @@ public partial class DecisionView : FixedPage
     {
         Size = new(1024, 768); MouseFilter = MouseFilterEnum.Stop;
         _sequence = Draft.Before.World.Simulation.NextSequence;
-        bool simplifyPrisonerReturn = SkipIntroduction && Draft.Role == "prisoner-return";
+        bool simplifyPrisonerReturn = SimplifyPrisonerReturn && Draft.Role == "prisoner-return";
         if (DiplomacyScenesEnabled && Draft.Meeting is not null && !simplifyPrisonerReturn)
         {
             _meeting = new() { Definition = Presentation.Diplomacy ?? throw new InvalidDataException("Missing diplomacy presentation."),
@@ -57,7 +59,10 @@ public partial class DecisionView : FixedPage
     }
     private void Narrate(IReadOnlyList<CommandMessage> messages, Action next, bool retainMeeting = true)
     {
-        messages = DiplomacyNarration.Filter(messages, DiplomacyScenesEnabled);
+        // 简化俘虏交换：没有外交场景，结果对白也要滤掉，只保留结算摘要，否则旁白会尝试创建缺失的场景。
+        messages = Draft.Role == "prisoner-return"
+            ? DiplomacyNarration.FilterPrisonerReturn(messages, DiplomacyScenesEnabled, SimplifyPrisonerReturn)
+            : DiplomacyNarration.Filter(messages, DiplomacyScenesEnabled);
         if (messages.Count == 0) { next(); return; }
         Replace(new CommandNarration
         {
@@ -70,6 +75,7 @@ public partial class DecisionView : FixedPage
             ContentRoot = ContentRoot,
             SoundEnabled = SoundEnabled, ReadMessageSpeed = ReadMessageSpeed, DialogueStyle = DialogueStyle,
             MeetingScene = _meeting,
+            DiplomacyPresentation = Presentation.Diplomacy,
             BeginMusic = BeginMusic,
             RetainMeeting = retainMeeting,
             MeetingClosed = () => { _music?.Dispose(); _music = null; },

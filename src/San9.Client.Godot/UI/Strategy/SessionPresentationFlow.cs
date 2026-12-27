@@ -198,6 +198,7 @@ public partial class SessionPresentationFlow : Node
                 SoundEnabled = SoundEnabled,
                 ReadMessageSpeed = () => ReadSettings().MessageSpeed, DialogueStyle = ReadSettings().DialogueStyle,
                 DiplomacyScenesEnabled = ReadSettings().DiplomacyScenesEnabled,
+                SimplifyPrisonerReturn = Session.Companion.SimplifyPrisonerReturn,
                 Submit = Turn.Respond,
                 Finished = CloseDecision,
                 Media = SceneMedia,

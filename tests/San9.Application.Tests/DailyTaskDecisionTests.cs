@@ -16,9 +16,9 @@ public sealed class DailyTaskDecisionTests
             new(id, 1, 1, new(50, 50, 50, 50), false))).ToArray()
     , Information = new([], [], [], [new San9.Core.Domain.CorpsState(1, 1, null, new(1000, 1000)) { IsRoot = true }], []) };
 
-    private sealed class Rules(TaskResolutionPhase phase = TaskResolutionPhase.DailyCommands) : SimulationRules
+    private sealed class Rules(TaskResolutionPhase phase = TaskResolutionPhase.DailyCommands, int duration = 2) : SimulationRules
     {
-        internal override TaskRule? FindTask(string kind) => kind == "decision-fixture" ? new DecisionRule(phase) : base.FindTask(kind);
+        internal override TaskRule? FindTask(string kind) => kind == "decision-fixture" ? new DecisionRule(phase, duration) : base.FindTask(kind);
         internal override void ApplyStage(ResolutionStage stage, WorldMutation world, List<DomainEvent> events)
         {
             if (stage == ResolutionStage.BeforeDailyCommands)
@@ -28,10 +28,10 @@ public sealed class DailyTaskDecisionTests
                 world.NextRandom("daily-fixture");
             }
         }
-        private sealed class DecisionRule(TaskResolutionPhase phase) : TaskRule
+        private sealed class DecisionRule(TaskResolutionPhase phase, int duration) : TaskRule
         {
             internal override TaskResolutionPhase Phase => phase;
-            internal override int DurationDays(PersistentTask task) => phase == TaskResolutionPhase.XunBoundary ? 10 : 2;
+            internal override int DurationDays(PersistentTask task) => phase == TaskResolutionPhase.XunBoundary ? 10 : duration;
             internal override bool Validate(WorldMutation world, PersistentTask task) => true;
             internal override int? DecisionRecipient(WorldMutation world, PersistentTask task) => 1;
             internal override void Complete(WorldMutation world, PersistentTask task, List<DomainEvent> events) =>
@@ -108,6 +108,79 @@ public sealed class DailyTaskDecisionTests
         Assert.Equal([ResolutionPhase.XunClosing, ResolutionPhase.XunOpening], transitions.Select(t => t.Phase));
         Assert.Equal(10, events.OfType<StageCompletedEvent>().Count(e => e.Stage == ResolutionStage.BeforeDailyCommands));
     }
+
+    [Fact]
+    public void DecisionContinuationAcrossXunBoundaryAdvancesTraineeCountdown()
+    {
+        var session = GameSession.Start(Content(), 42, world => new(world, new Rules(duration: 9)));
+        session.AddTrainee(Candidate(TraineeStage.Training, countdown: 9, mentorId: 1));
+        StartDecisionTask(session);
+        AdvanceToDecision(session);
+        Assert.Equal(10, session.Snapshot.Clock.Day);
+        var pending = session.Snapshot.Simulation.PendingDailyTask!;
+        var response = new RespondDailyTaskCommand(Guid.NewGuid(), 1, session.Snapshot.Simulation.NextSequence,
+            pending.RemainingTaskIds[0], 0, true);
+        var result = session.Apply(session.Request(new CommandOperation(response), id: response.CommandId));
+        Assert.Equal(SessionDisposition.Accepted, result.Disposition);
+        Assert.Equal(new GameClock(190, 1, 11), session.Snapshot.Clock);
+        Assert.Equal(8, Assert.Single(session.Trainees).Countdown);
+        Assert.Contains(session.Snapshot.Simulation.ConsumedEventKeys,
+            key => key.Value == $"trainee-xun/{new GameClock(190, 1, 11).DayNumber}");
+    }
+
+    [Fact]
+    public void DecisionContinuationAcrossXunBoundaryActivatesWaitingTrainee()
+    {
+        var basis = Content();
+        var content = basis with
+        {
+            Forces = [.. basis.Forces.Select(force => force with { LeaderId = 1 })],
+            Information = basis.Information with
+            {
+                Corps = [.. basis.Information.Corps.Select(corps => corps.OwnerId == 1 && corps.IsRoot ? corps with { LeaderId = 1 } : corps)]
+            }
+        };
+        var session = GameSession.Start(content, 42, world => new(world, new Rules(duration: 9)));
+        session.ConfigureCompanion(new CompanionSettings { TraineeAlwaysActivate = true, TraineeEveryXun = true });
+        session.AddTrainee(Candidate(TraineeStage.WaitingForActivation, countdown: 0, mentorId: null));
+        StartDecisionTask(session);
+        AdvanceToDecision(session);
+        Assert.Equal(10, session.Snapshot.Clock.Day);
+        var pending = session.Snapshot.Simulation.PendingDailyTask!;
+        var response = new RespondDailyTaskCommand(Guid.NewGuid(), 1, session.Snapshot.Simulation.NextSequence,
+            pending.RemainingTaskIds[0], 0, true);
+        var result = session.Apply(session.Request(new CommandOperation(response), id: response.CommandId));
+        Assert.Equal(SessionDisposition.Accepted, result.Disposition);
+        Assert.Equal(new GameClock(190, 1, 11), session.Snapshot.Clock);
+        Assert.Contains(result.Events, e => e is TraineeActivatedEvent);
+        var record = Assert.Single(session.Trainees);
+        Assert.Equal(TraineeStage.Training, record.Stage);
+        Assert.Equal(TraineeRecord.InitialCountdown, record.Countdown);
+    }
+
+    private static void StartDecisionTask(GameSession session) =>
+        Assert.True(session.Execute(new("player"), new StartTaskCommand(Guid.NewGuid(), 1,
+            session.Snapshot.Simulation.NextSequence, "decision-fixture", 1, 1)).Submission.Accepted);
+
+    private static void AdvanceToDecision(GameSession session)
+    {
+        Assert.Equal(SessionDisposition.Accepted, session.Apply(session.Request(new PrepareAdvanceOperation())).Disposition);
+        do
+        {
+            Assert.Equal(SessionDisposition.Accepted, session.Apply(session.Request(new AdvanceDayOperation())).Disposition);
+        } while (session.Snapshot.Simulation.Boundary == SimulationBoundary.Advancing);
+        Assert.Equal(SimulationBoundary.AwaitingDecision, session.Snapshot.Simulation.Boundary);
+    }
+
+    private static TraineeRecord Candidate(TraineeStage stage, int countdown, int? mentorId) => new(1500, 1)
+    {
+        Stage = stage, DiscovererId = 1, MentorId = mentorId, TriggerOfficerId = 1, TriggerCode = 1,
+        Base = new(50, 50, 50, 50), InitialSum = 200, Caps = new(80, 80, 80, 80), History = [0, 0, 0],
+        BirthYear = 170, LifespanTier = 4, Affinity = 75, Righteousness = 5, Ambition = 5, Personality = 1,
+        Proficiencies = [0, 0, 0, 0, 0, 0, 0, 0, 0], MasteredCategories = [],
+        LearnedTactics = System.Collections.Immutable.ImmutableSortedSet<int>.Empty,
+        Countdown = countdown, TrainingDuration = TraineeRecord.InitialCountdown
+    };
 
     [Fact]
     public void UnsupportedAutomaticTaskResponseReportsIdentityAndRollsBack()

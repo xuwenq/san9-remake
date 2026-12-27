@@ -102,14 +102,18 @@ public partial class CommandNarration : FixedPage
         AddChild(_body);
         if (entry.Diplomacy is not null)
         {
-            if (Meeting is null)
+            // 没有外交场景定义（或调用方选择不建场景）时按普通对白显示，不能把整页旁白留在半初始化状态。
+            if (Meeting is null && DiplomacyPresentation is not null)
             {
-                _ownedMeeting = new() { Definition = DiplomacyPresentation ?? throw new InvalidDataException("Missing diplomacy presentation."),
+                _ownedMeeting = new() { Definition = DiplomacyPresentation,
                     Service = Service, View = View, Texts = Texts, ShowBehindParent = true };
                 AddChild(_ownedMeeting);
             }
-            Meeting!.Present(entry);
-            _body.Visible = Meeting.IsReady;
+            if (Meeting is { } meeting)
+            {
+                meeting.Present(entry);
+                _body.Visible = meeting.IsReady;
+            }
         }
         if (_musicRole != entry.BackgroundMusicRole || _musicLoop != entry.BackgroundMusicLoop)
         {
@@ -309,6 +313,7 @@ public partial class CommandNarration : FixedPage
         if(_speakerArt is { IsReady:false }) return;
         _pageTimer.Reset();
         if (IsMapSpeech) DismissMapSpeech?.Invoke(Messages[_index].MapSpeech!);
+        else if (_message is null) { AdvanceMessage(); return; }
         else if (_message.Advance())
         {
             _frame = 0; _elapsed = 0; UpdateContinuation();

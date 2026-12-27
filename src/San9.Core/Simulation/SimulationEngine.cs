@@ -916,6 +916,10 @@ public sealed partial class SimulationEngine
     {
         ContinueXun(mutation, started, events,
             days: mutation.Simulation.DailyAdvanceStarted is null ? int.MaxValue : 0);
+        // A daily task can pause an advance before the date moves. The resumed advance may cross a xun
+        // boundary; run the trainee pipeline here too, or that boundary's decrement/activation is skipped.
+        TraineeXun.Process(mutation, events, TraineeProficiency.BuildCategoryTactics(_rules.Military),
+            tactics: _rules.Military?.Tactics);
         KinshipXun.Process(mutation, events, _rules.Military);
     }
 

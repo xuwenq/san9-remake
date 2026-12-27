@@ -30,4 +30,16 @@ public sealed class DiplomacyNarrationTests
         Assert.All(filtered, message => Assert.Null(message.BackgroundMusicRole));
         Assert.Empty(DiplomacyNarration.Filter([arrival, receptionAdvice, speech], enabled: false));
     }
+
+    [Fact]
+    public void SimplifiedPrisonerReturnDropsDiplomacyDialogueAndKeepsSummary()
+    {
+        CommandMessage Message(string text) => new(new(text, new GameClock(190, 1, 1), text), null, null);
+        var line = Message("line") with { SpeakerId = 1, DiplomacyDialogue = true,
+            Diplomacy = new(Guid.NewGuid(), 1, 2), PrisonerReturnDialogue = true };
+        var summary = Message("summary");
+        Assert.Equal(new[] { summary }, DiplomacyNarration.FilterPrisonerReturn([line, summary], enabled: true, simplify: true));
+        Assert.Equal(new[] { line, summary }, DiplomacyNarration.FilterPrisonerReturn([line, summary], enabled: true, simplify: false));
+        Assert.Equal(new[] { summary }, DiplomacyNarration.FilterPrisonerReturn([line, summary], enabled: false, simplify: false));
+    }
 }
