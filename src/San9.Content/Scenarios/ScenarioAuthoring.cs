@@ -417,6 +417,9 @@ public sealed record ScenarioDocument(int SchemaVersion, string ScenarioId, int 
     [JsonRequired] public required bool FreeOfficerMigrationEnabled { get; init; }
     [JsonRequired] public required bool AnnualAppearancesEnabled { get; init; }
     [JsonRequired] public required bool NaturalDeathsEnabled { get; init; }
+    /// <summary>开新局时，未部署的候选武将按年分批登场（女将 3 年内、其余 5 年内）。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UnplacedOfficerAppearancesEnabled { get; init; }
     [JsonRequired] public required ImmutableArray<AttackRequestInitialState> AttackRequests { get; init; }
     [JsonRequired] public required AllianceState? Alliance { get; init; }
     [JsonRequired] public required ImmutableArray<PersonPlace> UnbuiltPlaces { get; init; }
@@ -445,6 +448,7 @@ public sealed record ScenarioDocument(int SchemaVersion, string ScenarioId, int 
             FreeOfficerMigrationEnabled = value.FreeOfficerMigrationEnabled,
             AnnualAppearancesEnabled = value.AnnualAppearancesEnabled,
             NaturalDeathsEnabled = value.NaturalDeathsEnabled,
+            UnplacedOfficerAppearancesEnabled = value.UnplacedOfficerAppearancesEnabled,
             AttackRequests = value.AttackRequests,
             Alliance = value.Alliance,
             UnbuiltPlaces = value.UnbuiltPlaces,
@@ -482,6 +486,7 @@ public sealed record ScenarioDocument(int SchemaVersion, string ScenarioId, int 
             FreeOfficerMigrationEnabled = FreeOfficerMigrationEnabled,
             AnnualAppearancesEnabled = AnnualAppearancesEnabled,
             NaturalDeathsEnabled = NaturalDeathsEnabled,
+            UnplacedOfficerAppearancesEnabled = UnplacedOfficerAppearancesEnabled,
             AttackRequests = AttackRequests,
             Alliance = Alliance,
             UnbuiltPlaces = UnbuiltPlaces,

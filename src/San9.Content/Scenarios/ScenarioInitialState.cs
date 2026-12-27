@@ -95,6 +95,8 @@ public sealed record ScenarioInitialState(int SchemaVersion, string ScenarioId, 
     [JsonRequired] public bool FreeOfficerMigrationEnabled { get; init; } = true;
     [JsonRequired] public bool AnnualAppearancesEnabled { get; init; } = true;
     [JsonRequired] public bool NaturalDeathsEnabled { get; init; } = true;
+    /// <summary>开新局时，人物资料库中尚未进入剧本的候选武将按年分批登场（女将 3 年内、其余 5 年内）。</summary>
+    public bool UnplacedOfficerAppearancesEnabled { get; init; }
     [JsonRequired] public System.Collections.Immutable.ImmutableArray<AttackRequestInitialState> AttackRequests { get; init; } = [];
     [JsonRequired] public Dictionary<int, string> ProvinceNameKeys { get; init; } = [];
     [JsonRequired] public Dictionary<int, int> CityProvinceIds { get; init; } = [];

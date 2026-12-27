@@ -27,7 +27,7 @@ public static class NewGameComposer
         var placements = setup.Placements.ToDictionary(p => p.OfficerId);
         var founders = setup.Forces.ToDictionary(f => f.RulerId);
         var included = placements.Keys.Concat(founders.Keys).ToHashSet();
-        if (included.Count == 0) return new(source, SessionDefinitions.Empty);
+        if (included.Count == 0 && !source.UnplacedOfficerAppearancesEnabled) return new(source, SessionDefinitions.Empty);
         var people = source.OfficerCatalog;
         var present = source.Officers.Select(o => o.State.Id).ToHashSet();
         foreach (int id in included)
@@ -109,14 +109,48 @@ public static class NewGameComposer
             };
             officers.Add(placementState.Compile(p));
         }
+        var added = included.Order().ToList();
+        if (source.UnplacedOfficerAppearancesEnabled)
+        {
+            // 未部署的新武将按年分批登场：女将 3 年内出完，其余 5 年内出完；登场后为所在地的未发现武将。
+            // 分批与落点只取决于人物编号与可用都市，不受本次部署影响。
+            var candidates = people.Values
+                .Where(p => !present.Contains(p.Id) && !included.Contains(p.Id) && CanDeploy(p, source))
+                .OrderBy(p => p.Id).ToArray();
+            var women = candidates.Where(p => p.IsFemale).ToArray();
+            var men = candidates.Where(p => !p.IsFemale).ToArray();
+            var womenIndex = women.Select((p, index) => (p.Id, index)).ToDictionary(pair => pair.Id, pair => pair.index);
+            var menIndex = men.Select((p, index) => (p.Id, index)).ToDictionary(pair => pair.Id, pair => pair.index);
+            var places = cities.Values.OrderBy(s => s.Id).ToArray();
+            if (places.Length > 0)
+            {
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    var person = candidates[i];
+                    int index = person.IsFemale ? womenIndex[person.Id] : menIndex[person.Id];
+                    int count = person.IsFemale ? women.Length : men.Length;
+                    int span = person.IsFemale ? 3 : 5;
+                    int appearanceYear = source.Year + 1 + index * span / count;
+                    var futureState = ScenarioOfficerState.Unplaced(person.Id) with
+                    {
+                        SettlementId = places[i % places.Length].Id, IsDormant = false, Status = OfficerStatus.NotAppeared,
+                        Overrides = new OfficerDefaultsOverrides { AppearanceYear = new(appearanceYear) }
+                    };
+                    officers.Add(futureState.Compile(person));
+                    deployed.Add(person.Id, person);
+                    added.Add(person.Id);
+                }
+            }
+        }
+        var addedIds = added.Distinct().Order().ToImmutableArray();
         var result = source with { Forces = forces.ToArray(), Officers = officers.ToArray(),
             Settlements = source.Settlements.Select(s => cities.GetValueOrDefault(s.Id) ?? s).ToArray(),
             Information = source.Information with { Corps = corps.ToArray(), Relations = relations.ToArray() } };
         result.Validate();
         return new(result, new SessionDefinitions
         {
-            OfficerIds = included.Order().ToImmutableArray(),
-            OpeningOfficers = included.Order().Select(id => deployed[id]).ToImmutableArray(),
+            OfficerIds = addedIds,
+            OpeningOfficers = addedIds.Select(id => deployed[id]).ToImmutableArray(),
             Forces = setup.Forces.OrderBy(f => f.RulerId).Select(f => new SessionForceDefinition(rulerForces[f.RulerId], f.RulerId)).ToImmutableArray()
         }.Resolve(source)) { Notices = notices.ToImmutable() };
     }

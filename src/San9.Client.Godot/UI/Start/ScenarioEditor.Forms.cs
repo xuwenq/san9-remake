@@ -47,6 +47,7 @@ public partial class ScenarioEditor
             ContentEditorControls.Toggle(settings, title, value, enabled => workspace.Update(update(workspace.Document, enabled)));
         var document = workspace.Document;
         Toggle("每年登场", document.AnnualAppearancesEnabled, (d, value) => d with { AnnualAppearancesEnabled = value });
+        Toggle("未部署新武将逐年登场", document.UnplacedOfficerAppearancesEnabled, (d, value) => d with { UnplacedOfficerAppearancesEnabled = value });
         Toggle("自然死亡", document.NaturalDeathsEnabled, (d, value) => d with { NaturalDeathsEnabled = value });
         Toggle("在野迁移", document.FreeOfficerMigrationEnabled, (d, value) => d with { FreeOfficerMigrationEnabled = value });
         Toggle("官职请求", document.OfficeRequestsEnabled, (d, value) => d with { OfficeRequestsEnabled = value });

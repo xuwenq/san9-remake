@@ -466,4 +466,44 @@ public sealed class NewGameSetupTests
         Assert.Equal([7, 9], person.LearnedTactics.ToArray());
         Assert.Empty(Draft(First).Composition.Notices);
     }
+
+    [Fact]
+    public void UnplacedCatalogOfficersAppearGraduallyWhenScenarioEnablesIt()
+    {
+        var women = Enumerable.Range(0, 3).Select(i => OfficerDefaults.Create(2001 + i) with
+            { Name = $"女将{i}", Surname = "女", IsFemale = true, BirthYear = 170 }).ToArray();
+        var men = Enumerable.Range(0, 5).Select(i => OfficerDefaults.Create(2011 + i) with
+            { Name = $"武将{i}", Surname = "男", BirthYear = 170 }).ToArray();
+        var source = Source() with
+        {
+            OfficerCatalog = women.Concat(men).ToDictionary(p => p.Id),
+            UnplacedOfficerAppearancesEnabled = true
+        };
+        var composed = NewGameComposer.Compose(source, NewGameSetup.Empty);
+        var added = composed.Scenario.Officers.Where(p => p.State.Id != 1000).ToDictionary(p => p.State.Id);
+        Assert.Equal(8, added.Count);
+        Assert.All(added.Values, p =>
+        {
+            Assert.Equal(OfficerStatus.NotAppeared, p.State.Status);
+            Assert.False(p.State.IsDormant);
+            Assert.InRange(p.State.SettlementId!.Value, 1, 2);
+        });
+        // 女将 3 年内出完（191/192/193），其余 5 年内出完（191..195）。
+        Assert.Equal([191, 192, 193], women.Select(w => added[w.Id].State.AppearanceYear).Order().ToArray());
+        Assert.Equal([191, 192, 193, 194, 195], men.Select(m => added[m.Id].State.AppearanceYear).Order().ToArray());
+        Assert.Equal(added.Keys.Order().ToArray(), composed.Definitions.OfficerIds.Order().ToArray());
+
+        var session = GameSession.Start(source, 123);
+        var restored = SaveService.Decode(SaveService.Encode(session), source);
+        Assert.All(women.Concat(men), person => Assert.Equal(OfficerStatus.NotAppeared,
+            restored.Snapshot.Officers.Single(o => o.Id == person.Id).Status));
+        while (session.Snapshot.Clock.Year == source.Year) session.AdvanceXun();
+        Assert.Equal(source.Year + 1, session.Snapshot.Clock.Year);
+        var appeared = session.Snapshot.Officers
+            .Where(o => added.ContainsKey(o.Id) && o.AppearanceYear == source.Year + 1).ToArray();
+        Assert.Equal(2, appeared.Length);
+        Assert.All(appeared, o => Assert.Equal(OfficerStatus.Undiscovered, o.Status));
+        Assert.All(session.Snapshot.Officers.Where(o => added.ContainsKey(o.Id) && o.AppearanceYear > source.Year + 1),
+            o => Assert.Equal(OfficerStatus.NotAppeared, o.Status));
+    }
 }
