@@ -151,6 +151,23 @@ public partial class PortraitEditor
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception error) { if (!_lifetime.IsCancellationRequested) ShowError("裁剪失败：" + error.Message); }
     }
+    private async void CropCurrentCutout()
+    {
+        FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
+        if (_workspace is null || _current is null || _importCancellation is not null || _cropDialog is not null) return;
+        string key = _current;
+        try
+        {
+            using var source = LoadCutoutForCrop(key);
+            if (source is null) throw new InvalidDataException("当前头像没有无背景立绘。");
+            var picked = await ChooseCropAsync(source, $"裁剪当前无背景立绘：{_workspace.Name(key)}");
+            if (picked is null || _lifetime.IsCancellationRequested || _workspace is null) return;
+            _workspace.ReplaceCutout(key, CropPortrait(source, picked.Value.Rect, alpha: true));
+            _current = key; RefreshSelection();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) { if (!_lifetime.IsCancellationRequested) ShowError("裁剪失败：" + error.Message); }
+    }
     private void RemoveCutout()
     {
         FinishName(); ApplyCoordinates(); _canvas.CancelGesture(); CancelAnalysis();
