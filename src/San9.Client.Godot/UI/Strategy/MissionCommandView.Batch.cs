@@ -28,7 +28,7 @@ public partial class MissionCommandView
         var officers = view.Officers.ToDictionary(o => o.Id, o => Texts.Resolve(o.NameKey));
         var places = view.Settlements.ToDictionary(s => s.Id, s => s.ResolveName(Texts));
         var forces = view.Forces.ToDictionary(x => x.Id, x => Texts.Resolve(x.NameKey));
-        body.AddChild(new Label { Text = $"批量计略 · {places[Draft.Home.Id]}　可用武将 {Draft.Actors.Length} 人　｜　敌军按预计抵达时间排序" });
+        body.AddChild(new Label { Text = $"批量计略 · {places[Draft.Home.Id]}　可用武将 {Draft.Actors.Length} 人　｜　攻打我方设施的敌军优先，其余按预计抵达时间排序" });
         var tools = new HBoxContainer(); body.AddChild(tools);
         var late = new CheckBox { Text = "允许迟到" };
         var duplicate = new CheckBox { Text = "允许重复派计" };

@@ -23,6 +23,38 @@ public sealed class MissionRecommendationTests
     }
 
     [Fact]
+    public void BatchSortsOwnFacilityAttackersFirstAndThirdPartyFightsLast()
+    {
+        var basis = Content();
+        var scenario = basis with
+        {
+            CityConnections = [.. basis.CityConnections, new(2, 3), new(3, 2), new(3, 1)],
+            Officers = [.. basis.Officers,
+                new("enemy-commander-a", new(24, 2, null, new(50, 50, 50, 50), false) { UnitId = 21 }),
+                new("enemy-commander-b", new(25, 2, null, new(50, 50, 50, 50), false) { UnitId = 22 }),
+                new("enemy-commander-c", new(26, 2, null, new(50, 50, 50, 50), false) { UnitId = 23 })],
+            Units = [.. basis.Units,
+                new(21, 2, new(42, 7), 5000) { FormationId = 7, Morale = 70, CommanderId = 24,
+                    Order = new(MilitaryOrderKind.AttackSettlement, null, 1) },
+                new(22, 2, new(42, 7), 5000) { FormationId = 7, Morale = 70, CommanderId = 25,
+                    Order = new(MilitaryOrderKind.AttackSettlement, null, 3) },
+                new(23, 2, new(42, 7), 5000) { FormationId = 7, Morale = 70, CommanderId = 26 }]
+        };
+        var session = GameSession.Start(scenario, 42);
+        var batch = new BatchStrategy(session, new(session, 1, "disorder"));
+        var targets = batch.Targets;
+        Assert.Equal(4, targets.Count);
+        Assert.Equal(21, targets[0].Id);
+        Assert.True(targets[0].AttacksOwn);
+        Assert.False(targets[0].AttacksOther);
+        Assert.Equal(20, targets[1].Id);
+        Assert.Equal(23, targets[2].Id);
+        Assert.Equal(22, targets[^1].Id);
+        Assert.True(targets[^1].AttacksOther);
+        Assert.False(targets[^1].AttacksOwn);
+    }
+
+    [Fact]
     public void BatchPreviewIsReadOnlyAndDispatchCannotRepeat()
     {
         var session = GameSession.Start(Content(), 42);
