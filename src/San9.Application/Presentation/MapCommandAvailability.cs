@@ -67,12 +67,16 @@ internal sealed partial class MapCommandAvailability(StrategySnapshot view)
                 view.World.Treasures.Any(t => t.HolderId == Force.LeaderId) ? null : "no-gift-resources",
             "surrender" => OtherForces().Any(f => !f.IsBarbarian && Hostile(f.Id)) ? null : "no-target-force",
             "return" => view.World.Officers.Any(p => p.Status == OfficerStatus.Captive && p.OwnerId == Owner &&
-                p.SettlementId is int prison && places.TryGetValue(prison, out var location) && location.OwnerId is int captor && captor != Owner)
-                ? null : "no-captured-officer",
+                Captor(p) is int captor && captor != Owner) ? null : "no-captured-officer",
             "request" => RequestReason(),
             _ => "unavailable"
         };
     }
+
+    /// <summary>Where a captive is held: a settlement prison or the captor's field unit.</summary>
+    private int? Captor(OfficerState person) =>
+        person.SettlementId is int prison && places.TryGetValue(prison, out var location) ? location.OwnerId :
+        person.UnitId is int unitId && view.World.Units.FirstOrDefault(u => u.Id == unitId) is { } unit ? unit.OwnerId : null;
 
     public string? UnitReasonKey(UnitState unit)
     {

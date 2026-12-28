@@ -128,6 +128,24 @@ public sealed class OtherCommandAvailabilityTests
     }
 
     [Fact]
+    public void ReturnDiplomacyAcceptsCaptivesHeldInSettlementOrFieldUnit()
+    {
+        var definition = G01ScenarioTests.Fixture();
+        var world = GameSession.Start(definition, 7).Snapshot;
+        Check(definition, world, "return", "no-captured-officer");
+        var inPrison = world with { Officers = world.Officers.Select(p => p.Id == 3 ?
+            p with { Status = OfficerStatus.Captive, SettlementId = 2, UnitId = null } : p).ToArray() };
+        Check(definition, inPrison, "return", null);
+        var inUnit = world with
+        {
+            Officers = world.Officers.Select(p => p.Id == 3 ?
+                p with { Status = OfficerStatus.Captive, SettlementId = null, UnitId = 81 } : p).ToArray(),
+            Units = [new(81, 2, new(12, 12), 1000)]
+        };
+        Check(definition, inUnit, "return", null);
+    }
+
+    [Fact]
     public void StrategyTargetsUseDirectedCityReachAndFormationAndMoraleFilters()
     {
         var basis = G01ScenarioTests.Fixture();
