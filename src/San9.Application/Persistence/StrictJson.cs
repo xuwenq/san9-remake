@@ -30,6 +30,10 @@ public static class StrictJson
                 if (type.Type == typeof(San9.Core.Domain.CompanionSettings) && property.Name == "traineeEveryXun") continue;
                 if (type.Type == typeof(San9.Core.Domain.CompanionSettings) && property.Name == "playerBarbarianFormations") continue;
                 if (type.Type == typeof(San9.Core.Domain.CompanionSettings) && property.Name == "traineeFemalePercent") continue;
+                if (type.Type == typeof(San9.Core.Domain.CompanionSettings) && property.Name is
+                    "computerGroupAttack" or "computerAggressiveAttacks" or "computerUnlimitedSortie" or
+                    "computerRelayRelief" or "computerFrontierFocusPlayer" or "computerSearchTreasures" or
+                    "computerAggressiveRecruit" or "computerAttackNoOpeningWait") continue;
                 if (property.Get is not null && !omitsNull && !legacyPeriod) property.IsRequired = true;
             }
         });

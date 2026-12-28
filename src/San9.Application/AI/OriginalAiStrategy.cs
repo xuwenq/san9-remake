@@ -8,7 +8,10 @@ namespace San9.Application.AI;
 /// <summary>Strategy preparation from public force facts, direct-corps aggregates and declared geography.</summary>
 internal static class OriginalAiStrategy
 {
-    internal static bool IsOpponent(WorldSnapshot world, int owner, int target)
+    internal static bool IsPlayerForce(WorldSnapshot world, int forceId) =>
+        world.Simulation.Controls.Any(c => c.ForceId == forceId && c.Kind == ControllerKind.Player);
+
+    internal static bool IsOpponent(WorldSnapshot world, int owner, int target, CompanionSettings? companion = null)
     {
         if (target == owner || !world.Forces.Any(f => f.Id == target && !f.IsDormant && !f.IsEliminated && !f.IsBarbarian)) return false;
         var alliance = world.Simulation.Alliance;
@@ -19,9 +22,11 @@ internal static class OriginalAiStrategy
         }
         if (world.Simulation.AttackRequests.Any(r => r.RequestedForceId == owner && r.RequesterForceId == target ||
             r.RequestedForceId == target && r.RequesterForceId == owner)) return false;
+        // 电脑群攻：电脑势力始终把玩家视为可攻击目标（同盟成员与玩家主动请求除外）。
+        if (companion?.ComputerGroupAttack == true && IsPlayerForce(world, target) && !IsPlayerForce(world, owner)) return true;
         return (world.Relations.FirstOrDefault(r => r.FirstId == Math.Min(owner, target) && r.SecondId == Math.Max(owner, target))?.Value ?? 50) / 20 < 3;
     }
-    internal static OriginalAiState PrepareGlobal(WorldSnapshot world, OriginalAiState state)
+    internal static OriginalAiState PrepareGlobal(WorldSnapshot world, OriginalAiState state, CompanionSettings? companion = null)
     {
         state = state.Reconcile(world);
         if (state.PreparedClock == world.Clock) return state;
@@ -71,7 +76,7 @@ internal static class OriginalAiStrategy
     }
 
     internal static OriginalAiCorpsState PrepareCorps(WorldSnapshot world, CorpsState corps, OriginalAiState state,
-        OriginalAiGeography geography, OriginalAiRandom random)
+        OriginalAiGeography geography, OriginalAiRandom random, CompanionSettings? companion = null)
     {
         var previous = state.Corps.FirstOrDefault(c => c.CorpsId == corps.Id) ?? new(corps.Id, OriginalAiMode.General, null, null);
         var owner = world.Forces.Single(f => f.Id == corps.OwnerId);
@@ -83,7 +88,7 @@ internal static class OriginalAiStrategy
         bool Player(int id) => world.Simulation.Controls.Any(c => c.ForceId == id && c.ControllerId == "player");
         int Relation(int from, int to) => world.Relations.FirstOrDefault(r => r.FirstId == Math.Min(from, to) && r.SecondId == Math.Max(from, to))?.Value ?? 50;
         bool AllianceMember(int id) => world.Simulation.Alliance?.MemberForceIds.Contains(id) == true;
-        bool Opponent(int id) => IsOpponent(world, owner.Id, id);
+        bool Opponent(int id) => IsOpponent(world, owner.Id, id, companion);
         var frontier = direct.Where(s => geography.Frontier(s.Id, owner.Id)).ToArray();
         var neighbors = direct.SelectMany(s => geography.Neighbors(s.Id)).Select(p => p.OwnerId).OfType<int>()
             .Where(Opponent).Distinct().ToArray();
@@ -128,6 +133,15 @@ internal static class OriginalAiStrategy
             if (allianceTarget is int ally) return Mode(OriginalAiMode.TargetForce, ally);
         }
         if (requestTarget is int request) return Mode(OriginalAiMode.TargetSettlement, settlement: request);
+        if (companion?.ComputerGroupAttack == true && !owner.IsBarbarian && !IsPlayerForce(world, owner.Id))
+        {
+            var playerNeighbors = direct.SelectMany(s => geography.Neighbors(s.Id))
+                .Where(p => p.OwnerId is int id && id != owner.Id && IsPlayerForce(world, id) && Valid(id) && Opponent(id))
+                .GroupBy(p => p.OwnerId!.Value)
+                .OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+                .Select(g => (int?)g.Key).FirstOrDefault();
+            if (playerNeighbors is int playerTarget) return Mode(OriginalAiMode.TargetForce, playerTarget);
+        }
         if (owner.IsBarbarian)
         {
             if (neighbors.OrderBy(id => Relation(owner.Id, id)).Select(id => (int?)id).FirstOrDefault() is not int target)

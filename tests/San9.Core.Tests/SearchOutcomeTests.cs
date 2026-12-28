@@ -85,6 +85,15 @@ public sealed class SearchOutcomeTests
     }
 
     [Fact]
+    public void AutomaticSearchFindsTreasureWhenCompanionAllowsComputerTreasureSearch()
+    {
+        var engine = Engine(false, true, true);
+        engine.ConfigureCompanion(new CompanionSettings { ComputerSearchTreasures = true });
+        Assert.Equal(SearchResultKind.Treasure, Search(engine).Result);
+        Assert.Equal(1, Assert.Single(engine.Snapshot.Treasures).HolderId);
+    }
+
+    [Fact]
     public void AutomaticSearchUsesLimitedResultsAndCreditsFundsWithoutPoliticsGrowth()
     {
         var engine = Engine(false, true, true);

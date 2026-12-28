@@ -35,12 +35,13 @@ public sealed partial class OriginalAiPersonnelTests
         internal List<GameCommand> Commands { get; } = [];
         internal List<DomainEvent> Events { get; } = [];
         internal Harness(ScenarioInitialState content, Func<int, int>? draw = null, bool reject = false, int corpsId = 1,
-            Func<WorldSnapshot, WorldSnapshot>? change = null)
+            Func<WorldSnapshot, WorldSnapshot>? change = null, CompanionSettings? companion = null)
         {
             var initial = new ScenarioSessionDefinition(content).CreateWorld(190).CreateSnapshot();
             initial = change?.Invoke(initial) ?? initial;
             Engine = GameSession.EngineFactory(content)(WorldState.Restore(initial with
                 { Simulation = initial.Simulation with { Boundary = SimulationBoundary.Stable } }));
+            if (companion is not null) Engine.ConfigureCompanion(companion);
             if (corpsId == 2) Engine.EndControl(new("player"));
             var context = new CommandContext(corpsId == 1 ? "player" : "ai:2");
             Personnel = new(Engine, content, corpsId, new(content, null, Engine.Snapshot), context, new OriginalAiRandom(draw ?? (_ => 0)), command =>

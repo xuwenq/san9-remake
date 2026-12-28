@@ -57,7 +57,7 @@ internal static class OriginalDomesticWork
 {
     internal static OriginalDomesticResult Run(DomesticActivity activity, int attemptLimit,
         Func<OriginalDomesticInputs> capture, Func<int> nextPercent,
-        Func<DevelopmentCommand, bool> submit)
+        Func<DevelopmentCommand, bool> submit, bool aggressiveRecruit = false)
     {
         if (!Enum.IsDefined(activity)) throw new ArgumentOutOfRangeException(nameof(activity));
         ArgumentOutOfRangeException.ThrowIfNegative(attemptLimit);
@@ -66,7 +66,7 @@ internal static class OriginalDomesticWork
         ArgumentNullException.ThrowIfNull(submit);
         var steps = ImmutableArray.CreateBuilder<OriginalDomesticStep>();
         var initial = capture();
-        var targets = initial.Sites.Where(site => Eligible(initial, site, activity))
+        var targets = initial.Sites.Where(site => Eligible(initial, site, activity, aggressiveRecruit))
             .OrderByDescending(site => Priority(site, activity))
             .Select(site => site.Settlement.Id).ToArray();
         int attempts = 0;
@@ -76,7 +76,7 @@ internal static class OriginalDomesticWork
             var current = capture();
             if (!HasResources(current, activity)) return new(OriginalDomesticEnd.ReserveReached, steps.ToImmutable());
             var site = current.Sites.FirstOrDefault(s => s.Settlement.Id == targets[index]);
-            bool eligible = site is not null && Eligible(current, site, activity);
+            bool eligible = site is not null && Eligible(current, site, activity, aggressiveRecruit);
             var people = eligible
                 ? SelectPeople(site!.Settlement.OfficerIds, current.Abilities, activity, nextPercent) : [];
             if (people.IsEmpty)
@@ -104,7 +104,8 @@ internal static class OriginalDomesticWork
             steps.ToImmutable());
     }
 
-    private static bool Eligible(OriginalDomesticInputs input, OriginalDomesticSite site, DomesticActivity activity)
+    private static bool Eligible(OriginalDomesticInputs input, OriginalDomesticSite site, DomesticActivity activity,
+        bool aggressiveRecruit = false)
     {
         var city = site.Settlement;
         if (city.OfficerIds.IsDefaultOrEmpty || city.UnavailableActivities.Contains(activity)) return false;
@@ -116,7 +117,7 @@ internal static class OriginalDomesticWork
             DomesticActivity.Cultivation => city.Cultivation < city.MaxCultivation && HasResources(input, activity),
             DomesticActivity.Repair => city.Durability < city.MaxDurability && HasResources(input, activity),
             DomesticActivity.Recruit => input.RecruitmentAllowed && city.DraftPopulation > 0 && city.Soldiers < 500000 &&
-                (city.Soldiers < 10000 || city.Morale >= 90) && HasResources(input, activity),
+                (aggressiveRecruit || city.Soldiers < 10000 || city.Morale >= 90) && HasResources(input, activity),
             DomesticActivity.Train => city.Morale < 100 && city.Soldiers > 0,
             _ => false,
         };

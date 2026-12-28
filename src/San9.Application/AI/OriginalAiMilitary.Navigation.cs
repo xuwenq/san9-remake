@@ -13,7 +13,7 @@ internal sealed partial class OriginalAiMilitary
         var order = u.EffectiveOrder;
         // Resolving an intervening target cannot turn a return, transport or construction task into an attack.
         if (u.IsEmbedded || u.IsPersonnel || u.FormationId is null || u.EngagementTargetId is not null ||
-            !OriginalAiStrategy.IsOpponent(World, Owner, u.OwnerId) ||
+            !OriginalAiStrategy.IsOpponent(World, Owner, u.OwnerId, engine.Companion) ||
             order?.Kind is not (MilitaryOrderKind.Move or MilitaryOrderKind.AttackUnit or MilitaryOrderKind.AttackSettlement)) return order;
         Refresh();
         if (orders.TryGetValue(u.Id, out var cached)) return cached;
@@ -48,7 +48,7 @@ internal sealed partial class OriginalAiMilitary
             var obstacle = BuildingAlongRoute(point, s => !s.IsDestroyed && !s.IsDormant &&
                 rules.TryPlace(s, out var p) &&
                 (p.FacilityTypeId is int type && Policy.RouteObstacleFacilityIds.Contains(type) || s.Id != order.SettlementId &&
-                    s.OwnerId is int owner && OriginalAiStrategy.IsOpponent(World, u.OwnerId, owner)));
+                    s.OwnerId is int owner && OriginalAiStrategy.IsOpponent(World, u.OwnerId, owner, engine.Companion)));
             if (obstacle is not null) return Remember(new(MilitaryOrderKind.AttackSettlement, null, obstacle.Id));
         }
         return Remember(order);
@@ -68,7 +68,7 @@ internal sealed partial class OriginalAiMilitary
     // Retain the route's immutable world inputs: deferred inspection must not observe a later command.
     private sealed class Route(int days, ImmutableArray<MapCell> cells, bool slow, bool obstacle,
         WorldSnapshot world, MilitaryRulebook rules, IReadOnlyDictionary<int, SettlementState> buildings,
-        int owner, int? targetRegion)
+        int owner, int? targetRegion, CompanionSettings companion)
     {
         public int Days => days;
         public int CellCount => cells.Length;
@@ -80,7 +80,7 @@ internal sealed partial class OriginalAiMilitary
         public bool HostileRegion => hostileRegion ??= InspectHostility(buildingOnly: false);
 
         private bool Hostile(SettlementState s) => !s.IsDestroyed && !s.IsDormant && s.OwnerId is int other &&
-            OriginalAiStrategy.IsOpponent(world, owner, other);
+            OriginalAiStrategy.IsOpponent(world, owner, other, companion);
         private bool InspectHostility(bool buildingOnly)
         {
             foreach (var cell in cells)
@@ -131,7 +131,7 @@ internal sealed partial class OriginalAiMilitary
             ? World.Units.FirstOrDefault(u => u.Id == targetUnit) is { } target ? rules.RegionAt(target.Position) : null
             : unit.Order?.SettlementId;
         regionBuildings ??= World.Settlements.ToDictionary(s => s.Id);
-        return new(days, path.Cells, slow, obstacle, World, rules, regionBuildings, unit.OwnerId, targetRegion);
+        return new(days, path.Cells, slow, obstacle, World, rules, regionBuildings, unit.OwnerId, targetRegion, engine.Companion);
     }
     private Route? RouteFrom(SettlementState source, int land, int? naval, MilitaryOrder order, UnitPolicies? policies = null)
     {

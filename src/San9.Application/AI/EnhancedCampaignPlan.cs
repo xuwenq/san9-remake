@@ -41,7 +41,8 @@ internal sealed record EnhancedCampaignPlan(int? TargetId, int? RallyId, long Ra
     }
 
     internal static EnhancedCampaignPlan Build(WorldSnapshot world, CorpsState corps, OriginalAiGeography geography,
-        MilitaryRulebook? military, EnhancedAiCorpsMemory? previous, MilitaryCityNetwork network)
+        MilitaryRulebook? military, EnhancedAiCorpsMemory? previous, MilitaryCityNetwork network,
+        CompanionSettings? companion = null)
     {
         int owner = corps.OwnerId;
         var places = world.Settlements.Where(s => !s.IsDormant && !s.IsDestroyed && s.Facility?.BuilderUnitId is null)
@@ -55,7 +56,10 @@ internal sealed record EnhancedCampaignPlan(int? TargetId, int? RallyId, long Ra
             military is not null && military.TryPlace(a, out var start) && military.TryPlace(b, out var end)
                 ? MapCoordinates.Distance(start.Position, end.Position) / MapCoordinates.UnitsPerCell
                 : City(a) == City(b) ? 10 : Near(a, b) ? 40 : 80;
-        var rivals = world.Forces.Where(f => OriginalAiStrategy.IsOpponent(world, owner, f.Id)).Select(f => f.Id).ToHashSet();
+        var rivals = world.Forces.Where(f => OriginalAiStrategy.IsOpponent(world, owner, f.Id, companion)).Select(f => f.Id).ToHashSet();
+        int playerWeight = companion?.ComputerFrontierFocusPlayer == true ? 150 : 100;
+        long Weight(long amount, int? forceId) => forceId is int id && OriginalAiStrategy.IsPlayerForce(world, id)
+            ? amount * playerWeight / 100 : amount;
         var hostile = places.Where(p => p.OwnerId is int id && rivals.Contains(id)).ToArray();
         var travelling = world.Simulation.Tasks.Where(t => t.Journey is not null && t.ForceId == owner)
             .Select(t => t.OfficerId).ToHashSet();
@@ -72,7 +76,7 @@ internal sealed record EnhancedCampaignPlan(int? TargetId, int? RallyId, long Ra
             .OrderByDescending(id => strength[id]).ThenBy(id => id).Cast<int?>().FirstOrDefault();
         var cities = places.Where(s => s.Kind == SettlementKind.City).ToArray();
         var threats = homes.ToDictionary(h => h.Id, h => hostile.Where(s => Near(s, h) && Mobile(s) > 0).ToArray());
-        var incoming = homes.ToDictionary(h => h.Id, h => attacks[h.Id].Where(u => u.OwnerId != owner).Sum(u => (long)u.Soldiers));
+        var incoming = homes.ToDictionary(h => h.Id, h => attacks[h.Id].Where(u => u.OwnerId != owner).Sum(u => Weight(u.Soldiers, u.OwnerId)));
 
         // A relief base cannot also draw down to zero. Reserve a real garrison there
         // before permitting another city to donate its last troops.
@@ -99,7 +103,7 @@ internal sealed record EnhancedCampaignPlan(int? TargetId, int? RallyId, long Ra
             long floor = covering.Contains(home.Id) ? 10000 : 5000;
             long Threat(SettlementState rival)
             {
-                long mobile = Mobile(rival);
+                long mobile = Weight(Mobile(rival), rival.OwnerId);
                 if (contested is null) return mobile;
                 // Uncommitted garrisons need time to sortie. A close staffed gate can
                 // punish a raid immediately, a distant army cannot all arrive at once.

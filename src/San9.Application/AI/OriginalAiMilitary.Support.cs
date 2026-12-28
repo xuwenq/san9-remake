@@ -22,7 +22,7 @@ internal sealed partial class OriginalAiMilitary
         return !route.Steps.Any(point => BuildingAlongRoute(point, building => !building.IsDestroyed && !building.IsDormant &&
             rules.TryPlace(building, out var place) &&
             (place.FacilityTypeId is int type && Policy.RouteObstacleFacilityIds.Contains(type) || building.Id != home.Id &&
-                building.OwnerId is int owner && OriginalAiStrategy.IsOpponent(World, unit.OwnerId, owner))) is not null);
+                building.OwnerId is int owner && OriginalAiStrategy.IsOpponent(World, unit.OwnerId, owner, engine.Companion))) is not null);
     }
 
     private SettlementState? RetreatBuildingTarget(UnitState unit)
@@ -197,21 +197,24 @@ internal sealed partial class OriginalAiMilitary
                 .Select(s => (Place: s, Pressure: PressureNear(s.Id, 20) - ReliefDefense(s)))
                 .Where(c => c.Pressure > 0).OrderByDescending(c => c.Pressure + (c.Place.Kind == SettlementKind.City ? 500000 : 0)))
             {
-                var candidates = Places.Where(s => s.Id != target.Place.Id && Near(s.Id, target.Place.Id) && s.Soldiers > 1000 &&
-                    People(s.Id).Length > 0)
+                var candidates = Places.Where(s => s.Id != target.Place.Id && (RelayRelief || Near(s.Id, target.Place.Id)) &&
+                    s.Soldiers > 1000 && People(s.Id).Length > 0)
                     .Select(s => (Place: s, Basic: Basic([Commanders(People(s.Id))[0]], true))).Where(c => c.Basic is not null)
                     .Select(c => (c.Place, Route: RouteFrom(c.Place, c.Basic!.Value.Land, c.Basic.Value.Naval,
                         new(MilitaryOrderKind.Return, null, target.Place.Id))))
-                    .Where(c => c.Route is { Obstacle: false, HostileBuilding: false }).OrderBy(c => c.Route!.CellCount).ToArray();
+                    .Where(c => c.Route is { Obstacle: false, HostileBuilding: false } &&
+                        (Near(c.Place.Id, target.Place.Id) || c.Route!.Days <= 30))
+                    .OrderBy(c => c.Route!.CellCount).ToArray();
                 foreach (var candidate in candidates)
                 {
                     long incoming = Pressure(candidate.Place.Id).Sum(u => (long)u.Soldiers);
-                    long usable = candidate.Place.Soldiers - Math.Max(Fortified(candidate.Place) ? 10000 : 0, incoming);
+                    long reserve = Fortified(candidate.Place) ? (RelayRelief ? 5000 : 10000) : 0;
+                    long usable = candidate.Place.Soldiers - Math.Max(reserve, incoming);
                     if (usable <= 0) continue;
                     var person = Commanders(People(candidate.Place.Id))
                         .FirstOrDefault(p => !ProtectRuler || p.Id != Force.LeaderId);
                     if (person is null) continue;
-                    uint cap = Fortified(candidate.Place) ? Math.Min(10000, Capacity(person)) : Capacity(person);
+                    uint cap = Fortified(candidate.Place) ? Math.Min(RelayRelief ? 20000u : 10000u, Capacity(person)) : Capacity(person);
                     uint amount = (uint)Math.Min(usable, cap);
                     if (!TryPlan(Deployment(candidate.Place, [person], amount,
                         new(MilitaryOrderKind.Return, null, target.Place.Id), target.Place, null, true, true))) continue;
@@ -264,13 +267,15 @@ internal sealed partial class OriginalAiMilitary
         var marching = World.Units.Where(u => Active(u) && Opponent(u.OwnerId) &&
                 u.EffectiveOrder is { Kind: MilitaryOrderKind.AttackSettlement, SettlementId: not null })
             .ToLookup(u => u.EffectiveOrder!.SettlementId!.Value);
+        int playerWeight = PlayerFocus ? 150 : 100;
+        long Weight(long amount, int? owner) => owner is int id && IsPlayerForce(id) ? amount * playerWeight / 100 : amount;
         var rearSurplus = new Dictionary<int, SupplySource>();
         foreach (var place in receivers)
         {
             // Military connections may be one-way. An enemy approach also makes the city unsafe.
             long localArmy = hostilePosts.Where(s => Near(place.Id, s.Id) || Near(s.Id, place.Id))
-                .Select(s => (long)s.Soldiers).DefaultIfEmpty().Max();
-            long attack = marching[place.Id].Sum(u => (long)u.Soldiers);
+                .Select(s => Weight(s.Soldiers, s.OwnerId)).DefaultIfEmpty().Max();
+            long attack = marching[place.Id].Sum(u => Weight(u.Soldiers, u.OwnerId));
             bool rally = place.Id == CampaignPlan?.RallyId;
             long reserve = CampaignPlan?.Reserve(place.Id) ?? 5000L;
             long committed = place.Soldiers + incoming.GetValueOrDefault(place.Id);

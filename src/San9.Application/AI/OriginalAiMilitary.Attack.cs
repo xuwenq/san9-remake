@@ -15,6 +15,7 @@ internal sealed partial class OriginalAiMilitary
     private static readonly int SkipUnwinnable =
         int.TryParse(System.Environment.GetEnvironmentVariable("SAN9_AI_SKIP_UNWINNABLE"), out int skipUnwinnable) &&
         skipUnwinnable is > 0 and <= 300 ? skipUnwinnable : 0;
+    private int AttackMoraleFloor => AggressiveAttacks ? 80 : AttackMorale;
     private long Defense(SettlementState target) => target.Soldiers + World.Units.Where(u => FieldUnit(u) &&
         !u.HasEnteredDailyCycle && u.ServicePlaceId == target.Id).Sum(u => (long)u.Soldiers);
     // Influence-map score: friendly nearby mass vs enemy defence. Higher = softer target / stronger local pressure.
@@ -39,10 +40,12 @@ internal sealed partial class OriginalAiMilitary
         var candidates = WorkSources.Where(s => City(s.Id) == city)
             .Concat(neighbors.Select(id => places.GetValueOrDefault(id)).OfType<SettlementState>())
             .Concat(Geography.Neighbors(target.Id).Where(p => neighbors.Contains(p.CityId))
-                .Select(p => places.GetValueOrDefault(p.Id)).OfType<SettlementState>())
-            .DistinctBy(s => s.Id);
-        int morale = Campaign.Sortie ? AttackMorale : 90;
-        return candidates.Where(s => s.Soldiers > 0 && s.Morale >= morale && HasClearAttackRoute(s, target)).ToArray();
+                .Select(p => places.GetValueOrDefault(p.Id)).OfType<SettlementState>());
+        if (UnlimitedSortie || AggressiveAttacks)
+            candidates = candidates.Concat(neighbors.SelectMany(id => CityNeighbors.Neighbors(id)).Distinct()
+                .Select(id => places.GetValueOrDefault(id)).OfType<SettlementState>());
+        int morale = AggressiveAttacks ? AttackMoraleFloor : Campaign.Sortie ? AttackMorale : 90;
+        return candidates.DistinctBy(s => s.Id).Where(s => s.Soldiers > 0 && s.Morale >= morale && HasClearAttackRoute(s, target)).ToArray();
     }
 
     private bool HasClearAttackRoute(SettlementState source, SettlementState target) =>
@@ -55,7 +58,7 @@ internal sealed partial class OriginalAiMilitary
         Dictionary<int, long>? enemyReserves = null;
         if (group == OriginalAiGroup.Favored && sources.Any(Fortified))
         {
-            var opponents = World.Forces.Where(f => OriginalAiStrategy.IsOpponent(World, Owner, f.Id))
+            var opponents = World.Forces.Where(f => OriginalAiStrategy.IsOpponent(World, Owner, f.Id, engine.Companion))
                 .Select(f => f.Id).ToHashSet();
             // Share one scan across sources, but rebuild for each plan's current world and excluded target.
             enemyReserves = World.Settlements.Where(s => s.Id != target.Id &&
@@ -88,6 +91,12 @@ internal sealed partial class OriginalAiMilitary
         if (World.Simulation.Alliance is { } alliance && alliance.MemberForceIds.Contains(Owner) && alliance.TargetForceId == target.OwnerId)
             return usable > defense * 75 / 100;
         if (Force.LeaderId is int ruler && Policy.AggressiveRulerIds.Contains(ruler)) return usable > defense;
+        if (GroupAttack && IsPlayerForce(target.OwnerId))
+            return usable > defense * (AggressiveAttacks ? 100 : 115) / 100;
+        if (AggressiveAttacks)
+            return usable > defense * (group == OriginalAiGroup.Favored ? 135 : 115) / 100 ||
+                group == OriginalAiGroup.ReducedActivity && soldiers >= 70000 &&
+                random.Percent((World.Officers.FirstOrDefault(p => p.Id == Force.LeaderId)?.Ambition ?? 0) + 5);
         if (group == OriginalAiGroup.Favored) return usable > defense * 150 / 100;
         return usable > defense * 125 / 100 || group == OriginalAiGroup.ReducedActivity && soldiers >= 70000 &&
             random.Percent((World.Officers.FirstOrDefault(p => p.Id == Force.LeaderId)?.Ambition ?? 0) + 5);
@@ -101,7 +110,8 @@ internal sealed partial class OriginalAiMilitary
         var counts = candidates.ToDictionary(s => s.Id, _ => 0);
         var output = new List<Allocation>();
         long need = 2 * Demand(target);
-        while (remaining.Count > 0 && output.Count < (request ? 2 : 5))
+        int allocationCap = request ? (UnlimitedSortie ? 4 : 2) : (UnlimitedSortie ? 12 : 5);
+        while (remaining.Count > 0 && output.Count < allocationCap)
         {
             int id = remaining.OrderByDescending(p => p.Value).First().Key;
             var source = candidates.Single(s => s.Id == id);
@@ -139,7 +149,7 @@ internal sealed partial class OriginalAiMilitary
         var obligation = World.Simulation.AttackRequests.FirstOrDefault(r => r.RequestedForceId == Owner && r.RemainingXun > 0);
         if (request && (obligation is null || !World.Forces.Any(f => f.Id == obligation.RequesterForceId && !f.IsEliminated))) return;
         var group = state.Forces.FirstOrDefault(f => f.ForceId == Owner)?.Group ?? OriginalAiGroup.Unassigned;
-        var cities = WorkSources.Where(s => s.Soldiers > 0 && s.Morale >= (request ? 70 : AttackMorale) && People(s.Id).Length > 0)
+        var cities = WorkSources.Where(s => s.Soldiers > 0 && s.Morale >= (request ? 70 : AttackMoraleFloor) && People(s.Id).Length > 0)
             .GroupBy(s => City(s.Id)).OrderByDescending(g => g.Sum(s => (long)s.Soldiers)).Select(g => g.Key).ToArray();
         HashSet<int>? assessedSorties = !request && Campaign.Sortie ? [] : null;
         if (request) cities = cities.Take(1).ToArray();
@@ -180,6 +190,9 @@ internal sealed partial class OriginalAiMilitary
                         ? Enumerable.Empty<SettlementState>()
                         : all.Where(s => s.Kind != SettlementKind.City).OrderBy(Defense));
             }
+            if (GroupAttack && !request)
+                targets = all.Where(s => s.Kind == SettlementKind.City && IsPlayerForce(s.OwnerId))
+                    .OrderBy(Defense).Concat(targets);
             var evaluated = new HashSet<int>();
             foreach (var originalTarget in targets.DistinctBy(s => s.Id).ToArray())
             {
@@ -188,7 +201,7 @@ internal sealed partial class OriginalAiMilitary
                 var target = World.Settlements.FirstOrDefault(s => s.Id == originalTarget.Id && Target(s));
                 if (target is null) continue;
                 var sources = WorkSources.Where(s => (request ? Near(s.Id, target.Id) : City(s.Id) == city) && s.Soldiers >= (request ? 10000 : 1) &&
-                    s.Morale >= (request ? 70 : AttackMorale) && People(s.Id).Length >= (request ? 2 : 1)).OrderByDescending(s => s.Soldiers).ToArray();
+                    s.Morale >= (request ? 70 : AttackMoraleFloor) && People(s.Id).Length >= (request ? 2 : 1)).OrderByDescending(s => s.Soldiers).ToArray();
                 // City requests may reinforce an existing attack; other buildings reject an existing friendly assignment.
                 if (request && sources.Length > 0 && target.Kind != SettlementKind.City && World.Units.Any(u =>
                     FieldUnit(u) && u.OwnerId == Owner && u.EffectiveOrder?.SettlementId == target.Id)) return;
@@ -210,9 +223,9 @@ internal sealed partial class OriginalAiMilitary
                 }
                 if (assessedSorties is not null)
                 {
-                    if (sources.Length > 0 && assessedSorties.Add(target.Id) && LaunchSortie(target, originalTarget.Id, sources, out bool occupation) && !occupation)
-                        break;
-                    continue;
+                    if (sources.Length == 0 || !assessedSorties.Add(target.Id)) continue;
+                    if (LaunchSortie(target, originalTarget.Id, sources, out bool occupation) && !occupation) break;
+                    if (occupation || !AggressiveAttacks) continue;
                 }
                 if (sources.Length == 0 || !request && !Strength(target, sources, group))
                 {
@@ -261,7 +274,7 @@ internal sealed partial class OriginalAiMilitary
                             $"owner={target.OwnerId} def={Defense(target)} soldiers={command.Soldiers} reserve={Reserve(source)}");
                     }
                 }
-                break;
+                if (!UnlimitedSortie || request) break;
             }
         }
     }

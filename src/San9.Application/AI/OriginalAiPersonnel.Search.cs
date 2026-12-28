@@ -20,9 +20,12 @@ internal sealed partial class OriginalAiPersonnel
             return content.RegionCityIds.TryGetValue(id, out int cityId) &&
                 settlements.TryGetValue(cityId, out var city) && !city.IsDormant && BelongsToCorps(city, corps);
         }).ToHashSet();
+        var treasureRegions = engine.Companion.ComputerSearchTreasures
+            ? World.Treasures.Select(t => t.RegionId).OfType<int>().ToHashSet() : [];
         district.IntersectWith(World.Officers.Where(p => !p.IsDormant && p.Status == OfficerStatus.Undiscovered)
-            .Select(p => p.SettlementId ?? p.RegionId).OfType<int>());
-        var targets = legalPlaces.Where(district.Contains).ToList();
+            .Select(p => p.SettlementId ?? p.RegionId).OfType<int>().Concat(treasureRegions));
+        var targets = legalPlaces.Where(district.Contains)
+            .OrderByDescending(id => treasureRegions.Contains(id)).ThenBy(id => id).ToList();
         var actors = Actors(45).Select(p => p.Id).Where(actor => targets.Any(target =>
             engine.GetPersonnelJourney(Owner, actor, target, PersonnelJourneyKind.Search, includeAdvice: false)
                 .DistanceDays is >= 0 and <= MaximumSearchJourneyDays)).ToList();

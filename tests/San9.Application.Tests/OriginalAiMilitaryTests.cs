@@ -50,7 +50,8 @@ public sealed partial class OriginalAiMilitaryTests
         internal OriginalAiState State { get; }
         internal List<GameCommand> Commands { get; } = [];
         internal Harness(ScenarioInitialState content, Func<WorldSnapshot, WorldSnapshot>? change = null, Func<int, int>? draw = null, bool reject = false,
-            Func<GameCommand, bool>? rejectCommand = null, bool automaticContext = false, bool enhanced = false)
+            Func<GameCommand, bool>? rejectCommand = null, bool automaticContext = false, bool enhanced = false,
+            CompanionSettings? companion = null)
         {
             var definition = new ScenarioSessionDefinition(content);
             var world = definition.CreateWorld(190).CreateSnapshot();
@@ -62,6 +63,7 @@ public sealed partial class OriginalAiMilitaryTests
             };
             Engine = GameSession.EngineFactory(content)(WorldState.Restore(change?.Invoke(world) ?? world));
             if (automaticContext) Engine.ConfigureCompanion(new() { PlayerCorpsAutomation = PlayerCorpsAutomationMode.Full });
+            if (companion is not null) Engine.ConfigureCompanion(companion);
             var context = new CommandContext(automaticContext ? CorpsControl.ControllerId(1) : "player");
             var rules = definition.Rules.Military!;
             Military = new(Engine, content, rules, definition.Rules,

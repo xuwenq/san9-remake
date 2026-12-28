@@ -21,13 +21,13 @@ internal static class OriginalAiTurnRunner
         Func<SimulationEngine, ScenarioInitialState, MilitaryRulebook, ScenarioRules, OriginalAiGeographyContext,
             OriginalAiTerrainRoutes, int, CommandContext, OriginalAiRandom,
             Func<GameCommand, PreparedDeployment?, bool>, OriginalAiMilitary>? militaryFactory = null,
-        Func<WorldSnapshot, CorpsState, OriginalAiState, OriginalAiGeography, OriginalAiRandom, OriginalAiCorpsState>? prepareCorps = null)
+        Func<WorldSnapshot, CorpsState, OriginalAiState, OriginalAiGeography, OriginalAiRandom, CompanionSettings, OriginalAiCorpsState>? prepareCorps = null)
     {
         var createMilitary = militaryFactory;
         var cursor = state.Continuation;
         if (cursor is null)
         {
-            state = OriginalAiStrategy.PrepareGlobal(engine.Snapshot, state);
+            state = OriginalAiStrategy.PrepareGlobal(engine.Snapshot, state, engine.Companion);
             PlayerDomesticAutomation.Run(engine, definition, seat, state, events, reports);
             cursor = new(seat, engine.Snapshot.Corps.Where(c => c.OwnerId == seat.ForceId)
                 .OrderByDescending(c => c.IsRoot).Select(c => c.Id).ToImmutableArray(), [], 0, false, 0,
@@ -55,7 +55,7 @@ internal static class OriginalAiTurnRunner
             var random = new OriginalAiRandom(stream);
             var strategy = cursor.Prepared ? state.Corps.Single(c => c.CorpsId == corps.Id) :
                 (prepareCorps ?? OriginalAiStrategy.PrepareCorps)(
-                    engine.Snapshot, corps, state, geography, random);
+                    engine.Snapshot, corps, state, geography, random, engine.Companion);
             if (!cursor.Prepared)
             {
                 state = state with { Corps = state.Corps.Where(c => c.CorpsId != corps.Id).Append(strategy).OrderBy(c => c.CorpsId).ToImmutableArray() };
@@ -71,6 +71,13 @@ internal static class OriginalAiTurnRunner
                 int training = secondary.IndexOf(OriginalAiWork.Train);
                 secondary = secondary.Insert(training >= 0 ? training : 0, OriginalAiWork.Recruit);
             }
+            bool aggressiveRecruit = seat.Kind == ControllerKind.Automatic && !force.IsBarbarian &&
+                engine.Companion.ComputerAggressiveRecruit;
+            if (aggressiveRecruit && !secondary.Contains(OriginalAiWork.Recruit))
+            {
+                int training = secondary.IndexOf(OriginalAiWork.Train);
+                secondary = secondary.Insert(training >= 0 ? training : 0, OriginalAiWork.Recruit);
+            }
             var campaign = seat.Kind == ControllerKind.Automatic && seat.AiKind == AiKind.Enhanced && !force.IsBarbarian
                 ? EnhancedCampaignPolicy.Current : EnhancedCampaignPolicy.Disabled;
             bool mobilize = campaign.Mobilization;
@@ -80,7 +87,7 @@ internal static class OriginalAiTurnRunner
                 engine.Snapshot.Simulation.Alliance?.MemberForceIds.Contains(seat.ForceId) != true &&
                 !engine.Snapshot.Simulation.AttackRequests.Any(r => r.RequestedForceId == seat.ForceId && r.RemainingXun > 0)
                 ? EnhancedCampaignPlan.Build(engine.Snapshot, corps, geography, definition.MilitaryRules,
-                    state.Enhanced?.Corps.GetValueOrDefault(corps.Id), definition.Rules.MilitaryCities) : null;
+                    state.Enhanced?.Corps.GetValueOrDefault(corps.Id), definition.Rules.MilitaryCities, engine.Companion) : null;
             var campaignPlan = Plan();
             var works = (force.IsBarbarian ? BarbarianFirst : corps.IsRoot ? RootFirst : ChildFirst)
                 .Concat(secondary).Append(OriginalAiWork.Residual).ToArray();
@@ -147,6 +154,11 @@ internal static class OriginalAiTurnRunner
                     engine.Companion.DisableComputerRewardTimingRestrictions;
                 if (campaign != EnhancedCampaignPolicy.Disabled)
                     rule = campaign.Timing(work, rule, engine.Clock == simulation.Started);
+                if (seat.Kind == ControllerKind.Automatic && engine.Companion.ComputerAttackNoOpeningWait &&
+                    work == OriginalAiWork.Attack)
+                    rule = rule with { OpeningWaitDays = 0 };
+                if (aggressiveRecruit && work == OriginalAiWork.Recruit)
+                    rule = rule with { OpeningWaitDays = 0 };
                 if (!unrestrictedRewardTiming &&
                     !OriginalAiWorkGate.Calendar(engine.Clock, simulation.Started, forceState.SchedulingKey, rule, advanced))
                 {
@@ -172,7 +184,8 @@ internal static class OriginalAiTurnRunner
                     };
                     var result = mobilize && activity is DomesticActivity.Recruit or DomesticActivity.Patrol or DomesticActivity.Train
                         ? EnhancedMobilization.Develop(activity, limit, Capture, Develop, engine.Snapshot, engine.Companion)
-                        : OriginalDomesticWork.Run(activity, limit, Capture, () => random.Next(100), Develop);
+                        : OriginalDomesticWork.Run(activity, limit, Capture, () => random.Next(100), Develop,
+                            aggressiveRecruit && activity == DomesticActivity.Recruit);
                     Report(result.ToReport(corps.Id, work));
                 }
                 else if (work == OriginalAiWork.Trade)

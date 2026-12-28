@@ -11,7 +11,7 @@ internal sealed partial class OriginalAiMilitary
         OriginalAiCorpsState strategy)
     {
         if (candidates.Length == 0) return [];
-        var origins = WorkSources.Where(s => City(s.Id) == originCity && s.Morale >= AttackMorale && People(s.Id).Length >= 2)
+        var origins = WorkSources.Where(s => City(s.Id) == originCity && s.Morale >= AttackMoraleFloor && People(s.Id).Length >= 2)
             .OrderByDescending(s => s.Soldiers).ThenBy(s => s.Id).ToArray();
         if (origins.Length == 0) return [];
         var cities = candidates.Where(s => s.Kind == SettlementKind.City).ToArray();

@@ -24,6 +24,22 @@ public sealed record CompanionSettings
     public bool RememberSortiePolicies { get; init; } = true;
     [JsonRequired] public bool DisableComputerForceConsolidation { get; init; }
     [JsonRequired] public bool DisableComputerRewardTimingRestrictions { get; init; }
+    /// <summary>电脑群攻：电脑势力把玩家视为敌对目标，优先集中攻击玩家城池。</summary>
+    public bool ComputerGroupAttack { get; init; }
+    /// <summary>电脑积极进攻：降低进攻兵力门槛、允许落单攻势回退到常规出兵并放宽士气限制。</summary>
+    public bool ComputerAggressiveAttacks { get; init; }
+    /// <summary>电脑出征部队数目不限：一次攻势可由更多来源与主将分批出征。</summary>
+    public bool ComputerUnlimitedSortie { get; init; }
+    /// <summary>允许电脑接力救援：被攻击据点可从更远、更多的来源连续派兵救援。</summary>
+    public bool ComputerRelayRelief { get; init; }
+    /// <summary>电脑与玩家势力接壤时重点部署兵力：前线威胁评估提高对玩家兵力的权重。</summary>
+    public bool ComputerFrontierFocusPlayer { get; init; }
+    /// <summary>电脑可探索宝物：电脑势力探索时把埋藏宝物的地域纳入目标，并允许其发现宝物。</summary>
+    public bool ComputerSearchTreasures { get; init; }
+    /// <summary>电脑更积极征兵：取消征兵所需的士气/低兵力门槛，并在内政阶段优先安排征兵。</summary>
+    public bool ComputerAggressiveRecruit { get; init; }
+    /// <summary>电脑出征取消开局等待：进攻工作从开局即可执行。</summary>
+    public bool ComputerAttackNoOpeningWait { get; init; }
     /// <summary>开启后，等待中的小兵候选跳过激活概率闸门（必提拔）。</summary>
     public bool TraineeAlwaysActivate { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

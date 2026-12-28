@@ -104,7 +104,7 @@ internal static class EnhancedArchitecture
         private static double S(double value, double centre, double width) =>
             1.0 / (1.0 + System.Math.Exp(-(value - centre) / width));
         internal static OriginalAiCorpsState PrepareCorps(WorldSnapshot world, CorpsState corps, OriginalAiState state,
-            OriginalAiGeography geography, OriginalAiRandom random)
+            OriginalAiGeography geography, OriginalAiRandom random, CompanionSettings? companion = null)
         {
             var parameters = Parameters.FromEnvironment();
             var memory = state.Enhanced ?? EnhancedAiMemory.Empty;
@@ -115,7 +115,7 @@ internal static class EnhancedArchitecture
                 (s.CorpsId == corps.Id || s.CorpsId is null && corps.IsRoot)).ToArray();
             var metrics = OriginalAiStrategy.Readiness(direct);
             int Relation(int from, int to) => world.Relations.FirstOrDefault(r => r.FirstId == System.Math.Min(from, to) && r.SecondId == System.Math.Max(from, to))?.Value ?? 50;
-            bool Opponent(int id) => OriginalAiStrategy.IsOpponent(world, owner.Id, id);
+            bool Opponent(int id) => OriginalAiStrategy.IsOpponent(world, owner.Id, id, companion);
             var frontier = direct.Where(s => geography.Frontier(s.Id, owner.Id)).ToArray();
             var neighbors = direct.SelectMany(s => geography.Neighbors(s.Id)).Select(p => p.OwnerId).OfType<int>()
                 .Where(Opponent).Distinct().ToArray();

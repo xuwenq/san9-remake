@@ -155,18 +155,27 @@ internal sealed partial class OriginalAiMilitary(SimulationEngine engine, Scenar
     private uint Capacity(OfficerState p) => CommanderCapacity.Read(Force, p, Governance);
     private int City(int place) => content.RegionCityIds.GetValueOrDefault(place, place);
     private bool Near(int first, int second) => City(first) == City(second) || CityNeighbors.AreNeighbors(City(first), City(second));
+    private bool GroupAttack => engine.Companion.ComputerGroupAttack;
+    private bool AggressiveAttacks => engine.Companion.ComputerAggressiveAttacks;
+    private bool UnlimitedSortie => engine.Companion.ComputerUnlimitedSortie;
+    private bool RelayRelief => engine.Companion.ComputerRelayRelief;
+    private bool PlayerFocus => engine.Companion.ComputerFrontierFocusPlayer;
+    private bool IsPlayerForce(int? owner) => owner is int id && OriginalAiStrategy.IsPlayerForce(World, id);
     private bool Opponent(int? owner) => owner is int id && (World.Forces.FirstOrDefault(f => f.Id == id)?.IsBarbarian == true
-        ? id != Owner : OriginalAiStrategy.IsOpponent(World, Owner, id));
+        ? id != Owner : OriginalAiStrategy.IsOpponent(World, Owner, id, engine.Companion));
     private bool Target(SettlementState s) => !s.IsDormant && !s.IsDestroyed && s.OwnerId != Owner &&
-        (s.OwnerId is null || OriginalAiStrategy.IsOpponent(World, Owner, s.OwnerId.Value));
+        (s.OwnerId is null || OriginalAiStrategy.IsOpponent(World, Owner, s.OwnerId.Value, engine.Companion));
     private bool Fortified(SettlementState s) => s.Kind == SettlementKind.City ||
         rules.TryPlace(s, out var p) && p.FacilityTypeId is int type && Policy.FortifiedFacilityIds.Contains(type);
+    private bool BordersPlayer(SettlementState s) => PlayerFocus && World.Settlements.Any(p => p.Id != s.Id &&
+        !p.IsDormant && !p.IsDestroyed && IsPlayerForce(p.OwnerId) && Near(s.Id, p.Id));
     private long BuildingReserve(SettlementState s)
     {
         Refresh();
         if (!Geography.Frontier(s.Id, Owner)) return 0;
         long amount = s.Kind == SettlementKind.City ? Policy.FrontierCityReserve : rules.TryPlace(s, out var place) &&
             place.FacilityTypeId is int type ? Policy.FrontierFacilityReserves.GetValueOrDefault(type) : 0;
+        if (BordersPlayer(s)) amount = amount * 3 / 2;
         return (Math.Min(150000, amount) + 2499) / 2500 * 2500;
     }
     private long Reserve(SettlementState s)
@@ -174,7 +183,10 @@ internal sealed partial class OriginalAiMilitary(SimulationEngine engine, Scenar
         Refresh();
         if (!reserves.TryGetValue(s.Id, out long reserve))
         {
-            reserve = Math.Max(Fortified(s) ? 10000L : 0, Pressure(s.Id).Sum(u => (long)u.Soldiers) * 2 / 3);
+            long pressure = Pressure(s.Id).Sum(u => PlayerFocus && IsPlayerForce(u.OwnerId)
+                ? (long)u.Soldiers * 3 / 2 : (long)u.Soldiers);
+            reserve = Math.Max(Fortified(s) ? 10000L : 0, pressure * 2 / 3);
+            if (BordersPlayer(s)) reserve = reserve * 3 / 2;
             // Enhanced strategic balance: the ruler's city is the force's survival anchor.
             // Seeds 1 and 3 lost 42 (or the whole force) after the capital was drained for
             // early attacks. Keep a 30k floor there; original AI is untouched.
