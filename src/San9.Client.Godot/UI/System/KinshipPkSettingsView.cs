@@ -228,9 +228,9 @@ public partial class KinshipPkSettingsView : SettingsView
             int forceId = force.ForceId;
             Option("原版", 0, row, () => SetAiKind(forceId, AiKind.Original),
                 () => _aiDraft.GetValueOrDefault(forceId, AiKind.Original) == AiKind.Original);
-            Option("小兵AI", 1, row, () => SetAiKind(forceId, AiKind.Enhanced),
+            Option("小兵", 1, row, () => SetAiKind(forceId, AiKind.Enhanced),
                 () => _aiDraft.GetValueOrDefault(forceId, AiKind.Original) == AiKind.Enhanced);
-            Option("老兵AI", 2, row, () => SetAiKind(forceId, AiKind.Mushu),
+            Option("老兵", 2, row, () => SetAiKind(forceId, AiKind.Mushu),
                 () => _aiDraft.GetValueOrDefault(forceId, AiKind.Original) == AiKind.Mushu);
             row++;
         }

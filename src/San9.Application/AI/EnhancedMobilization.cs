@@ -11,7 +11,7 @@ internal static class EnhancedMobilization
     {
         int first = Array.FindIndex(batch.ToArray(), work => work <= OriginalAiWork.Train);
         if (first < 0) return batch;
-        OriginalAiWork[] priority = [OriginalAiWork.Recruit, OriginalAiWork.Train, OriginalAiWork.Patrol];
+        OriginalAiWork[] priority = [OriginalAiWork.Recruit, OriginalAiWork.Train, OriginalAiWork.Commerce, OriginalAiWork.Cultivation, OriginalAiWork.Patrol];
         var ordered = priority.Where(work => batch.Contains(work) || work == OriginalAiWork.Recruit && recruitAtHome);
         return [.. batch.Take(first), .. ordered, .. batch.Skip(first).Where(work => !priority.Contains(work))];
     }

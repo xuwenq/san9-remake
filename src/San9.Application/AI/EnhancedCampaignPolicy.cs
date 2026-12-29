@@ -12,11 +12,14 @@ internal sealed record EnhancedCampaignPolicy(bool Offices, bool Mobilization, b
         Select(EnhancedArchitecture.Route(), Environment.GetEnvironmentVariable("SAN9_AI_CAMPAIGN"));
 
     // A/B controls change no seat, save field or random key. Separate research routes keep their own policies.
-    internal static EnhancedCampaignPolicy Select(string? route, string? variant) =>
-        route is not (null or "combo") || variant == "0" ? Disabled :
-        new(variant != "no-offices", variant != "no-mobilization", variant != "no-targets",
-            variant != "no-sortie", variant != "no-supply", variant != "no-strategy", variant != "no-talent",
-            variant != "no-counsel", variant != "no-redeploy");
+    internal static EnhancedCampaignPolicy Select(string? route, string? variant)
+    {
+        if (route is not (null or "combo") || variant == "0") return Disabled;
+        var disabled = (variant ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
+        return new(!disabled.Contains("no-offices"), !disabled.Contains("no-mobilization"), !disabled.Contains("no-targets"),
+            !disabled.Contains("no-sortie"), !disabled.Contains("no-supply"), !disabled.Contains("no-strategy"),
+            !disabled.Contains("no-talent"), !disabled.Contains("no-counsel"), !disabled.Contains("no-redeploy"));
+    }
 
     internal ImmutableArray<OriginalAiWork> Schedule(ImmutableArray<OriginalAiWork> batch,
         OriginalAiMode mode, CorpsDelegation delegation)
