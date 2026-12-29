@@ -107,7 +107,7 @@ public partial class CompanionSettingsView
             new("电脑AI增强",
             [
                 new ToggleOption("电脑群攻",
-                    "电脑势力把玩家视为敌对目标，优先集中攻击玩家城池；已有同盟或玩家主动请求的进攻仍按原规则处理。",
+                    "电脑势力对好感度较低的玩家势力优先集中攻击；高好感/信赖的势力不会被强行树敌；同盟与玩家主动请求仍按原规则处理。",
                     settings => settings.ComputerGroupAttack,
                     (settings, value) => settings with { ComputerGroupAttack = value }),
                 new ToggleOption("电脑积极进攻",

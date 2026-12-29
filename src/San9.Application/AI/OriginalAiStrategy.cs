@@ -22,8 +22,7 @@ internal static class OriginalAiStrategy
         }
         if (world.Simulation.AttackRequests.Any(r => r.RequestedForceId == owner && r.RequesterForceId == target ||
             r.RequestedForceId == target && r.RequesterForceId == owner)) return false;
-        // 电脑群攻：电脑势力始终把玩家视为可攻击目标（同盟成员与玩家主动请求除外）。
-        if (companion?.ComputerGroupAttack == true && IsPlayerForce(world, target) && !IsPlayerForce(world, owner)) return true;
+        // 电脑群攻只改变优先目标，不强行把高好感/信赖的玩家势力变成敌人；是否敌对仍由关系值决定。
         return (world.Relations.FirstOrDefault(r => r.FirstId == Math.Min(owner, target) && r.SecondId == Math.Max(owner, target))?.Value ?? 50) / 20 < 3;
     }
     internal static OriginalAiState PrepareGlobal(WorldSnapshot world, OriginalAiState state, CompanionSettings? companion = null)
