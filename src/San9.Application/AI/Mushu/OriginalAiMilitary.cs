@@ -20,6 +20,14 @@ internal sealed partial class OriginalAiMilitary(SimulationEngine engine, Scenar
     private int FrenzyLevel => forceFrenzyLevel ?? (forceFrenzy is { } forced
         ? (forced ? 2 : 0)
         : OriginalAiFrenzy.Level(engine.Companion, World));
+    private bool GroupAttack => engine.Companion.ComputerGroupAttack;
+    private bool AggressiveAttacks => engine.Companion.ComputerAggressiveAttacks;
+    private bool UnlimitedSortie => engine.Companion.ComputerUnlimitedSortie;
+    private bool RelayRelief => engine.Companion.ComputerRelayRelief;
+    private bool PlayerFocus => engine.Companion.ComputerFrontierFocusPlayer;
+    private bool IsPlayerForce(int? owner) => owner is int id && OriginalAiStrategy.IsPlayerForce(World, id);
+    private long PlayerWeight(long amount, int? owner) => PlayerFocus && IsPlayerForce(owner) ? amount * 3 / 2 : amount;
+    private int AttackMoraleFloor => AggressiveAttacks ? 80 : FrenzyLevel >= 3 ? 88 : 90;
     private bool Frenzy => FrenzyLevel > 0;
     /// <summary>R1.48：混战 I 稳健（原 1.47 的 II 档）、II 强攻（放开吞吐）、III 疯狂（吞吐+高压）。</summary>
     private int FrenzyReservePercent => FrenzyLevel switch { 1 => 25, _ => 12 };
@@ -172,19 +180,28 @@ internal sealed partial class OriginalAiMilitary(SimulationEngine engine, Scenar
         (s.OwnerId is null || OriginalAiStrategy.IsOpponent(World, Owner, s.OwnerId.Value));
     private bool Fortified(SettlementState s) => s.Kind == SettlementKind.City ||
         rules.TryPlace(s, out var p) && p.FacilityTypeId is int type && Policy.FortifiedFacilityIds.Contains(type);
+    private bool BordersPlayer(SettlementState s) => PlayerFocus && World.Settlements.Any(p => p.Id != s.Id &&
+        !p.IsDormant && !p.IsDestroyed && IsPlayerForce(p.OwnerId) && Near(s.Id, p.Id));
     private long BuildingReserve(SettlementState s)
     {
         Refresh();
         if (!Geography.Frontier(s.Id, Owner)) return 0;
         long amount = s.Kind == SettlementKind.City ? Policy.FrontierCityReserve : rules.TryPlace(s, out var place) &&
             place.FacilityTypeId is int type ? Policy.FrontierFacilityReserves.GetValueOrDefault(type) : 0;
+        if (BordersPlayer(s)) amount = amount * 3 / 2;
         return (Math.Min(150000, amount) + 2499) / 2500 * 2500;
     }
     private long Reserve(SettlementState s)
     {
         Refresh();
         if (!reserves.TryGetValue(s.Id, out long reserve))
-            reserves[s.Id] = reserve = Math.Max(Fortified(s) ? 10000L : 0, Pressure(s.Id).Sum(u => (long)u.Soldiers) * 2 / 3);
+        {
+            long pressure = Pressure(s.Id).Sum(u => PlayerFocus && IsPlayerForce(u.OwnerId)
+                ? (long)u.Soldiers * 3 / 2 : (long)u.Soldiers);
+            reserve = Math.Max(Fortified(s) ? 10000L : 0, pressure * 2 / 3);
+            if (BordersPlayer(s)) reserve = reserve * 3 / 2;
+            reserves[s.Id] = reserve;
+        }
         return reserve;
     }
     private GameCommand Command(Func<Guid, int, long, GameCommand> create)

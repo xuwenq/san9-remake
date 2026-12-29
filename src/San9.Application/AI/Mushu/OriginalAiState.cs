@@ -87,7 +87,7 @@ public sealed record MushuAiState
         return new() { Policy = MushuPolicy(content.OriginalAi), Forces = forces, NextSchedulingKey = next };
     }
 
-    /// <summary>木梳AI固定采用 R1.56 的人事节奏（招揽/策反/离间 90/20 → 60/10）；仅在剧本保持默认值时覆盖，不改共享内容。</summary>
+    /// <summary>老兵AI（原木梳）固定采用 R1.56 的人事节奏（招揽/策反/离间 90/20 → 60/10）；仅在剧本保持默认值时覆盖，不改共享内容。</summary>
     private static OriginalAiDefinition MushuPolicy(OriginalAiDefinition source)
     {
         static OriginalAiWorkRule Faster(OriginalAiWorkRule rule) =>

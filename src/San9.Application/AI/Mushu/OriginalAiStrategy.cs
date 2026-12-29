@@ -8,6 +8,9 @@ namespace San9.Application.AI.Mushu;
 /// <summary>Strategy preparation from public force facts, direct-corps aggregates and declared geography.</summary>
 internal static class OriginalAiStrategy
 {
+    internal static bool IsPlayerForce(WorldSnapshot world, int forceId) =>
+        world.Simulation.Controls.Any(c => c.ForceId == forceId && c.Kind == ControllerKind.Player);
+
     internal static bool IsOpponent(WorldSnapshot world, int owner, int target)
     {
         bool frenzy = OriginalAiFrenzy.Active(world);
@@ -76,7 +79,7 @@ internal static class OriginalAiStrategy
     }
 
     internal static MushuAiCorpsState PrepareCorps(WorldSnapshot world, CorpsState corps, MushuAiState state,
-        OriginalAiGeography geography, OriginalAiRandom random)
+        OriginalAiGeography geography, OriginalAiRandom random, CompanionSettings? companion = null)
     {
         var previous = state.Corps.FirstOrDefault(c => c.CorpsId == corps.Id) ?? new(corps.Id, OriginalAiMode.General, null, null);
         var owner = world.Forces.Single(f => f.Id == corps.OwnerId);
@@ -133,6 +136,15 @@ internal static class OriginalAiStrategy
             if (allianceTarget is int ally) return Mode(OriginalAiMode.TargetForce, ally);
         }
         if (requestTarget is int request) return Mode(OriginalAiMode.TargetSettlement, settlement: request);
+        if (companion?.ComputerGroupAttack == true && !owner.IsBarbarian && !IsPlayerForce(world, owner.Id))
+        {
+            var playerNeighbors = direct.SelectMany(s => geography.Neighbors(s.Id))
+                .Where(p => p.OwnerId is int id && id != owner.Id && IsPlayerForce(world, id) && Valid(id) && Opponent(id))
+                .GroupBy(p => p.OwnerId!.Value)
+                .OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+                .Select(g => (int?)g.Key).FirstOrDefault();
+            if (playerNeighbors is int playerTarget) return Mode(OriginalAiMode.TargetForce, playerTarget);
+        }
         if (OriginalAiFrenzy.Active(world))
         {
             // R1.14 攻略倾向：先统一本州，再清掉已经踩进去的后方州，最后才开新州。
@@ -142,7 +154,7 @@ internal static class OriginalAiStrategy
             // R1.11 混战档：不再等关系降到 40 以下，也不因没有“边境”而进入不攻击的 NoFrontier。
             // 每个势力都从实际相邻势力里挑一个开战，异族同样主动出击。
             var neighbours = direct.SelectMany(s => geography.Neighbors(s.Id)).Select(p => p.OwnerId).OfType<int>()
-                .Where(id => id != owner.Id && Valid(id) && !AllianceMember(id)).Distinct().ToArray();
+                .Where(id => id != owner.Id && Valid(id) && !AllianceMember(id) && Opponent(id)).Distinct().ToArray();
             if (neighbours.Length > 0)
             {
                 int target = neighbours.OrderBy(id => Relation(owner.Id, id))

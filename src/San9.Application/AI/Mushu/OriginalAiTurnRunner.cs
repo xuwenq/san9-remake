@@ -60,7 +60,7 @@ internal static class OriginalAiTurnRunner
                 FormattableString.Invariant($"original-ai:{corps.Id}:{engine.Clock.DayNumber}")));
             var random = new OriginalAiRandom(stream);
             var strategy = cursor.Prepared ? state.Corps.Single(c => c.CorpsId == corps.Id) :
-                OriginalAiStrategy.PrepareCorps(planning.World, corps, state, geography, random);
+                OriginalAiStrategy.PrepareCorps(planning.World, corps, state, geography, random, engine.Companion);
             if (!cursor.Prepared)
             {
                 state = state with { Corps = state.Corps.Where(c => c.CorpsId != corps.Id).Append(strategy).OrderBy(c => c.CorpsId).ToImmutableArray() };
@@ -72,6 +72,13 @@ internal static class OriginalAiTurnRunner
             if (!force.IsBarbarian && corps.Delegation is DomesticDelegation &&
                 OriginalAiActionPermissions.CorpsOptions(engine.Snapshot, engine.Companion, seat.ForceId).DomesticDelegationRecruitment &&
                 !secondary.Contains(OriginalAiWork.Recruit))
+            {
+                int training = secondary.IndexOf(OriginalAiWork.Train);
+                secondary = secondary.Insert(training >= 0 ? training : 0, OriginalAiWork.Recruit);
+            }
+            bool aggressiveRecruit = seat.Kind == ControllerKind.Automatic && !force.IsBarbarian &&
+                engine.Companion.ComputerAggressiveRecruit;
+            if (aggressiveRecruit && !secondary.Contains(OriginalAiWork.Recruit))
             {
                 int training = secondary.IndexOf(OriginalAiWork.Train);
                 secondary = secondary.Insert(training >= 0 ? training : 0, OriginalAiWork.Recruit);
@@ -142,7 +149,13 @@ internal static class OriginalAiTurnRunner
                 bool militaryReview = definition.MilitaryRules is not null && seat.Kind == ControllerKind.Automatic &&
                     work is (OriginalAiWork.Retreat or OriginalAiWork.Deploy);
                 bool emptyFacilityReview = seat.Kind == ControllerKind.Automatic && work == OriginalAiWork.MoveOfficers;
-                bool calendar = work == OriginalAiWork.Attack && OriginalAiFrenzy.Level(engine.Companion, engine.Snapshot) > 0 || militaryReview || unrestrictedRewardTiming ||
+                if (aggressiveRecruit && work == OriginalAiWork.Recruit)
+                    rule = rule with { OpeningWaitDays = 0 };
+                bool noAttackWait = seat.Kind == ControllerKind.Automatic && engine.Companion.ComputerAttackNoOpeningWait &&
+                    work == OriginalAiWork.Attack;
+                if (noAttackWait) rule = rule with { OpeningWaitDays = 0 };
+                bool calendar = work == OriginalAiWork.Attack && OriginalAiFrenzy.Level(engine.Companion, engine.Snapshot) > 0 || noAttackWait ||
+                    militaryReview || unrestrictedRewardTiming ||
                     OriginalAiWorkGate.Calendar(engine.Clock, simulation.Started, forceState.SchedulingKey, rule, advanced);
                 if (!calendar && !emptyFacilityReview)
                 {
@@ -168,7 +181,8 @@ internal static class OriginalAiTurnRunner
                         OriginalAiWork.Train => DomesticActivity.Train,
                         _ => throw new InvalidOperationException("Unsupported domestic work."),
                     };
-                    var result = OriginalDomesticWork.Run(activity, limit, Capture, () => random.Next(100), Develop);
+                    var result = OriginalDomesticWork.Run(activity, limit, Capture, () => random.Next(100), Develop,
+                        aggressiveRecruit && activity == DomesticActivity.Recruit);
                     Report(result.ToReport(corps.Id, work));
                 }
                 else if (work == OriginalAiWork.Trade)

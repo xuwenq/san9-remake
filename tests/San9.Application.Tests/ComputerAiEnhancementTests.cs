@@ -7,6 +7,7 @@ using San9.Application.Persistence;
 using San9.Content.Scenarios;
 using San9.Core.Domain;
 using San9.Core.Simulation;
+using Veteran = San9.Application.AI.Mushu;
 
 namespace San9.Application.Tests;
 
@@ -71,6 +72,37 @@ public sealed class ComputerAiEnhancementTests
         var roundTrip = StrictJson.Deserialize<CompanionSettings>(Encoding.UTF8.GetBytes(json));
         Assert.True(roundTrip.ComputerGroupAttack);
         Assert.True(roundTrip.ComputerSearchTreasures);
+    }
+
+    [Theory]
+    [InlineData(90, false)]
+    [InlineData(50, true)]
+    public void VeteranAiGroupAttackAlsoRespectsRelationAndPrioritizesHostilePlayer(int relation, bool attacksPlayer)
+    {
+        var basis = G01ScenarioTests.Fixture();
+        var content = basis with
+        {
+            Information = basis.Information with { Relations = [new(1, 2, relation)] },
+            CityConnections = [new(1, 2), new(2, 1)],
+            RegionCityIds = new() { [1] = 1, [2] = 2 },
+            RegionNameKeys = new() { [1] = "region.1", [2] = "region.2" }
+        };
+        var session = GameSession.Start(content, 190, playerForceIds: [2]);
+        var world = session.Snapshot;
+        var enabled = CompanionSettings.Default with { ComputerGroupAttack = true };
+        var state = Veteran.MushuAiState.Create(content);
+        var geography = new Veteran.OriginalAiGeography(content, null, world);
+        var result = Veteran.OriginalAiStrategy.PrepareCorps(world, world.Corps.Single(c => c.Id == 1), state, geography,
+            new Veteran.OriginalAiRandom(_ => 0), enabled);
+        if (attacksPlayer)
+        {
+            Assert.Equal(OriginalAiMode.TargetForce, result.Mode);
+            Assert.Equal(2, result.TargetForceId);
+        }
+        else
+        {
+            Assert.NotEqual(OriginalAiMode.TargetForce, result.Mode);
+        }
     }
 
     [Fact]

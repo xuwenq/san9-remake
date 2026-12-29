@@ -5,7 +5,7 @@ using Mushu = San9.Application.AI.Mushu;
 
 namespace San9.Application.AI;
 
-/// <summary>Boundary between the shared AI state and the isolated 木梳AI implementation.</summary>
+/// <summary>Boundary between the shared AI state and the isolated 老兵AI（原木梳） implementation.</summary>
 internal static class MushuAiTurnRunner
 {
     internal static Mushu.MushuAiState Run(SimulationEngine engine, ScenarioSessionDefinition definition, ControlSeat seat,

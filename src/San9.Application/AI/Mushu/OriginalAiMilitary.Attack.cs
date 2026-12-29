@@ -139,9 +139,11 @@ internal sealed partial class OriginalAiMilitary
         var candidates = WorkSources.Where(s => City(s.Id) == city)
             .Concat(neighbors.Select(id => places.GetValueOrDefault(id)).OfType<SettlementState>())
             .Concat(Geography.Neighbors(target.Id).Where(p => neighbors.Contains(p.CityId))
-                .Select(p => places.GetValueOrDefault(p.Id)).OfType<SettlementState>())
-            .DistinctBy(s => s.Id);
-        return candidates.Where(s => s.Soldiers > 0 && s.Morale >= (FrenzyLevel >= 3 ? 88 : 90) && !HasNearbyDefenseCommitment(s) && WithinCompanionAttackRange(s, target) &&
+                .Select(p => places.GetValueOrDefault(p.Id)).OfType<SettlementState>());
+        if (UnlimitedSortie || AggressiveAttacks)
+            candidates = candidates.Concat(neighbors.SelectMany(id => CityNeighbors.Neighbors(id)).Distinct()
+                .Select(id => places.GetValueOrDefault(id)).OfType<SettlementState>());
+        return candidates.DistinctBy(s => s.Id).Where(s => s.Soldiers > 0 && s.Morale >= AttackMoraleFloor && !HasNearbyDefenseCommitment(s) && WithinCompanionAttackRange(s, target) &&
             HasClearAttackRoute(s, target, advanceThroughVacantOutposts: !Force.IsBarbarian)).ToArray();
     }
 
@@ -247,7 +249,9 @@ internal sealed partial class OriginalAiMilitary
         currentRosterSize = request ? 2 : rosterSize;
         int maximumTeams = request
             ? Math.Min(limit - attempts, 2)
-            : Math.Max(1, Math.Min(limit - attempts, Math.Min(desiredTeams, availableTeams)));
+            : UnlimitedSortie
+                ? Math.Max(1, Math.Min(limit - attempts, availableTeams))
+                : Math.Max(1, Math.Min(limit - attempts, Math.Min(desiredTeams, availableTeams)));
         while (remaining.Count > 0 && output.Count < maximumTeams)
         {
             // 先让还没出队的来源各出一队，再回头加编；避免把一支 2 万人的城
@@ -765,7 +769,7 @@ internal sealed partial class OriginalAiMilitary
         if (!request) LightOccupationSweep();
         var obligation = World.Simulation.AttackRequests.FirstOrDefault(r => r.RequestedForceId == Owner && r.RemainingXun > 0);
         if (request && (obligation is null || !World.Forces.Any(f => f.Id == obligation.RequesterForceId && !f.IsEliminated))) return;
-        var cities = WorkSources.Where(s => s.Soldiers > 0 && s.Morale >= (request ? 70 : FrenzyLevel >= 3 ? 88 : 90) && People(s.Id).Length > 0)
+        var cities = WorkSources.Where(s => s.Soldiers > 0 && s.Morale >= (request ? 70 : AttackMoraleFloor) && People(s.Id).Length > 0)
             .GroupBy(s => City(s.Id)).OrderByDescending(g => g.Sum(s => (long)s.Soldiers)).Select(g => g.Key).ToArray();
         if (request) cities = cities.Take(1).ToArray();
         foreach (int city in cities)
@@ -787,7 +791,7 @@ internal sealed partial class OriginalAiMilitary
                     : s.Soldiers >= 50000 && random.Percent(40))).OrderByDescending(s => s.Soldiers);
             else
             {
-                var origin = WorkSources.Where(s => City(s.Id) == city && s.Morale >= (FrenzyLevel >= 3 ? 88 : 90) && People(s.Id).Length > 0)
+                var origin = WorkSources.Where(s => City(s.Id) == city && s.Morale >= AttackMoraleFloor && People(s.Id).Length > 0)
                     .OrderByDescending(s => s.Soldiers).FirstOrDefault();
                 if (origin is null || AttackFormation(origin.Id) is not { } pair) continue;
                 var nearby = all.Select(s => (Place: s, Route: RouteFrom(origin, pair.Land, pair.Naval,
@@ -812,6 +816,7 @@ internal sealed partial class OriginalAiMilitary
                         .Select(c => c.Place.Id).ToHashSet();
                 targets = nearby.OrderByDescending(c => c.Place.Id == preferred)
                     .ThenByDescending(c => ongoing is not null && ongoing.Contains(c.Place.Id))
+                    .ThenByDescending(c => GroupAttack && IsPlayerForce(c.Place.OwnerId))
                     .ThenByDescending(c => preferred is null && CompanionGroupAttack(c.Place))
                     .ThenBy(c => c.Place.OwnerId is null && c.Place.Kind != SettlementKind.City &&
                         c.Place.Id != strategy.TargetSettlementId)
@@ -832,7 +837,7 @@ internal sealed partial class OriginalAiMilitary
                 var target = World.Settlements.FirstOrDefault(s => s.Id == originalTarget.Id && Target(s));
                 if (target is null) continue;
                 var sources = WorkSources.Where(s => (request ? Near(s.Id, target.Id) : City(s.Id) == city) && s.Soldiers >= (request ? 10000 : 1) &&
-                    s.Morale >= (request ? 70 : FrenzyLevel >= 3 ? 88 : 90) && People(s.Id).Length >= (request ? 2 : 1)).OrderByDescending(s => s.Soldiers).ToArray();
+                    s.Morale >= (request ? 70 : AttackMoraleFloor) && People(s.Id).Length >= (request ? 2 : 1)).OrderByDescending(s => s.Soldiers).ToArray();
                 // City requests may reinforce an existing attack; other buildings reject an existing friendly assignment.
                 if (request && sources.Length > 0 && target.Kind != SettlementKind.City && World.Units.Any(u =>
                     FieldUnit(u) && u.OwnerId == Owner && u.EffectiveOrder?.SettlementId == target.Id)) return;
@@ -945,7 +950,8 @@ internal sealed partial class OriginalAiMilitary
                     // R1.47s：III 档每旬只推进有限个主攻方向，把兵力压在少数目标上。
                     accepted++;
                     if (accepted >= FrenzyTargetBudget) return;
-                    break;
+                    if (!UnlimitedSortie) break;
+                    continue;
                 }
                 long assigned = 0;
                 foreach (var allocation in allocations)
@@ -1651,7 +1657,7 @@ internal sealed partial class OriginalAiMilitary
     private void Construct(int city, MushuAiGroup group, int targetRegion, bool outpost = false)
     {
         if (!More || rules.ConstructionFormations is not { } fixedPair) return;
-        var source = WorkSources.Where(s => City(s.Id) == city && s.Morale >= (FrenzyLevel >= 3 ? 88 : 90) && People(s.Id).Length >= 2)
+        var source = WorkSources.Where(s => City(s.Id) == city && s.Morale >= AttackMoraleFloor && People(s.Id).Length >= 2)
             .OrderByDescending(s => s.Soldiers).FirstOrDefault();
         if (source is null) return;
         var people = AttackPeople(source.Id, false, construction: true);

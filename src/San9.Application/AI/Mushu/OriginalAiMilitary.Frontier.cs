@@ -101,7 +101,7 @@ internal sealed partial class OriginalAiMilitary
             if (ThreatTravelDays(unit, id, requireClearRoute: true) is int days &&
                 (long)days + unit.DepartureDaysRemaining <= horizon)
             {
-                risk.Incoming += unit.Soldiers;
+                risk.Incoming += PlayerWeight(unit.Soldiers, unit.OwnerId);
                 risk.ScreensCity |= id != unit.EffectiveOrder?.SettlementId &&
                     World.Settlements.Any(s => s.Id == unit.EffectiveOrder?.SettlementId && s.Kind == SettlementKind.City);
             }
@@ -144,7 +144,7 @@ internal sealed partial class OriginalAiMilitary
                     threatened = first.Id;
                 }
             }
-            if (threatened >= 0) risks[threatened].Potential = Math.Max(risks[threatened].Potential, available);
+            if (threatened >= 0) risks[threatened].Potential = Math.Max(risks[threatened].Potential, PlayerWeight(available, enemy.OwnerId));
         }
         return risks;
     }

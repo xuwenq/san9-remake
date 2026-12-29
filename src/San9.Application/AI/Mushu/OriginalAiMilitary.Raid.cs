@@ -38,7 +38,7 @@ internal sealed partial class OriginalAiMilitary
         {
             if (sent >= budget || !More) break;
             var sources = WorkSources
-                .Where(s => Near(s.Id, target.Id) && s.Morale >= (FrenzyLevel >= 3 ? 88 : 90) &&
+                .Where(s => Near(s.Id, target.Id) && s.Morale >= AttackMoraleFloor &&
                     s.Soldiers - OffensiveReserve(s, target) >= RaidSourceFloor)
                 .OrderByDescending(s => s.Soldiers)
                 .ToArray();

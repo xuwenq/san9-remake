@@ -59,7 +59,7 @@ internal static class OriginalDomesticWork
 {
     internal static OriginalDomesticResult Run(DomesticActivity activity, int attemptLimit,
         Func<OriginalDomesticInputs> capture, Func<int> nextPercent,
-        Func<DevelopmentCommand, bool> submit)
+        Func<DevelopmentCommand, bool> submit, bool aggressiveRecruit = false)
     {
         if (!Enum.IsDefined(activity)) throw new ArgumentOutOfRangeException(nameof(activity));
         ArgumentOutOfRangeException.ThrowIfNegative(attemptLimit);
@@ -68,7 +68,7 @@ internal static class OriginalDomesticWork
         ArgumentNullException.ThrowIfNull(submit);
         var steps = ImmutableArray.CreateBuilder<OriginalDomesticStep>();
         var initial = capture();
-        var targets = initial.Sites.Where(site => Eligible(initial, site, activity))
+        var targets = initial.Sites.Where(site => Eligible(initial, site, activity, aggressiveRecruit))
             .OrderByDescending(site => Priority(site, activity))
             .Select(site => site.Settlement.Id).ToArray();
         int attempts = 0;
@@ -78,7 +78,7 @@ internal static class OriginalDomesticWork
             var current = capture();
             if (!HasResources(current, activity)) return new(OriginalDomesticEnd.ReserveReached, steps.ToImmutable());
             var site = current.Sites.FirstOrDefault(s => s.Settlement.Id == targets[index]);
-            bool eligible = site is not null && Eligible(current, site, activity) &&
+            bool eligible = site is not null && Eligible(current, site, activity, aggressiveRecruit) &&
                 (activity != DomesticActivity.Cultivation || CultivationAllowed(current, site.Settlement, nextPercent));
             var people = eligible
                 ? SelectPeople(site!.Settlement.OfficerIds, current.Abilities, activity, nextPercent) : [];
@@ -107,7 +107,8 @@ internal static class OriginalDomesticWork
             steps.ToImmutable());
     }
 
-    private static bool Eligible(OriginalDomesticInputs input, OriginalDomesticSite site, DomesticActivity activity)
+    private static bool Eligible(OriginalDomesticInputs input, OriginalDomesticSite site, DomesticActivity activity,
+        bool aggressiveRecruit = false)
     {
         var city = site.Settlement;
         if (city.OfficerIds.IsDefaultOrEmpty || city.UnavailableActivities.Contains(activity)) return false;
@@ -122,7 +123,7 @@ internal static class OriginalDomesticWork
             // 现在改为按粮草放行——只要存粮够这支军队吃 3 旬（每旬每 500 兵 1 粮）就继续扩军，
             // 士气门槛从 90 降到 70，避免为了等士气把兵源窗口关掉。
             DomesticActivity.Recruit => input.RecruitmentAllowed && city.DraftPopulation > 0 && city.Soldiers < 500000 &&
-                (city.Soldiers < 10000 || city.Morale >= 70) &&
+                (aggressiveRecruit || city.Soldiers < 10000 || city.Morale >= 70) &&
                 input.Sites.Where(s => s.IsCity).Sum(s => (long)s.Settlement.Soldiers) <
                     Math.Max(10000L, (long)input.Sites.Sum(s => s.Settlement.OfficerIds.Length) * MushuTuning.SoldiersPerOfficerCap) &&
                 city.Food >= (long)(city.Soldiers + 15000) * 3 / 50 && HasResources(input, activity),
